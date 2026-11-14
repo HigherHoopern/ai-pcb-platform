@@ -464,6 +464,10 @@ class TestTier1FeatureCoverage:
                 assert not p_dir.startswith("/etc") and not p_dir.startswith("/root"), (
                     f"Arbitrary path {bad_p} was not rejected or sanitized: {p_dir}"
                 )
+        for p in ["workspaces/etc", "workspaces/root"]:
+            full_p = os.path.join(PLATFORM_ROOT, p)
+            if os.path.isdir(full_p):
+                shutil.rmtree(full_p, ignore_errors=True)
 
     def test_f14_hide_agent_dispatcher_card_from_regular_users_p0_3(self):
         """[F14] Manual agent dispatch card in frontend is gated/hidden for non-admin accounts."""
@@ -634,9 +638,17 @@ class TestTier1FeatureCoverage:
                     pins = json.load(f)
                 pin_names = [p.get("pin") for p in pins]
                 assert "PA0" not in pin_names, f"Created ESP32-C3 project contains STM32 pin PA0: {pin_names}"
-            # Clean up created test project
+            # Clean up created test project and restore active workspace
             if os.path.exists(proj_dir):
                 shutil.rmtree(proj_dir, ignore_errors=True)
+            from core.config_manager import load_settings, save_settings
+            s = load_settings()
+            s.setdefault("workspace", {})["active_project_dir"] = "workspaces/smart-env-alarm-01"
+            save_settings(s)
+            reg_path = os.path.join(PLATFORM_ROOT, "config", "projects_registry.json")
+            if os.path.exists(reg_path):
+                with open(reg_path, "w", encoding="utf8") as rf:
+                    json.dump([os.path.join(PLATFORM_ROOT, "workspaces", "smart-env-alarm-01")], rf, indent=2)
 
     def test_f23_multi_architecture_physical_pin_mapping_and_bom_cpl_p1_3(self):
         """[F23] Circuit blocks map physical pins for non-STM32, and BOM/CPL handles unquoted footprints."""

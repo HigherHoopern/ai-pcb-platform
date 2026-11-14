@@ -82,7 +82,7 @@ def _extract_pcb_elements(pcb_path: str) -> Dict[str, Any]:
 
     # 3. 提取过孔 (via ... (at x y) ... (size s) ... (drill d) ...)
     vias = []
-    via_blocks = re.findall(r'\(via\b[\s\S]*?\n\s*\)', content)
+    via_blocks = re.findall(r"\(via\b(?:[^()]|\([^()]*\))*?\)", content)
     for blk in via_blocks:
         m_at = re.search(r'\(at\s+([\-0-9.]+)\s+([\-0-9.]+)', blk)
         m_sz = re.search(r'\(size\s+([\-0-9.]+)\)', blk)

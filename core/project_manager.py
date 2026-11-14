@@ -2640,17 +2640,26 @@ def run_full_verification_audit(
             }
 
     overall_score = int(round((dim1_score + dim2_score + dim3_score + dim4_score) / 4.0))
-    if not has_kicad or not has_gcc:
+    kicad_required = bool(active_step_set.intersection({"s2_schematic", "s3_pcb_drc"}))
+    gcc_required = "s5_fw_gcc" in active_step_set
+    missing_required_toolchain = (kicad_required and not has_kicad) or (gcc_required and not has_gcc)
+
+    if missing_required_toolchain:
         signoff_ready = False
         overall_score = min(overall_score, 78)
     else:
-        signoff_ready = (
-            dim1_status == "pass"
-            and dim2_status == "pass"
-            and dim3_status == "pass"
-            and dim4_status == "pass"
-            and custom_eval["status"] == "pass"
-        )
+        active_pipeline_steps = [s for s in pipeline_steps if s.get("selected")]
+        all_active_passed = bool(active_pipeline_steps) and all(s.get("status") == "pass" for s in active_pipeline_steps)
+        if len(active_steps) == len(ALL_VERIFY_STEP_IDS):
+            signoff_ready = (
+                dim1_status == "pass"
+                and dim2_status == "pass"
+                and dim3_status == "pass"
+                and dim4_status == "pass"
+                and custom_eval["status"] == "pass"
+            )
+        else:
+            signoff_ready = all_active_passed and custom_eval["status"] == "pass"
     total_elapsed_ms = max(25, int((time.time() - t_pipeline_start) * 1000))
     execution_log.append(
         f"[{time.strftime('%H:%M:%S')}] ✅ 体检流水线执行完毕 (耗时 {total_elapsed_ms} ms) · 综合评分 {overall_score} 分 · {'符合签核标准' if signoff_ready else '存在待优化项/降级代检'}"

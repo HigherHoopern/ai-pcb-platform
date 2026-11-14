@@ -11,6 +11,7 @@
 
 import os
 import json
+import tempfile
 from typing import Dict, Any, Tuple
 
 PLATFORM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -224,8 +225,22 @@ def save_settings(new_settings: Dict[str, Any]) -> Dict[str, Any]:
         pass
 
     os.makedirs(CONFIG_DIR, exist_ok=True)
-    with open(SETTINGS_FILE, "w", encoding="utf8") as f:
-        json.dump(new_settings, f, indent=2, ensure_ascii=False)
+    dir_name = os.path.dirname(SETTINGS_FILE)
+    tmp_path = None
+    try:
+        with tempfile.NamedTemporaryFile("w", dir=dir_name, delete=False, encoding="utf8") as tf:
+            json.dump(new_settings, tf, indent=2, ensure_ascii=False)
+            tf.flush()
+            os.fsync(tf.fileno())
+            tmp_path = tf.name
+        os.replace(tmp_path, SETTINGS_FILE)
+        tmp_path = None
+    finally:
+        if tmp_path and os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
     return new_settings
 
 
