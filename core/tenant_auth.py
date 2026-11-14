@@ -431,6 +431,21 @@ def mask_cloud_settings(config_resp: Dict[str, Any], tenant_ctx: Dict[str, Any])
                 p_cfg["base_url"] = "https://cloud-vllm-cluster.internal/v1 (Cloud Protected)"
             if "api_key" in p_cfg and p_cfg["api_key"]:
                 p_cfg["api_key"] = "sk-cloud-managed-****"
+    ws_blocks = []
+    if isinstance(masked.get("settings"), dict) and isinstance(masked["settings"].get("workspace"), dict):
+        ws_blocks.append(masked["settings"]["workspace"])
+    if isinstance(masked.get("workspace"), dict):
+        ws_blocks.append(masked["workspace"])
+    for ws in ws_blocks:
+        for k in ("projects_root", "active_project_dir"):
+            val = ws.get(k)
+            if isinstance(val, str) and val:
+                if "workspaces" in val:
+                    idx = val.find("workspaces")
+                    ws[k] = f"virtual://{val[idx:]}"
+                elif val.startswith("/Users/") or val.startswith("/home/"):
+                    ws[k] = "virtual://workspaces"
+
     masked["cloud_tenant"] = {
         "tenant_id": tenant_ctx.get("tenant_id"),
         "customer_name": tenant_ctx.get("customer_name"),

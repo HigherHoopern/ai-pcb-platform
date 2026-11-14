@@ -928,15 +928,18 @@ def export_jlcpcb_smt_files(project_dir: str, pcb_path: Optional[str] = None) ->
         pcbs.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         pcb_path = pcbs[0] if pcbs else ""
 
-    if not pcb_path or not os.path.exists(pcb_path):
-        return {"success": False, "error": "未找到 .kicad_pcb 文件"}
+    if not pcb_path or not os.path.isfile(pcb_path):
+        return {"success": False, "error": f"Invalid PCB file: {pcb_path}"}
 
     pname = os.path.splitext(os.path.basename(pcb_path))[0]
     jlc_bom_path = os.path.join(out_dir, f"{pname}_JLC_BOM.csv")
     jlc_cpl_path = os.path.join(out_dir, f"{pname}_JLC_CPL.csv")
 
-    with open(pcb_path, "r", encoding="utf8", errors="ignore") as f:
-        pcb_text = f.read()
+    try:
+        with open(pcb_path, "r", encoding="utf8", errors="ignore") as f:
+            pcb_text = f.read()
+    except (FileNotFoundError, IsADirectoryError, PermissionError, OSError) as e:
+        return {"success": False, "error": f"Invalid PCB file: {pcb_path} ({e})"}
 
     # 解析每个 footprint 块的封装名、层、坐标 (x, y, rot)、Reference 与 Value
     fp_blocks = pcb_text.split("(footprint ")[1:]
@@ -1291,8 +1294,8 @@ def export_production_package(project_dir: str, pcb_path: Optional[str] = None) 
         else:
             pcb_path = pcbs[0]
 
-    if not pcb_path or not os.path.exists(pcb_path):
-        return {"success": False, "error": "未找到 .kicad_pcb 文件"}
+    if not pcb_path or not os.path.isfile(pcb_path):
+        return {"success": False, "error": f"Invalid PCB file: {pcb_path}"}
 
     pname = os.path.splitext(os.path.basename(pcb_path))[0]
     pos_csv = os.path.join(out_dir, f"{pname}-pos.csv")

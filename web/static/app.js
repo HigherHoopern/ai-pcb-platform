@@ -22,7 +22,7 @@ let activePollTimer = null;
 
 // P3/P4 新增状态：行业工程模板库、SSOT 未保存状态追踪、在线 C 固件编辑器、EDA 模式与双模块 Copilot 状态
 let projectTemplatesList = [];
-let selectedTemplateId = 'env_alarm';
+let selectedTemplateId = '';
 let ssotDirty = false;
 let currentEditingFwPath = '';
 let fwEditorDirty = false;
@@ -30,36 +30,175 @@ let currentEdaMode = 'kicad'; // 'kicad' | 'jlc'
 let copilotHistory = { pcb: [], firmware: [] };
 
 // ============================================================================
-// 1. 主题与标签页导航
+// 1. VS Code 多皮肤主题系统 (Color Themes) 与标签页导航
 // ============================================================================
-function toggleTheme() {
-  const isDark = document.documentElement.classList.contains('dark');
-  if (isDark) {
+const VSCODE_COLOR_THEMES = [
+  {
+    id: 'light-modern',
+    name: 'Light Modern (默认浅色)',
+    group: 'light',
+    desc: '清爽高对比度浅色工作台',
+    swatches: ['#f8fafc', '#ffffff', '#e2e8f0', '#0284c7']
+  },
+  {
+    id: 'solarized-light',
+    name: 'Solarized Light (护眼暖白)',
+    group: 'light',
+    desc: '经典暖色纸张质感，适合长时间硬件与代码审阅',
+    swatches: ['#fdf6e3', '#eee8d5', '#d5ceb9', '#268bd2']
+  },
+  {
+    id: 'vscode-dark',
+    name: 'Dark Modern (VS Code 经典深灰)',
+    group: 'dark',
+    desc: 'VS Code 标志性深炭灰配色 (#1e1e1e)',
+    swatches: ['#1e1e1e', '#252526', '#3c3c3c', '#007acc']
+  },
+  {
+    id: 'slate-dark',
+    name: 'One Dark Slate (深邃石板蓝)',
+    group: 'dark',
+    desc: '工业级深蓝灰暗色工作台',
+    swatches: ['#0b1120', '#0f172a', '#1e293b', '#38bdf8']
+  },
+  {
+    id: 'github-dimmed',
+    name: 'GitHub Dark Dimmed (柔和暗灰)',
+    group: 'dark',
+    desc: '柔和中灰暗色，降低夜间视觉疲劳',
+    swatches: ['#22272e', '#1c2128', '#444c56', '#539bf5']
+  },
+  {
+    id: 'abyss-nord',
+    name: 'Nord Abyss (极夜深蓝)',
+    group: 'dark',
+    desc: '冷调北欧深蓝工作台配色',
+    swatches: ['#191c24', '#14171f', '#3b4252', '#88c0d0']
+  }
+];
+
+let savedSkinBeforePreview = '';
+
+function getCurrentSkinId() {
+  return document.documentElement.getAttribute('data-vscode-theme')
+    || localStorage.getItem('ai_pcb_skin')
+    || 'light-modern';
+}
+
+function applySkinTheme(skinId, persist = true) {
+  const themeObj = VSCODE_COLOR_THEMES.find(t => t.id === skinId) || VSCODE_COLOR_THEMES[0];
+  const isLight = themeObj.group === 'light';
+  document.documentElement.setAttribute('data-vscode-theme', themeObj.id);
+  if (isLight) {
     document.documentElement.classList.remove('dark');
     document.documentElement.classList.add('light');
-    localStorage.setItem('ai_pcb_theme', 'light');
   } else {
     document.documentElement.classList.add('dark');
     document.documentElement.classList.remove('light');
-    localStorage.setItem('ai_pcb_theme', 'dark');
+  }
+  if (persist) {
+    localStorage.setItem('ai_pcb_skin', themeObj.id);
+    localStorage.setItem('ai_pcb_theme', isLight ? 'light' : 'dark');
+    savedSkinBeforePreview = themeObj.id;
+  }
+  if (typeof window.monaco !== 'undefined' && window.monaco && window.monaco.editor) {
+    try {
+      window.monaco.editor.setTheme(isLight ? 'vs' : 'vs-dark');
+    } catch (_) {}
   }
   updateThemeUI();
 }
 
+function toggleTheme() {
+  openThemePickerModal();
+}
+
 function updateThemeUI() {
-  const isDark = document.documentElement.classList.contains('dark');
+  const skinId = getCurrentSkinId();
+  const themeObj = VSCODE_COLOR_THEMES.find(t => t.id === skinId) || VSCODE_COLOR_THEMES[0];
   const icon = document.getElementById('theme-icon');
   const text = document.getElementById('theme-text');
-  const btn = document.getElementById('theme-toggle');
-  if (!icon || !text || !btn) return;
-  if (isDark) {
-    icon.className = "fa-solid fa-sun text-sm w-4 text-center text-amber-400";
-    text.innerText = "浅色模式";
-  } else {
-    icon.className = "fa-solid fa-moon text-sm w-4 text-center text-indigo-600";
-    text.innerText = "深色模式";
+  const headerText = document.getElementById('header-theme-name-text');
+  const shortName = themeObj.name.split(' (')[0];
+  if (icon) {
+    icon.className = "fa-solid fa-palette text-xs w-4 text-center text-sky-400";
   }
-  btn.className = "sidebar-action-btn w-full px-3 py-2 rounded-r-xl text-xs font-medium flex items-center justify-between gap-2.5 text-slate-400 hover:text-slate-100";
+  if (text) {
+    text.innerText = `皮肤: ${shortName}`;
+  }
+  if (headerText) {
+    headerText.innerText = shortName;
+  }
+}
+
+function openThemePickerModal() {
+  const modal = document.getElementById('vscode-theme-picker-modal');
+  if (!modal) return;
+  savedSkinBeforePreview = getCurrentSkinId();
+  renderThemePickerList();
+  modal.classList.remove('hidden');
+}
+
+function closeThemePickerModal(revert = false) {
+  const modal = document.getElementById('vscode-theme-picker-modal');
+  if (!modal) return;
+  if (revert && savedSkinBeforePreview) {
+    applySkinTheme(savedSkinBeforePreview, false);
+  }
+  modal.classList.add('hidden');
+}
+
+function selectSkinFromPicker(skinId) {
+  applySkinTheme(skinId, true);
+  renderThemePickerList();
+  closeThemePickerModal(false);
+  const themeObj = VSCODE_COLOR_THEMES.find(t => t.id === skinId);
+  if (themeObj && typeof showToast === 'function') {
+    showToast(`已切换界面皮肤为：${themeObj.name}`);
+  }
+}
+
+function renderThemePickerList() {
+  const box = document.getElementById('vscode-theme-picker-list');
+  if (!box) return;
+  const activeId = savedSkinBeforePreview || getCurrentSkinId();
+
+  const renderGroup = (title, items) => `
+    <div class="px-2 pt-1.5 pb-1 text-[11px] font-bold text-slate-400">${title}</div>
+    <div class="space-y-1">
+      ${items.map(t => {
+        const isCurrent = t.id === activeId;
+        const dots = (t.swatches || []).map(c =>
+          `<span class="w-3.5 h-3.5 rounded-full border border-black/20 inline-block" style="background:${c}"></span>`
+        ).join('');
+        return `
+          <div onmouseenter="applySkinTheme('${t.id}', false)"
+               onclick="selectSkinFromPicker('${t.id}')"
+               class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition border ${
+                 isCurrent
+                   ? 'border-sky-500 bg-sky-500/10'
+                   : 'border-transparent hover:bg-slate-800/60'
+               }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="flex items-center -space-x-1 shrink-0">${dots}</div>
+              <div class="truncate">
+                <div class="text-xs font-bold text-slate-100 flex items-center gap-2">
+                  <span>${t.name}</span>
+                  ${isCurrent ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 font-mono">当前</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-400 truncate">${t.desc}</div>
+              </div>
+            </div>
+            <i class="fa-solid ${isCurrent ? 'fa-check text-sky-400' : 'fa-chevron-right text-slate-500 opacity-50'} text-xs shrink-0 ml-2"></i>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  const lightItems = VSCODE_COLOR_THEMES.filter(t => t.group === 'light');
+  const darkItems = VSCODE_COLOR_THEMES.filter(t => t.group === 'dark');
+  box.innerHTML = renderGroup('浅色皮肤 (Light Themes)', lightItems) + renderGroup('深色皮肤 (Dark Themes)', darkItems);
 }
 
 function toggleSidebar() {
@@ -88,6 +227,7 @@ const VIEW_TITLE_MAP = {
   intake: '<i class="fa-solid fa-network-wired text-amber-400"></i> ② 需求与引脚中枢 (SSOT: spec.json + bsp_pinout.h)',
   pcb: '<i class="fa-solid fa-compass-drafting text-emerald-400"></i> 📐 模块一：PCB 硬件设计工坊 (KiCad / 嘉立创 JLC + 对话式修正)',
   firmware: '<i class="fa-solid fa-file-code text-sky-400"></i> 💻 模块二：嵌入式 C 固件工坊 (C99 IDE / ARM-GCC + 对话式编程)',
+  verify: '<i class="fa-solid fa-shield-halved text-emerald-400"></i> 🛡️ 模块三：检测与验证中心 (电气引脚 · KiCad DRC · 嘉立创 DFM · C99 固件与自愈)',
   agents: '<i class="fa-solid fa-diagram-project text-teal-400"></i> 🤖 5 阶段全自动协同流水线 & Agent 调度台',
   distiller: '<i class="fa-solid fa-book-bookmark text-indigo-400"></i> 📚 知识库智能蒸馏工坊 (Book-to-Skill)',
   config: '<i class="fa-solid fa-sliders text-purple-400"></i> ⚙️ 多模型服务商与 Coding Agent 配置中心',
@@ -100,7 +240,7 @@ function switchTab(tabId) {
   if (typeof coDesignSplitActive !== 'undefined' && coDesignSplitActive && tabId !== 'pcb' && tabId !== 'firmware') {
     toggleCoDesignSplitView(false);
   }
-  ['dashboard', 'config', 'intake', 'pcb', 'firmware', 'agents', 'distiller', 'guide'].forEach(t => {
+  ['dashboard', 'config', 'intake', 'pcb', 'firmware', 'verify', 'agents', 'distiller', 'guide'].forEach(t => {
     const el = document.getElementById(`pane-${t}`);
     if (el) {
       el.classList.add('hidden');
@@ -176,10 +316,18 @@ async function initApp() {
   if (typeof loadSkillsList === 'function') {
     loadSkillsList();
   }
+  // 像 VS Code 一样，打开界面时引导用户先选定或确认工程目录
+  openFolderWorkspaceModal(true);
 }
 
 function bindGlobalShortcuts() {
   window.addEventListener('keydown', (e) => {
+    // Cmd/Ctrl + O 打开工程目录选择器
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      openFolderWorkspaceModal();
+      return;
+    }
     // Cmd/Ctrl + P 或 Cmd/Ctrl + K 打开 VS Code 命令面板
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 'k')) {
       e.preventDefault();
@@ -221,6 +369,7 @@ function bindGlobalShortcuts() {
     }
     if (e.key === 'Escape') {
       closeNewProjectModal();
+      closeOpenFolderModal();
       if (typeof closeCommandPalette === 'function') closeCommandPalette();
     }
   });
@@ -233,11 +382,15 @@ async function loadPreflightAndAgents() {
     allAgentsData = data.agents || {};
     activeLlmInfo = data.active_llm || {};
 
-    // 更新顶部环境状态徽章
+    // 更新底部状态栏环境与模型状态
     const badge = document.getElementById('env-badge-text');
-    if (badge && activeLlmInfo.model_name) {
+    if (badge) {
+      badge.innerText = 'KiCad 10 · GCC 15';
+    }
+    const sbLlmText = document.getElementById('sb-llm-model-text');
+    if (sbLlmText && activeLlmInfo.model_name) {
       const shortModel = activeLlmInfo.model_name.split('/').pop();
-      badge.innerText = `KiCad / GCC / ${shortModel} 就绪`;
+      sbLlmText.innerText = `模型: ${shortModel}`;
     }
 
     // 更新仪表盘 4 张真实状态卡片
@@ -283,6 +436,10 @@ async function loadPlatformConfig() {
     platformSettings = data.settings;
     activeLlmInfo = data.active_llm;
     currentSelectedProvider = platformSettings.llm.active_provider || 'siliconflow';
+    const sbLlmText = document.getElementById('sb-llm-model-text');
+    if (sbLlmText && activeLlmInfo && activeLlmInfo.model_name) {
+      sbLlmText.innerText = `模型: ${activeLlmInfo.model_name.split('/').pop()}`;
+    }
     renderConfigCenterUI();
   } catch (err) {
     console.error("加载平台配置失败:", err);
@@ -542,15 +699,80 @@ async function loadProjectsWorkspace() {
     const res = await fetch('/api/projects');
     const data = await res.json();
     allProjectsList = data.projects || [];
-    activeProjectDir = data.active_project_dir || (allProjectsList[0]?.project_dir || '');
+    window.projectsCache = allProjectsList;
+    activeProjectDir = data.active_project_dir || '';
 
     renderGlobalProjectSwitcher();
     renderDashboardProjectsGrid();
+    renderOpenFolderRecentList();
     if (activeProjectDir) {
       await fetchAndApplyProjectDetail(activeProjectDir);
+    } else {
+      resetUiToCleanEmptyState();
     }
   } catch (err) {
     console.error("加载工程列表失败:", err);
+  }
+}
+
+window.loadProjectWorkspace = loadProjectsWorkspace;
+window.activateProject = switchGlobalProject;
+
+function resetUiToCleanEmptyState() {
+  activeProjectDetail = null;
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v;
+  };
+  ['g1_pname', 'g1_target_dir', 'g1_width', 'g1_height', 'g1_thickness', 'g1_layers', 'g1_fillet',
+   'g1_power_source', 'g1_power_topo', 'g1_power_protect', 'g1_mcu', 'g1_mcu_pkg', 'g1_debug', 'g1_periph',
+   'req-custom-text'].forEach(id => setVal(id, ''));
+
+  const tb = document.getElementById('pinout-tbody');
+  if (tb) tb.innerHTML = '';
+
+  const bspPre = document.getElementById('bsp-header-preview');
+  if (bspPre) bspPre.innerText = '// 暂无引脚映射数据';
+
+  const pinBadge = document.getElementById('pinout-valid-badge');
+  if (pinBadge) {
+    pinBadge.className = "text-[11px] px-2.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-semibold";
+    pinBadge.innerHTML = '待录入';
+  }
+
+  const titleEl = document.getElementById('rev-project-title');
+  const subEl = document.getElementById('rev-project-subtitle');
+  if (titleEl) titleEl.innerText = 'PCB 硬件设计';
+  if (subEl) subEl.innerText = '暂无激活工程';
+
+  const topImg = document.getElementById('rev-top-3d-img');
+  const botImg = document.getElementById('rev-bot-3d-img');
+  const empty3d = document.getElementById('rev-3d-empty-hint');
+  if (topImg) { topImg.removeAttribute('src'); topImg.classList.add('hidden'); }
+  if (botImg) { botImg.removeAttribute('src'); botImg.classList.add('hidden'); }
+  if (empty3d) empty3d.classList.remove('hidden');
+
+  const pcbSelect = document.getElementById('rev-pcb-select');
+  if (pcbSelect) pcbSelect.innerHTML = '<option value="">暂无 .kicad_pcb 文件</option>';
+
+  const bomTbody = document.getElementById('rev-bom-tbody');
+  if (bomTbody) bomTbody.innerHTML = '<tr><td colspan="7" class="py-4 text-center text-slate-500 text-xs">暂无物料清单 (BOM)</td></tr>';
+
+  const fwListEl = document.getElementById('rev-fw-file-list');
+  if (fwListEl) fwListEl.innerHTML = '<div class="text-xs text-slate-500 py-3 text-center">暂无源码文件</div>';
+
+  const codeEl = document.getElementById('rev-fw-code-viewer');
+  if (codeEl) {
+    codeEl.value = '// 暂无固件源码';
+    codeEl.innerText = '// 暂无固件源码';
+    if (typeof updateFirmwareLineNumbers === 'function') updateFirmwareLineNumbers();
+  }
+
+  if (typeof syncWorkbenchExplorerAndDiagnostics === 'function') {
+    syncWorkbenchExplorerAndDiagnostics(null);
+  }
+  if (typeof window.renderWorkbenchExplorerTree === 'function') {
+    window.renderWorkbenchExplorerTree(null);
   }
 }
 
@@ -558,19 +780,49 @@ function renderGlobalProjectSwitcher() {
   const sel = document.getElementById('global-project-select');
   if (!sel) return;
   sel.innerHTML = '';
+  if (!activeProjectDir) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.innerText = '未选择工程目录...';
+    emptyOpt.selected = true;
+    sel.appendChild(emptyOpt);
+  }
   allProjectsList.forEach(p => {
     const opt = document.createElement('option');
     opt.value = p.project_dir;
-    opt.innerText = `📁 ${p.project_name} (${p.mcu} · ${p.dimensions})`;
+    opt.innerText = `${p.project_name} (${p.mcu} · ${p.dimensions})`;
     if (p.project_dir === activeProjectDir) opt.selected = true;
     sel.appendChild(opt);
   });
+  const openOpt = document.createElement('option');
+  openOpt.value = '__OPEN_FOLDER__';
+  openOpt.innerText = '打开其他工程目录...';
+  sel.appendChild(openOpt);
 }
 
 function renderDashboardProjectsGrid() {
   const grid = document.getElementById('dashboard-projects-grid');
   if (!grid) return;
   grid.innerHTML = '';
+  if (allProjectsList.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full rounded-xl p-6 border border-dashed border-slate-800 bg-slate-950/50 text-center space-y-3">
+        <div class="text-xs font-semibold text-slate-300">尚未打开工程目录</div>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button type="button" onclick="openFolderWorkspaceModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs transition flex items-center gap-1.5">
+            <i class="fa-regular fa-folder-open"></i> 打开工程目录
+          </button>
+          <button type="button" onclick="promptCreateNewProject()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs transition">
+            新建工程
+          </button>
+          <button type="button" onclick="switchTab('intake')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs transition">
+            录入规格与引脚
+          </button>
+        </div>
+      </div>
+    `;
+    return;
+  }
   allProjectsList.forEach(p => {
     const isAct = p.project_dir === activeProjectDir;
     const card = document.createElement('div');
@@ -583,7 +835,7 @@ function renderDashboardProjectsGrid() {
           <span class="text-xs font-bold text-slate-100 truncate pr-2">${p.project_name}</span>
           ${isAct
             ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">当前激活</span>'
-            : `<button onclick="switchGlobalProject('${p.project_dir.replace(/'/g, "\\'")}')" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500/20 text-sky-400 border border-slate-700 whitespace-nowrap">切换至此</button>`
+            : `<button onclick="switchGlobalProject('${p.project_dir.replace(/'/g, "\\'")}')" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500/20 text-sky-400 border border-slate-700 whitespace-nowrap">打开此目录</button>`
           }
         </div>
         <div class="text-[11px] font-mono text-sky-400 mb-1">${p.mcu} · ${p.dimensions} · ${p.pin_count} 引脚</div>
@@ -598,20 +850,143 @@ function renderDashboardProjectsGrid() {
   });
 }
 
-async function switchGlobalProject(projectDir) {
+function openFolderWorkspaceModal(isStartup = false) {
+  const modal = document.getElementById('open-folder-modal');
+  if (!modal) return;
+  const pathInput = document.getElementById('open-folder-path-input');
+  if (pathInput && activeProjectDir && !pathInput.value) {
+    pathInput.value = activeProjectDir;
+  }
+  const closeBtn = document.getElementById('btn-close-active-folder');
+  if (closeBtn) {
+    closeBtn.classList.toggle('hidden', !activeProjectDir);
+  }
+  renderOpenFolderRecentList();
+  modal.classList.remove('hidden');
+}
+
+function closeOpenFolderModal() {
+  const modal = document.getElementById('open-folder-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderOpenFolderRecentList() {
+  const box = document.getElementById('open-folder-recent-list');
+  const badge = document.getElementById('open-folder-count-badge');
+  if (badge) {
+    badge.innerText = allProjectsList.length > 0 ? `共 ${allProjectsList.length} 个工程目录` : '暂无历史目录';
+  }
+  if (!box) return;
+  if (allProjectsList.length === 0) {
+    box.innerHTML = `
+      <div class="rounded-lg border border-dashed border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+        当前工作区暂无工程记录，请点击上方「浏览本机文件夹」或下方「新建工程」
+      </div>
+    `;
+    return;
+  }
+  box.innerHTML = allProjectsList.map(p => {
+    const isAct = p.project_dir === activeProjectDir;
+    const safeDir = (p.project_dir || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return `
+      <div onclick="switchGlobalProject('${safeDir}', false); closeOpenFolderModal();" class="cursor-pointer rounded-lg px-3.5 py-2.5 border transition flex items-center justify-between gap-3 ${
+        isAct
+          ? 'border-sky-500/60 bg-sky-500/10'
+          : 'border-slate-800 bg-slate-900/70 hover:border-slate-700 hover:bg-slate-800/60'
+      }">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <i class="fa-regular fa-folder-open ${isAct ? 'text-sky-400' : 'text-slate-400'} text-xs shrink-0"></i>
+            <span class="text-xs font-bold text-slate-100 truncate">${escapeHtml(p.project_name || p.folder_name)}</span>
+            ${isAct ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 shrink-0">当前目录</span>' : ''}
+          </div>
+          <div class="text-[11px] font-mono text-slate-400 truncate mt-0.5">${escapeHtml(p.project_dir)}</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-[10px] font-mono text-slate-400 hidden sm:inline">${escapeHtml(p.mcu || '未指定')}</span>
+          <button type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white text-[11px] font-medium border border-slate-700 transition">
+            ${isAct ? '继续使用' : '打开'}
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function pickNativeLocalFolder() {
+  const btn = document.getElementById('btn-pick-native-folder');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在打开 Finder...';
+  }
+  try {
+    const res = await fetch('/api/projects/pick_native_folder', { method: 'POST' });
+    const d = await res.json();
+    if (d.success && d.folder_path) {
+      const pathInput = document.getElementById('open-folder-path-input');
+      if (pathInput) pathInput.value = d.folder_path;
+      await switchGlobalProject(d.folder_path, false);
+      closeOpenFolderModal();
+    } else if (!d.cancelled && d.error) {
+      showToast(d.error);
+    }
+  } catch (err) {
+    alert("调用本机文件夹选择器失败: " + err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+async function openFolderByPathInput() {
+  const input = document.getElementById('open-folder-path-input');
+  const rawPath = (input ? input.value : '').trim();
+  if (!rawPath) {
+    showToast("请输入或浏览选择工程目录路径");
+    return;
+  }
+  await switchGlobalProject(rawPath, true);
+  closeOpenFolderModal();
+}
+
+async function closeActiveWorkspaceFolder() {
+  try {
+    await fetch('/api/projects/close', { method: 'POST' });
+    activeProjectDir = '';
+    activeProjectDetail = null;
+    await loadProjectsWorkspace();
+    closeOpenFolderModal();
+    showToast("已关闭当前工程目录");
+  } catch (err) {
+    console.error("关闭目录失败:", err);
+  }
+}
+
+async function switchGlobalProject(projectDir, createIfMissing = false) {
   if (!projectDir) return;
+  if (projectDir === '__OPEN_FOLDER__') {
+    renderGlobalProjectSwitcher();
+    openFolderWorkspaceModal();
+    return;
+  }
   try {
     const res = await fetch('/api/projects/select', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ project_dir: projectDir })
+      body: JSON.stringify({ project_dir: projectDir, create_if_missing: Boolean(createIfMissing) })
     });
     const d = await res.json();
     if (d.success) {
+      const openedName = d.detail?.project_name || d.active_project_dir || projectDir;
       activeProjectDir = d.active_project_dir;
       activeProjectDetail = d.detail;
       await loadProjectsWorkspace();
-      showToast(`已切换当前激活工程为：${activeProjectDetail.project_name}`);
+      showToast(`已打开工程目录：${activeProjectDetail?.project_name || openedName}`);
+    } else if (d.detail) {
+      alert("打开工程目录失败: " + d.detail);
     }
   } catch (err) {
     alert("切换工程失败: " + err);
@@ -630,6 +1005,9 @@ async function fetchAndApplyProjectDetail(projectDir) {
       refreshDispatcherCommand();
       renderReviewPane();
       loadCopilotHistory(activeProjectDetail.project_dir);
+      if (typeof window.renderWorkbenchExplorerTree === 'function') {
+        window.renderWorkbenchExplorerTree(activeProjectDetail);
+      }
     }
   } catch (err) {
     console.error("获取工程详情失败:", err);
@@ -649,12 +1027,23 @@ async function loadTemplatesCatalog() {
   }
 }
 
+function resetNewProjectModalFields() {
+  selectedTemplateId = '';
+  const badge = document.getElementById('np-selected-tpl-badge');
+  if (badge) badge.innerText = '自定义工程 (参数已留空)';
+  ['np-project-name', 'np-mcu-select', 'np-mcu-pkg', 'np-width', 'np-height', 'np-layers', 'np-power'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
 function promptCreateNewProject() {
   const modal = document.getElementById('new-project-modal');
   if (!modal) return;
+  resetNewProjectModalFields();
   modal.classList.remove('hidden');
   if (projectTemplatesList.length > 0) {
-    selectProjectTemplate(selectedTemplateId || projectTemplatesList[0].id);
+    renderProjectTemplatesModalGrid();
   } else {
     loadTemplatesCatalog();
   }
@@ -703,6 +1092,11 @@ function renderProjectTemplatesModalGrid() {
 }
 
 function selectProjectTemplate(tplId) {
+  if (selectedTemplateId === tplId) {
+    resetNewProjectModalFields();
+    renderProjectTemplatesModalGrid();
+    return;
+  }
   selectedTemplateId = tplId;
   renderProjectTemplatesModalGrid();
   const tpl = projectTemplatesList.find(t => t.id === tplId);
@@ -713,19 +1107,19 @@ function selectProjectTemplate(tplId) {
   const pwr = s.power || {};
 
   const badge = document.getElementById('np-selected-tpl-badge');
-  if (badge) badge.innerText = `当前模板: ${tpl.title}`;
+  if (badge) badge.innerText = `当前模板: ${tpl.title} (再次点击可清空)`;
 
   const setVal = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.value = v;
   };
-  setVal('np-project-name', tpl.default_name || 'New-Hardware-Board');
-  setVal('np-mcu-select', mcu.model || 'STM32G030F6P6');
-  setVal('np-mcu-pkg', mcu.package || 'TSSOP-20');
-  setVal('np-width', mech.width_mm || 60);
-  setVal('np-height', mech.height_mm || 40);
-  setVal('np-layers', String(mech.layers || 2));
-  setVal('np-power', pwr.input_source || 'USB Type-C 5V / 3.7V 锂电池');
+  setVal('np-project-name', tpl.default_name || '');
+  setVal('np-mcu-select', mcu.model || '');
+  setVal('np-mcu-pkg', mcu.package || '');
+  setVal('np-width', mech.width_mm || '');
+  setVal('np-height', mech.height_mm || '');
+  setVal('np-layers', mech.layers ? String(mech.layers) : '');
+  setVal('np-power', pwr.input_source || '');
 }
 
 function onNewProjectMcuChange(mcuId) {
@@ -734,7 +1128,10 @@ function onNewProjectMcuChange(mcuId) {
     'STM32L011F4U6TR': 'UFQFPN-20',
     'STM32F103C8T6': 'LQFP-48',
     'STM32F401CCU6': 'UFQFPN-48',
-    'ESP32-S3-WROOM-1': 'Module-41'
+    'ESP32-S3-WROOM-1': 'Module-41',
+    'GD32F103C8T6': 'LQFP-48',
+    'STM32H743VIT6': 'LQFP-100',
+    'RP2040': 'QFN-56'
   };
   const pkgEl = document.getElementById('np-mcu-pkg');
   if (pkgEl && pkgMap[mcuId]) pkgEl.value = pkgMap[mcuId];
@@ -1028,16 +1425,53 @@ function copyBspHeaderCode() {
   showToast("已复制自动生成的 bsp_pinout.h 代码！");
 }
 
-// 多文件上传与拖拽队列
+// 多文件与整个项目文件夹上传、自动过滤与拖拽队列
+const IGNORED_FOLDER_SEGMENTS = new Set(['.git', 'node_modules', '__pycache__', '.vscode', '.idea', 'build', 'Debug', 'Release', 'dist', 'obj']);
+const ALLOWED_PROJECT_FILE_EXTS = new Set([
+  'xlsx', 'xls', 'csv', 'docx', 'doc', 'pdf', 'md', 'txt', 'json', 'yaml', 'yml',
+  'c', 'h', 'cpp', 'hpp', 's', 'ld', 'ioc', 'kicad_sch', 'kicad_pcb', 'kicad_pro', 'net', 'sch'
+]);
+
+function isParseableProjectFile(file, customRelPath = '') {
+  if (!file || !file.name) return false;
+  if (file.name.startsWith('.')) return false;
+  const rel = customRelPath || file.webkitRelativePath || file.name;
+  const parts = rel.split('/');
+  if (parts.some(p => IGNORED_FOLDER_SEGMENTS.has(p))) return false;
+  const baseLower = file.name.toLowerCase();
+  if (baseLower === 'makefile' || baseLower === 'cmakelists.txt') return true;
+  const ext = baseLower.includes('.') ? baseLower.split('.').pop() : '';
+  return ALLOWED_PROJECT_FILE_EXTS.has(ext);
+}
+
 function handleFileSelect(files) {
   if (!files || !files.length) return;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    if (!selectedReqFiles.some(item => item.name === f.name && item.size === f.size)) {
+    const relKey = f._relPath || f.webkitRelativePath || f.name;
+    if (!selectedReqFiles.some(item => (item._relPath || item.webkitRelativePath || item.name) === relKey && item.size === f.size)) {
       selectedReqFiles.push(f);
     }
   }
   renderFileQueue();
+}
+
+function handleFolderSelect(files) {
+  if (!files || !files.length) return;
+  let added = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const relKey = f._relPath || f.webkitRelativePath || f.name;
+    if (!isParseableProjectFile(f, relKey)) continue;
+    if (!selectedReqFiles.some(item => (item._relPath || item.webkitRelativePath || item.name) === relKey && item.size === f.size)) {
+      selectedReqFiles.push(f);
+      added++;
+    }
+  }
+  renderFileQueue();
+  if (typeof showToast === 'function') {
+    showToast(added > 0 ? `已从文件夹导入 ${added} 个有效工程/需求文件` : '未在所选文件夹中发现可解析的文档或源码文件');
+  }
 }
 
 function removeFileFromQueue(index) {
@@ -1049,6 +1483,8 @@ function clearSelectedFiles() {
   selectedReqFiles = [];
   const fi = document.getElementById('req-file-input');
   if (fi) fi.value = '';
+  const fo = document.getElementById('req-folder-input');
+  if (fo) fo.value = '';
   renderFileQueue();
 }
 
@@ -1059,12 +1495,13 @@ function renderFileQueue() {
   if (!box) return;
 
   if (!selectedReqFiles.length) {
-    box.innerHTML = '<p class="text-[11px] text-slate-500 italic text-center py-2">暂未选择文件，可点击上方按钮或将多个文档拖拽至此</p>';
+    box.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-2">未选择文件或文件夹（支持直接拖拽文件或整个文件夹至此）</p>';
     return;
   }
 
   box.innerHTML = '';
   selectedReqFiles.forEach((file, idx) => {
+    const displayPath = file._relPath || file.webkitRelativePath || file.name;
     const ext = file.name.split('.').pop().toLowerCase();
     let iconClass = 'fa-solid fa-file text-slate-400';
     let badgeBg = 'bg-slate-800/80 border-slate-700 text-slate-200';
@@ -1077,9 +1514,15 @@ function renderFileQueue() {
     } else if (ext === 'pdf') {
       iconClass = 'fa-solid fa-file-pdf text-rose-400';
       badgeBg = 'bg-rose-500/10 border-rose-500/20 text-rose-300';
-    } else if (['md', 'txt'].includes(ext)) {
+    } else if (['md', 'txt', 'json'].includes(ext)) {
       iconClass = 'fa-solid fa-file-lines text-amber-400';
       badgeBg = 'bg-amber-500/10 border-amber-500/20 text-amber-300';
+    } else if (['c', 'h', 'cpp', 'hpp', 's', 'ld', 'ioc'].includes(ext)) {
+      iconClass = 'fa-solid fa-file-code text-sky-400';
+      badgeBg = 'bg-sky-500/10 border-sky-500/20 text-sky-300';
+    } else if (['kicad_sch', 'kicad_pcb', 'kicad_pro', 'net', 'sch'].includes(ext)) {
+      iconClass = 'fa-solid fa-microchip text-emerald-400';
+      badgeBg = 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300';
     }
 
     const sizeKb = (file.size / 1024).toFixed(1);
@@ -1088,14 +1531,47 @@ function renderFileQueue() {
     item.innerHTML = `
       <div class="flex items-center gap-2 truncate pr-2">
         <i class="${iconClass}"></i>
-        <span class="font-medium truncate" title="${file.name}">${file.name}</span>
-        <span class="text-[10px] opacity-70">(${sizeKb} KB)</span>
+        <span class="font-medium truncate font-mono text-[11px]" title="${escapeHtml(displayPath)}">${escapeHtml(displayPath)}</span>
+        <span class="text-[10px] opacity-70 shrink-0">(${sizeKb} KB)</span>
       </div>
-      <button type="button" onclick="removeFileFromQueue(${idx})" class="text-slate-400 hover:text-rose-400 text-xs px-1">
+      <button type="button" onclick="removeFileFromQueue(${idx})" class="text-slate-400 hover:text-rose-400 text-xs px-1 shrink-0">
         <i class="fa-solid fa-xmark"></i>
       </button>
     `;
     box.appendChild(item);
+  });
+}
+
+function readDroppedEntryRecursively(entry, pathPrefix = '') {
+  return new Promise((resolve) => {
+    if (!entry) return resolve([]);
+    if (entry.isFile) {
+      entry.file((file) => {
+        file._relPath = pathPrefix ? `${pathPrefix}/${file.name}` : file.name;
+        resolve([file]);
+      }, () => resolve([]));
+    } else if (entry.isDirectory) {
+      if (IGNORED_FOLDER_SEGMENTS.has(entry.name) || entry.name.startsWith('.')) {
+        return resolve([]);
+      }
+      const dirReader = entry.createReader();
+      const allEntries = [];
+      const readBatch = () => {
+        dirReader.readEntries(async (entries) => {
+          if (!entries || !entries.length) {
+            const nextPrefix = pathPrefix ? `${pathPrefix}/${entry.name}` : entry.name;
+            const nested = await Promise.all(allEntries.map(e => readDroppedEntryRecursively(e, nextPrefix)));
+            resolve(nested.flat());
+          } else {
+            allEntries.push(...entries);
+            readBatch();
+          }
+        }, () => resolve([]));
+      };
+      readBatch();
+    } else {
+      resolve([]);
+    }
   });
 }
 
@@ -1106,19 +1582,35 @@ function initDropZone() {
     dz.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dz.classList.add('border-amber-400', 'bg-amber-500/10');
+      dz.classList.add('border-sky-400', 'bg-sky-500/10');
     }, false);
   });
   ['dragleave', 'drop'].forEach(eventName => {
     dz.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dz.classList.remove('border-amber-400', 'bg-amber-500/10');
+      dz.classList.remove('border-sky-400', 'bg-sky-500/10');
     }, false);
   });
-  dz.addEventListener('drop', (e) => {
+  dz.addEventListener('drop', async (e) => {
     const dt = e.dataTransfer;
-    if (dt && dt.files && dt.files.length) {
+    if (!dt) return;
+    if (dt.items && dt.items.length > 0 && typeof dt.items[0].webkitGetAsEntry === 'function') {
+      const entries = [];
+      for (let i = 0; i < dt.items.length; i++) {
+        const entry = dt.items[i].webkitGetAsEntry();
+        if (entry) entries.push(entry);
+      }
+      const hasDir = entries.some(en => en.isDirectory);
+      const collected = (await Promise.all(entries.map(en => readDroppedEntryRecursively(en, '')))).flat();
+      if (hasDir) {
+        handleFolderSelect(collected);
+      } else {
+        handleFileSelect(collected);
+      }
+      return;
+    }
+    if (dt.files && dt.files.length) {
       handleFileSelect(dt.files);
     }
   }, false);
@@ -1151,7 +1643,7 @@ async function uploadAndDistillReq() {
   sp.classList.remove('hidden');
 
   const fd = new FormData();
-  selectedReqFiles.forEach(f => fd.append('files', f));
+  selectedReqFiles.forEach(f => fd.append('files', f, f._relPath || f.webkitRelativePath || f.name));
   fd.append('custom_text', customText);
 
   try {
@@ -1531,7 +2023,7 @@ function populateStudioLlmModelSelects() {
     });
   });
 
-  ['pcb-llm-model-select', 'fw-llm-model-select'].forEach(selId => {
+  ['pcb-llm-model-select', 'fw-llm-model-select', 'gcop-llm-model-select'].forEach(selId => {
     const sel = document.getElementById(selId);
     if (!sel) return;
     const prevVal = sel.value;
@@ -1548,10 +2040,16 @@ function populateStudioLlmModelSelects() {
   });
   onStudioEngineChange('pcb');
   onStudioEngineChange('firmware');
+  if (typeof syncGlobalCopilotEngineUi === 'function') {
+    syncGlobalCopilotEngineUi();
+  }
 }
 
 function renderReviewPane() {
   if (!activeProjectDetail) return;
+  if (typeof renderVerificationCenter === 'function') {
+    renderVerificationCenter();
+  }
   const hw = activeProjectDetail.hardware || {};
   const fw = activeProjectDetail.firmware || {};
   const spec = activeProjectDetail.spec || {};
@@ -1560,9 +2058,9 @@ function renderReviewPane() {
 
   const titleEl = document.getElementById('rev-project-title');
   const subEl = document.getElementById('rev-project-subtitle');
-  if (titleEl) titleEl.innerText = `📐 模块一：PCB 硬件设计工坊 (${activeProjectDetail.project_name})`;
+  if (titleEl) titleEl.innerText = `PCB 硬件设计 (${activeProjectDetail.project_name})`;
   if (subEl) {
-    subEl.innerText = `工程路径: ${activeProjectDetail.project_dir} | 尺寸: ${mech.width_mm || '-'}×${mech.height_mm || '-'}mm (${mech.layers || 2}层) | 主控: ${spec.mcu?.model || '-'}`;
+    subEl.innerText = `${activeProjectDetail.project_dir} · ${mech.width_mm || '-'}×${mech.height_mm || '-'}mm (${mech.layers || 2}层) · ${spec.mcu?.model || '-'}`;
   }
 
   // 渲染跨模块变更同步提醒横幅
@@ -1904,6 +2402,13 @@ async function runExportEasyEdaPackage() {
     if (d.success && d.easyeda) {
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       const zp = d.easyeda.easyeda_zip;
@@ -2739,6 +3244,13 @@ async function runExportJlcSmtPackage(silent = false) {
     if (d.success) {
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       const jlcPanel = document.getElementById('jlc-mode-panel');
@@ -2857,7 +3369,7 @@ function renderCopilotMessages(module, messages) {
     } else {
       const actionsHtml = (m.actions_taken && m.actions_taken.length)
         ? `<div class="mb-2 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 space-y-1">
-            ${m.actions_taken.map(a => `<div class="text-[11px] text-emerald-400 font-medium">${escapeHtml(a)}</div>`).join('')}
+            ${m.actions_taken.map(a => `<div class="text-[11px] text-emerald-400 font-medium">${formatInlineMarkdown(a)}</div>`).join('')}
            </div>`
         : '';
 
@@ -2905,7 +3417,7 @@ function renderCopilotMessages(module, messages) {
         <div class="flex flex-col items-start">
           <div class="w-full rounded-2xl rounded-tl-sm p-3 bg-slate-900 border border-slate-800 text-slate-200 text-xs leading-relaxed space-y-1.5">
             ${actionsHtml}
-            <div class="whitespace-pre-wrap">${formatSimpleMarkdown(m.content || '')}</div>
+            <div class="virgil-markdown space-y-1.5 leading-relaxed break-words">${formatSimpleMarkdown(m.content || '')}</div>
             ${toolbarHtml}
             ${diffPaneHtml}
             ${cliPaneHtml}
@@ -2940,6 +3452,13 @@ async function rollbackCopilotSnapshot(snapshotId, module) {
       }
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       showToast(`↩️ 已成功回滚 ${(d.restored_files || []).length} 个文件并还原软硬件状态！`, 'success');
@@ -2958,12 +3477,202 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
-function formatSimpleMarkdown(text) {
+function formatInlineMarkdown(text) {
+  if (!text) return '';
   let s = escapeHtml(text);
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-800 text-amber-400 font-mono text-[11px]">$1</code>');
+
+  // 1. 提取并保护行内代码 `code`，避免内部符号被误解析
+  const codeTokens = [];
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = codeTokens.length;
+    codeTokens.push(`<code class="px-1.5 py-0.5 rounded bg-slate-800/90 text-amber-300 border border-slate-700/70 font-mono text-[11px]">${code}</code>`);
+    return `\x00CODE_${idx}\x00`;
+  });
+
+  // 2. Markdown 链接 [text](url)
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-sky-400 hover:underline font-medium">$1</a>');
+
+  // 3. 粗斜体 ***text*** 或 ___text___
+  s = s.replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong class="font-bold"><em>$1</em></strong>');
+  s = s.replace(/___([\s\S]+?)___/g, '<strong class="font-bold"><em>$1</em></strong>');
+
+  // 4. 粗体 **text** 或 __text__
+  s = s.replace(/\*\*([\s\S]+?)\*\*/g, '<strong class="font-semibold text-slate-100">$1</strong>');
+  s = s.replace(/__([\s\S]+?)__/g, '<strong class="font-semibold text-slate-100">$1</strong>');
+
+  // 5. 删除线 ~~text~~
+  s = s.replace(/~~([\s\S]+?)~~/g, '<del class="opacity-70 line-through">$1</del>');
+
+  // 6. 斜体 *text*（排除乘法或单个星号）
+  s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<em class="italic">$2</em>');
+
+  // 7. 清理可能残留的未闭合 ** 标记，确保不暴露原始符号
+  s = s.replace(/\*\*/g, '');
+
+  // 8. 还原行内代码
+  s = s.replace(/\x00CODE_(\d+)\x00/g, (_, idx) => codeTokens[Number(idx)] || '');
   return s;
 }
+window.formatInlineMarkdown = formatInlineMarkdown;
+
+function formatSimpleMarkdown(text) {
+  if (!text) return '';
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const htmlParts = [];
+
+  let inCodeBlock = false;
+  let codeBlockLang = '';
+  let codeBlockLines = [];
+
+  let listType = null; // 'ul' | 'ol'
+  let listItems = [];
+
+  let tableRows = [];
+
+  const flushList = () => {
+    if (!listType || listItems.length === 0) return;
+    if (listType === 'ul') {
+      htmlParts.push(`<ul class="list-disc pl-4 space-y-1 my-1">${listItems.join('')}</ul>`);
+    } else {
+      htmlParts.push(`<ol class="list-decimal pl-4 space-y-1 my-1">${listItems.join('')}</ol>`);
+    }
+    listType = null;
+    listItems = [];
+  };
+
+  const flushTable = () => {
+    if (tableRows.length === 0) return;
+    const filtered = tableRows.filter(row => !/^\s*\|[\s:|-]+\|\s*$/.test(row));
+    if (filtered.length > 0) {
+      const trs = filtered.map((row, rIdx) => {
+        const cells = row.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const tag = rIdx === 0 ? 'th' : 'td';
+        const cellCls = rIdx === 0
+          ? 'px-2 py-1 bg-slate-800/80 font-semibold text-slate-200 border-b border-slate-700'
+          : 'px-2 py-1 border-b border-slate-800/70 text-slate-300';
+        return `<tr>${cells.map(c => `<${tag} class="${cellCls}">${formatInlineMarkdown(c)}</${tag}>`).join('')}</tr>`;
+      }).join('');
+      htmlParts.push(`<div class="my-1.5 overflow-x-auto rounded-lg border border-slate-800"><table class="w-full text-left border-collapse text-[11px]">${trs}</table></div>`);
+    }
+    tableRows = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+
+    // 1. 围栏代码块 ```lang ... ```
+    const fenceMatch = rawLine.match(/^\s*```([\w+-]*)\s*$/);
+    if (fenceMatch) {
+      flushList();
+      flushTable();
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        codeBlockLang = fenceMatch[1] || '';
+        codeBlockLines = [];
+      } else {
+        const langHeader = codeBlockLang
+          ? `<div class="px-2.5 py-1 bg-slate-900 border-b border-slate-800 text-[10px] font-mono text-slate-400 flex items-center justify-between"><span>${escapeHtml(codeBlockLang)}</span></div>`
+          : '';
+        htmlParts.push(
+          `<div class="my-1.5 rounded-lg overflow-hidden border border-slate-700/80 bg-slate-950">${langHeader}<pre class="p-2.5 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed whitespace-pre">${escapeHtml(codeBlockLines.join('\n'))}</pre></div>`
+        );
+        inCodeBlock = false;
+        codeBlockLang = '';
+        codeBlockLines = [];
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeBlockLines.push(rawLine);
+      continue;
+    }
+
+    // 2. 表格行 | col1 | col2 |
+    if (/^\s*\|.+\|\s*$/.test(rawLine)) {
+      flushList();
+      tableRows.push(rawLine);
+      continue;
+    } else if (tableRows.length > 0) {
+      flushTable();
+    }
+
+    // 3. 空行
+    if (!rawLine.trim()) {
+      flushList();
+      continue;
+    }
+
+    // 4. 水平分割线 --- / *** / ___
+    if (/^\s*([-*_])\s*\1\s*\1[\s-*_]*$/.test(rawLine)) {
+      flushList();
+      htmlParts.push('<hr class="my-2 border-slate-800">');
+      continue;
+    }
+
+    // 5. 标题 # ~ ######
+    const headingMatch = rawLine.match(/^\s*(#{1,6})\s+(.+?)\s*#*$/);
+    if (headingMatch) {
+      flushList();
+      const level = headingMatch[1].length;
+      const content = formatInlineMarkdown(headingMatch[2]);
+      if (level === 1) {
+        htmlParts.push(`<div class="text-sm font-bold text-slate-100 mt-2 mb-1 pb-1 border-b border-slate-800">${content}</div>`);
+      } else if (level === 2) {
+        htmlParts.push(`<div class="text-[13px] font-bold text-slate-100 mt-2 mb-1 pb-0.5 border-b border-slate-800/70">${content}</div>`);
+      } else if (level === 3) {
+        htmlParts.push(`<div class="text-xs font-bold text-sky-400 mt-1.5 mb-0.5">${content}</div>`);
+      } else {
+        htmlParts.push(`<div class="text-xs font-semibold text-slate-200 mt-1 mb-0.5">${content}</div>`);
+      }
+      continue;
+    }
+
+    // 6. 引用块 > quote
+    const quoteMatch = rawLine.match(/^\s*>\s?(.*)$/);
+    if (quoteMatch) {
+      flushList();
+      htmlParts.push(`<blockquote class="pl-2.5 py-0.5 my-1 border-l-2 border-sky-500/60 text-slate-300 bg-slate-950/30 rounded-r">${formatInlineMarkdown(quoteMatch[1])}</blockquote>`);
+      continue;
+    }
+
+    // 7. 无序列表 - / * / + / •
+    const ulMatch = rawLine.match(/^(\s*)[-*+•]\s+(.+)$/);
+    if (ulMatch) {
+      if (listType && listType !== 'ul') flushList();
+      listType = 'ul';
+      const indentCls = ulMatch[1].length >= 2 ? ' class="ml-3 list-[circle]"' : '';
+      listItems.push(`<li${indentCls}>${formatInlineMarkdown(ulMatch[2])}</li>`);
+      continue;
+    }
+
+    // 8. 有序列表 1. / 1)
+    const olMatch = rawLine.match(/^(\s*)\d+[.)]\s+(.+)$/);
+    if (olMatch) {
+      if (listType && listType !== 'ol') flushList();
+      listType = 'ol';
+      const indentCls = olMatch[1].length >= 2 ? ' class="ml-3"' : '';
+      listItems.push(`<li${indentCls}>${formatInlineMarkdown(olMatch[2])}</li>`);
+      continue;
+    }
+
+    // 9. 普通段落行
+    flushList();
+    htmlParts.push(`<p class="leading-relaxed">${formatInlineMarkdown(rawLine)}</p>`);
+  }
+
+  // 处理未闭合的代码块、列表或表格
+  if (inCodeBlock && codeBlockLines.length > 0) {
+    htmlParts.push(
+      `<div class="my-1.5 rounded-lg overflow-hidden border border-slate-700/80 bg-slate-950"><pre class="p-2.5 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed whitespace-pre">${escapeHtml(codeBlockLines.join('\n'))}</pre></div>`
+    );
+  }
+  flushList();
+  flushTable();
+
+  return htmlParts.join('');
+}
+window.formatSimpleMarkdown = formatSimpleMarkdown;
 
 async function sendQuickCopilotPrompt(module, promptText) {
   const isFw = module === 'firmware';
@@ -3092,6 +3801,13 @@ async function sendCopilotMessage(module) {
       }
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       showToast(
@@ -3099,10 +3815,26 @@ async function sendCopilotMessage(module) {
         'success'
       );
     } else {
-      showToast("对话执行失败: " + (d.error || "未知错误"), 'error');
+      const errMsg = "对话执行失败: " + (d.error || "未知错误");
+      copilotHistory[listKey].push({
+        role: 'assistant',
+        content: `⚠️ **${errMsg}**`,
+        actions_taken: [],
+        timestamp: new Date().toTimeString().slice(0, 8)
+      });
+      renderCopilotMessages(listKey, copilotHistory[listKey]);
+      showToast(errMsg, 'error');
     }
   } catch (err) {
-    showToast("对话请求异常: " + err, 'error');
+    const errMsg = "对话请求异常: " + (err.message || err);
+    copilotHistory[listKey].push({
+      role: 'assistant',
+      content: `⚠️ **${errMsg}**`,
+      actions_taken: [],
+      timestamp: new Date().toTimeString().slice(0, 8)
+    });
+    renderCopilotMessages(listKey, copilotHistory[listKey]);
+    showToast(errMsg, 'error');
   } finally {
     const ld = document.getElementById(`copilot-loading-${listKey}`);
     if (ld) ld.remove();
@@ -3739,7 +4471,8 @@ function showToast(msg, type = 'success') {
     bgCls = "bg-rose-500 text-white border border-rose-300";
     iconCls = "fa-solid fa-circle-xmark";
   }
-  toast.className = `fixed bottom-8 right-6 z-50 px-4 py-3 rounded-xl font-bold text-xs shadow-2xl transition-all duration-300 flex items-center gap-2 ${bgCls}`;
+  toast.className = `fixed bottom-8 right-6 z-50 px-4 py-3 rounded-xl font-bold text-xs shadow-2xl transition-all duration-300 flex items-center gap-2 pointer-events-none ${bgCls}`;
+  toast.style.pointerEvents = 'none';
   toast.innerHTML = `<i class="${iconCls}"></i><span>${msg}</span>`;
   toast.style.opacity = '1';
   if (toastHideTimer) clearTimeout(toastHideTimer);
@@ -3871,7 +4604,16 @@ function toggleCoDesignSplitView(forceState = null) {
 }
 
 function syncWorkbenchExplorerAndDiagnostics(detail) {
-  if (!detail) return;
+  if (!detail) {
+    renderWorkbenchExplorerTree(null);
+    const pNameEl = document.getElementById('sb-project-name');
+    const ssotEl = document.getElementById('sb-ssot-status');
+    const mcuEl = document.getElementById('sb-mcu-model');
+    if (pNameEl) pNameEl.innerText = '未选择工程';
+    if (ssotEl) ssotEl.innerText = 'SSOT (0 Pins)';
+    if (mcuEl) mcuEl.innerText = 'MCU: --';
+    return;
+  }
   renderWorkbenchExplorerTree(detail);
   renderWorkbenchDiagnosticsAndPanel(detail);
   renderWorkbenchStatusBar(detail);
@@ -3984,9 +4726,8 @@ function renderWorkbenchDiagnosticsAndPanel(detail) {
 
   if (allDiags.length === 0) {
     probsPane.innerHTML = `
-      <div class="flex items-center justify-between py-2.5 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs">
-        <span><i class="fa-solid fa-circle-check mr-1.5"></i> 0 Problems · KiCad DRC 零违规、SSOT 引脚零冲突、ARM-GCC 零报错、100% 引脚宏已覆盖！</span>
-        <span class="text-[10px] font-mono opacity-80">Ready for JLCPCB SMT &amp; MCU Flash</span>
+      <div class="flex items-center justify-between py-2 px-3 rounded bg-slate-900 border border-slate-800 text-slate-300 text-xs">
+        <span><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i> 0 问题 · DRC、引脚分配与固件编译通过</span>
       </div>
     `;
   } else {
@@ -4009,8 +4750,8 @@ function renderWorkbenchDiagnosticsAndPanel(detail) {
             <span class="text-slate-500 text-[10px] shrink-0">${locText}</span>
           </div>
           ${safePrompt ? `
-            <button type="button" onclick="switchTab('${targetMod}'); sendQuickCopilotPrompt('${targetMod}', '${safePrompt}')" class="shrink-0 px-2 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[10px] flex items-center gap-1">
-              <i class="fa-solid fa-lightbulb text-amber-300"></i> AI 修复
+            <button type="button" onclick="switchTab('${targetMod}'); sendQuickCopilotPrompt('${targetMod}', '${safePrompt}')" class="shrink-0 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[10px] flex items-center gap-1">
+              修复
             </button>
           ` : ''}
         </div>
@@ -4025,20 +4766,20 @@ function renderWorkbenchDiagnosticsAndPanel(detail) {
     const cov = detail.firmware?.pin_coverage;
     memGrid.innerHTML = `
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">💾 MCU Flash 占用 (${escapeHtml(mem?.mcu_id || 'MCU')})</div>
-        <div class="text-xs font-bold text-emerald-400 font-mono">${mem ? `${mem.flash_used_bytes}B / ${(mem.flash_total_bytes/1024).toFixed(0)}KB (${mem.flash_pct}%)` : '待编译'}</div>
+        <div class="text-[10px] text-slate-400">MCU Flash (${escapeHtml(mem?.mcu_id || 'MCU')})</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${mem ? `${mem.flash_used_bytes}B / ${(mem.flash_total_bytes/1024).toFixed(0)}KB (${mem.flash_pct}%)` : '待编译'}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">🧠 MCU SRAM 占用 (Data + BSS)</div>
-        <div class="text-xs font-bold text-sky-400 font-mono">${mem ? `${mem.ram_used_bytes}B / ${(mem.ram_total_bytes/1024).toFixed(0)}KB (${mem.ram_pct}%)` : '待编译'}</div>
+        <div class="text-[10px] text-slate-400">MCU SRAM</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${mem ? `${mem.ram_used_bytes}B / ${(mem.ram_total_bytes/1024).toFixed(0)}KB (${mem.ram_pct}%)` : '待编译'}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">🔌 SSOT 引脚宏覆盖率 (bsp_pinout.h)</div>
-        <div class="text-xs font-bold text-amber-300 font-mono">${cov ? `${cov.covered_count} / ${cov.total_pins} Pins (${cov.coverage_pct}%)` : '-'}</div>
+        <div class="text-[10px] text-slate-400">引脚覆盖率 (bsp_pinout.h)</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${cov ? `${cov.covered_count} / ${cov.total_pins} (${cov.coverage_pct}%)` : '-'}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">🏭 嘉立创 DFM 与特价打样合规</div>
-        <div class="text-xs font-bold text-emerald-300 font-mono">${dfm ? `${dfm.width_mm}×${dfm.height_mm}mm · ${dfm.free_tier_eligible ? '符合免费打样' : '标准打样'}` : '-'}</div>
+        <div class="text-[10px] text-slate-400">DFM 尺寸与工艺</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${dfm ? `${dfm.width_mm}×${dfm.height_mm}mm` : '-'}</div>
       </div>
     `;
   }
@@ -4054,7 +4795,7 @@ function renderWorkbenchStatusBar(detail) {
   const edaEl = document.getElementById('sb-eda-mode');
   const pcbTabLabel = document.getElementById('edtab-pcb-label');
 
-  if (pNameEl) pNameEl.innerText = detail.project_name || 'project';
+  if (pNameEl) pNameEl.innerText = detail.project_name || '未选择工程';
   if (ssotEl) ssotEl.innerText = `SSOT (${(detail.pinout || []).length} Pins)`;
 
   const drcCnt = (detail.hardware?.drc?.violations_count || 0) + (detail.hardware?.drc?.unconnected_count || 0);
@@ -4084,13 +4825,123 @@ function renderWorkbenchStatusBar(detail) {
   }
 
   if (mcuEl) {
-    mcuEl.innerText = detail.spec?.mcu?.model || 'STM32';
+    mcuEl.innerText = detail.spec?.mcu?.model || 'MCU';
   }
   if (edaEl) {
-    edaEl.innerText = currentEdaMode === 'jlc' ? '🏭 嘉立创 JLC SMT' : '🎯 KiCad Native';
+    edaEl.innerText = currentEdaMode === 'jlc' ? 'EDA: 嘉立创 JLC' : 'EDA: KiCad';
   }
   if (pcbTabLabel && detail.hardware?.primary_pcb) {
     pcbTabLabel.innerText = detail.hardware.primary_pcb.split('/').pop();
+  }
+}
+
+function toggleStatusBarEdaMode() {
+  const nextMode = currentEdaMode === 'jlc' ? 'kicad' : 'jlc';
+  if (typeof switchEdaMode === 'function') {
+    switchEdaMode(nextMode);
+  } else {
+    currentEdaMode = nextMode;
+  }
+  const edaEl = document.getElementById('sb-eda-mode');
+  if (edaEl) {
+    edaEl.innerText = currentEdaMode === 'jlc' ? 'EDA: 嘉立创 JLC' : 'EDA: KiCad';
+  }
+  if (typeof showToast === 'function') {
+    showToast(currentEdaMode === 'jlc' ? '已切换为：嘉立创 JLC 贴片模式' : '已切换为：KiCad 原生模式');
+  }
+}
+
+function openStatusBarLlmPickerModal() {
+  const modal = document.getElementById('vscode-llm-picker-modal');
+  const box = document.getElementById('vscode-llm-picker-list');
+  if (!modal || !box) {
+    switchTab('config');
+    return;
+  }
+  const providers = platformSettings?.llm?.providers || {};
+  const activeProvId = platformSettings?.llm?.active_provider || '';
+  const items = Object.values(providers);
+  if (items.length === 0) {
+    switchTab('config');
+    return;
+  }
+  box.innerHTML = items.map(p => {
+    const isAct = p.id === activeProvId;
+    const models = (p.models && p.models.length > 0) ? p.models : [p.default_model || 'default'];
+    const modelPills = models.slice(0, 4).map(m => {
+      const isCurModel = isAct && m === p.default_model;
+      const safeP = (p.id || '').replace(/'/g, "\\'");
+      const safeM = (m || '').replace(/'/g, "\\'");
+      return `
+        <button type="button" onclick="event.stopPropagation(); selectStatusBarLlmProvider('${safeP}', '${safeM}')"
+          class="px-2 py-0.5 rounded text-[11px] font-mono transition border ${
+            isCurModel
+              ? 'bg-sky-600 text-white border-sky-500 font-semibold'
+              : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+          }">
+          ${escapeHtml(m.split('/').pop())}
+        </button>
+      `;
+    }).join('');
+    const safePid = (p.id || '').replace(/'/g, "\\'");
+    const safeDefM = (p.default_model || '').replace(/'/g, "\\'");
+    return `
+      <div onclick="selectStatusBarLlmProvider('${safePid}', '${safeDefM}')"
+           class="p-2.5 rounded-lg cursor-pointer transition border space-y-1.5 ${
+             isAct ? 'border-sky-500 bg-sky-500/10' : 'border-transparent hover:bg-slate-800/60'
+           }">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold text-slate-100 flex items-center gap-2">
+            <span>${escapeHtml(p.name || p.id)}</span>
+            ${isAct ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 font-mono">当前激活</span>' : ''}
+          </div>
+          <span class="text-[10px] font-mono text-slate-400 truncate max-w-[200px]">${escapeHtml(p.default_model || '')}</span>
+        </div>
+        <div class="flex flex-wrap gap-1">${modelPills}</div>
+      </div>
+    `;
+  }).join('');
+  modal.classList.remove('hidden');
+}
+
+function closeStatusBarLlmPickerModal() {
+  const modal = document.getElementById('vscode-llm-picker-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function selectStatusBarLlmProvider(providerId, modelName) {
+  if (!platformSettings || !platformSettings.llm || !platformSettings.llm.providers[providerId]) return;
+  platformSettings.llm.active_provider = providerId;
+  if (modelName) {
+    platformSettings.llm.providers[providerId].default_model = modelName;
+  }
+  currentSelectedProvider = providerId;
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: platformSettings })
+    });
+    const d = await res.json();
+    if (d.success) {
+      activeLlmInfo = d.active_llm || {
+        provider_id: providerId,
+        provider_name: platformSettings.llm.providers[providerId].name,
+        model_name: platformSettings.llm.providers[providerId].default_model
+      };
+      const shortModel = (activeLlmInfo.model_name || modelName || providerId).split('/').pop();
+      const sbLlmText = document.getElementById('sb-llm-model-text');
+      if (sbLlmText) sbLlmText.innerText = `模型: ${shortModel}`;
+      const dashLlm = document.getElementById('dash-llm-name');
+      if (dashLlm) dashLlm.innerText = shortModel;
+      renderConfigCenterUI();
+      closeStatusBarLlmPickerModal();
+      if (typeof showToast === 'function') {
+        showToast(`已切换默认模型为：${activeLlmInfo.provider_name} (${shortModel})`);
+      }
+    }
+  } catch (err) {
+    console.error('切换模型失败:', err);
   }
 }
 
@@ -4393,6 +5244,8 @@ function applyGccDiagnosticsToMonaco(diags) {
 // ============================================================================
 function buildCommandPaletteCatalog() {
   const cmds = [
+    { type: 'cmd', icon: 'fa-folder-open text-sky-400', title: '> File: Open Folder... (打开或切换工程目录)', hint: '⌘O', action: () => openFolderWorkspaceModal() },
+    { type: 'cmd', icon: 'fa-palette text-sky-400', title: '> Preferences: Color Theme (更换界面皮肤/主题)', hint: 'Theme', action: () => openThemePickerModal() },
     { type: 'cmd', icon: 'fa-table-columns text-emerald-400', title: '> View: Toggle Co-Design Split View (开启/关闭 左PCB右C代码同屏分屏)', hint: '⌘\\', action: () => toggleCoDesignSplitView() },
     { type: 'cmd', icon: 'fa-bolt text-sky-400', title: '> Editor: Toggle VS Code Monaco C99 Kernel (切换 Monaco 编辑器内核)', hint: 'Monaco', action: () => { switchTab('firmware'); toggleFirmwareEditorEngine(); } },
     { type: 'cmd', icon: 'fa-hammer text-sky-400', title: '> Firmware: Compile C99 with ARM-GCC (交叉编译生成 ELF/HEX/BIN)', hint: 'GCC', action: () => { switchTab('firmware'); runDynamicFirmwareVerify(); } },
@@ -4404,7 +5257,6 @@ function buildCommandPaletteCatalog() {
     { type: 'cmd', icon: 'fa-puzzle-piece text-indigo-400', title: '> Extensions: Open Skill Marketplace & Distiller (打开 Skill 插件市场)', hint: 'SKILL', action: () => switchTab('distiller') },
     { type: 'cmd', icon: 'fa-flask text-purple-400', title: '> Extensions: Distill Local PDF/Datasheet to Skill (上传资料蒸馏为新 Skill)', hint: 'Book2Skill', action: () => { switchTab('distiller'); toggleDistillUploadDrawer(); } },
     { type: 'cmd', icon: 'fa-window-maximize text-sky-400', title: '> View: Toggle Bottom Problems & Terminal Panel (显示/隐藏底部诊断面板)', hint: '⌘J', action: () => toggleBottomPanel() },
-    { type: 'cmd', icon: 'fa-sun text-amber-400', title: '> Preferences: Toggle Color Theme (切换深色/浅色主题)', hint: 'Theme', action: () => toggleTheme() },
     { type: 'cmd', icon: 'fa-laptop-code text-sky-400', title: '> Bridge: Open Project in Desktop VS Code (用桌面 VS Code 打开工程)', hint: 'External', action: () => openLocalTool('vscode') },
     { type: 'cmd', icon: 'fa-compass-drafting text-emerald-400', title: '> Bridge: Open PCB in Desktop KiCad (用桌面 KiCad 打开电路板)', hint: 'External', action: () => openLocalTool('kicad') }
   ];
@@ -4503,5 +5355,18 @@ function executeCommandPaletteItem(idx) {
     item.action();
   }
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const themeModal = document.getElementById('vscode-theme-picker-modal');
+    if (themeModal && !themeModal.classList.contains('hidden')) {
+      closeThemePickerModal(true);
+    }
+    const llmModal = document.getElementById('vscode-llm-picker-modal');
+    if (llmModal && !llmModal.classList.contains('hidden')) {
+      closeStatusBarLlmPickerModal();
+    }
+  }
+});
 
 window.addEventListener('DOMContentLoaded', initApp);

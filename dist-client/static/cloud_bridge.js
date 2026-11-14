@@ -1,9 +1,20 @@
-/* Xter AI-PCB Commercial Client Build | File: cloud_bridge.js | SHA256: 3216910dea92b84f | Core Python & 324p Skills Strictly Excluded */
+/**
+ * Xter AI-PCB Platform — Cloud-Client Separation & Desktop Native Bridge (Phase 2)
+ *
+ * 功能职责：
+ * 1. 动态云端 API 路由网关：拦截 `/api/*` 请求，自动拼接 `XTER_CLOUD_API_BASE` 并注入 `Authorization: Bearer <LicenseKey>` 与 `X-Cloud-Mode: 1`。
+ * 2. 商业授权与多租户沙箱控制台 (`openCloudLicenseModal`)：支持在线配置云端服务器地址、验证企业/专业版 License Key、查看核心 IP 防护状态。
+ * 3. 双模本地桌面工具桥接 (`openLocalTool` 增强)：
+ *    - 桌面安装包模式 (macOS .dmg / Windows .exe via Tauri)：调用 Rust 原生指令将云端工程同步至客户本机 `~/Xter-AI-PCB-Projects/` 并唤起客户本机的 KiCad 10 / VS Code。
+ *    - 网页云端模式 (Web SaaS)：自动触发浏览器下载 `.kicad_pcb` 或全套交付包 ZIP。
+ *    - 本地开发模式 (Local Dev)：保持原有本机直连行为。
+ */
 (function () {
   const STORAGE_API_BASE = 'XTER_CLOUD_API_BASE';
   const STORAGE_LICENSE_KEY = 'XTER_LICENSE_KEY';
   const STORAGE_CLOUD_MODE = 'XTER_CLOUD_MODE_ENABLED';
   const STORAGE_TENANT_INFO = 'XTER_TENANT_INFO';
+
   window.XTER_CLOUD_CONFIG = {
     apiBase: (localStorage.getItem(STORAGE_API_BASE) || window.DEFAULT_CLOUD_API_BASE || '').replace(/\/+$/, ''),
     licenseKey: (localStorage.getItem(STORAGE_LICENSE_KEY) || '').trim(),
@@ -17,27 +28,45 @@
       }
     })()
   };
+
+  // =========================================================================
+  // 1. 全局 Fetch 拦截器：自动路由 `/api/*` 到云端服务器并携带多租户 License Key
+  // =========================================================================
   const _rawFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     let url = input;
     let options = init ? Object.assign({}, init) : {};
+
     if (typeof url === 'string' && url.startsWith('/api/')) {
       const base = (window.XTER_CLOUD_CONFIG.apiBase || '').replace(/\/+$/, '');
       if (base) {
         url = base + url;
       }
+
       const headers = new Headers(options.headers || {});
+      const vulcanTok = localStorage.getItem('VULCAN_AUTH_TOKEN') || '';
+      if (vulcanTok) {
+        headers.set('X-Vulcan-Token', vulcanTok);
+      }
       if (window.XTER_CLOUD_CONFIG.licenseKey) {
-        headers.set('Authorization', 'Bearer ' + window.XTER_CLOUD_CONFIG.licenseKey);
+        if (!headers.has('Authorization')) {
+          headers.set('Authorization', 'Bearer ' + window.XTER_CLOUD_CONFIG.licenseKey);
+        }
         headers.set('X-License-Key', window.XTER_CLOUD_CONFIG.licenseKey);
       }
       if (window.XTER_CLOUD_CONFIG.cloudModeEnabled || window.XTER_CLOUD_CONFIG.licenseKey || base) {
         headers.set('X-Cloud-Mode', '1');
       }
       options.headers = headers;
+      if (!options.credentials) {
+        options.credentials = 'same-origin';
+      }
     }
+
     return _rawFetch(url, options);
   };
+
+  // 辅助：为图片/文件下载 URL 附加云端 Base 地址
   window.resolveCloudAssetUrl = function (relOrApiPath) {
     if (!relOrApiPath || typeof relOrApiPath !== 'string') return relOrApiPath;
     if (relOrApiPath.startsWith('/api/')) {
@@ -46,43 +75,53 @@
     }
     return relOrApiPath;
   };
+
+  // =========================================================================
+  // 2. 顶部状态徽章与云端连接弹窗 UI
+  // =========================================================================
   function updateHeaderCloudBadge() {
     const badgeEl = document.getElementById('header-cloud-mode-badge');
     const textEl = document.getElementById('header-cloud-mode-text');
     if (!badgeEl || !textEl) return;
+
     const cfg = window.XTER_CLOUD_CONFIG;
     const isCloud = Boolean(cfg.cloudModeEnabled || cfg.licenseKey || cfg.apiBase);
+
+    badgeEl.className = 'statusbar-btn hidden sm:inline-flex';
     if (isCloud && cfg.tenantInfo && cfg.tenantInfo.valid) {
-      badgeEl.className = 'px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap';
       const tierTag = (cfg.tenantInfo.tier || 'PRO').toUpperCase().replace('_ADMIN', '');
-      textEl.textContent = `☁️ 云端已授权 (${tierTag})`;
+      textEl.textContent = `云端 (${tierTag})`;
     } else if (isCloud) {
-      badgeEl.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap';
-      textEl.textContent = '☁️ 云端模式 (待验权)';
+      textEl.textContent = '云端 (待验权)';
     } else {
-      badgeEl.className = 'px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap';
-      textEl.textContent = cfg.isDesktopApp ? '🖥️ 桌面端连接配置' : '☁️ 云端与商业授权';
+      textEl.textContent = cfg.isDesktopApp ? '桌面连接' : '授权设置';
     }
   }
+
   window.openCloudLicenseModal = async function () {
     const modal = document.getElementById('cloud-license-modal');
     if (!modal) return;
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+
     const apiInput = document.getElementById('cloud-cfg-api-base');
     const keyInput = document.getElementById('cloud-cfg-license-key');
     const modeCheck = document.getElementById('cloud-cfg-enable-checkbox');
+
     if (apiInput) apiInput.value = window.XTER_CLOUD_CONFIG.apiBase || '';
     if (keyInput) keyInput.value = window.XTER_CLOUD_CONFIG.licenseKey || '';
     if (modeCheck) modeCheck.checked = Boolean(window.XTER_CLOUD_CONFIG.cloudModeEnabled || window.XTER_CLOUD_CONFIG.licenseKey);
+
     await refreshCloudStatusInModal();
   };
+
   window.closeCloudLicenseModal = function () {
     const modal = document.getElementById('cloud-license-modal');
     if (!modal) return;
     modal.classList.add('hidden');
     modal.classList.remove('flex');
   };
+
   window.applyDemoLicenseKey = function (demoKey) {
     const keyInput = document.getElementById('cloud-cfg-license-key');
     const modeCheck = document.getElementById('cloud-cfg-enable-checkbox');
@@ -90,45 +129,55 @@
     if (modeCheck) modeCheck.checked = true;
     saveAndVerifyCloudLicense();
   };
+
   window.switchToLocalDevMode = async function () {
     localStorage.removeItem(STORAGE_API_BASE);
     localStorage.removeItem(STORAGE_LICENSE_KEY);
     localStorage.setItem(STORAGE_CLOUD_MODE, '0');
     localStorage.removeItem(STORAGE_TENANT_INFO);
+
     window.XTER_CLOUD_CONFIG.apiBase = '';
     window.XTER_CLOUD_CONFIG.licenseKey = '';
     window.XTER_CLOUD_CONFIG.cloudModeEnabled = false;
     window.XTER_CLOUD_CONFIG.tenantInfo = null;
+
     const apiInput = document.getElementById('cloud-cfg-api-base');
     const keyInput = document.getElementById('cloud-cfg-license-key');
     const modeCheck = document.getElementById('cloud-cfg-enable-checkbox');
     if (apiInput) apiInput.value = '';
     if (keyInput) keyInput.value = '';
     if (modeCheck) modeCheck.checked = false;
+
     updateHeaderCloudBadge();
     await refreshCloudStatusInModal();
     if (typeof window.loadGlobalProjectsList === 'function') {
       window.loadGlobalProjectsList();
     }
   };
+
   window.saveAndVerifyCloudLicense = async function () {
     const apiInput = document.getElementById('cloud-cfg-api-base');
     const keyInput = document.getElementById('cloud-cfg-license-key');
     const modeCheck = document.getElementById('cloud-cfg-enable-checkbox');
     const statusBox = document.getElementById('cloud-verify-result-box');
+
     const apiBase = (apiInput ? apiInput.value : '').trim().replace(/\/+$/, '');
     const licenseKey = (keyInput ? keyInput.value : '').trim();
     const cloudEnabled = modeCheck ? modeCheck.checked : Boolean(licenseKey || apiBase);
+
     window.XTER_CLOUD_CONFIG.apiBase = apiBase;
     window.XTER_CLOUD_CONFIG.licenseKey = licenseKey;
     window.XTER_CLOUD_CONFIG.cloudModeEnabled = cloudEnabled;
+
     localStorage.setItem(STORAGE_API_BASE, apiBase);
     localStorage.setItem(STORAGE_LICENSE_KEY, licenseKey);
     localStorage.setItem(STORAGE_CLOUD_MODE, cloudEnabled ? '1' : '0');
+
     if (statusBox) {
       statusBox.className = 'p-3 rounded-xl bg-slate-900 border border-slate-700 text-xs text-sky-300';
       statusBox.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1.5"></i> 正在连接云端安全网关并校验 License 授权码...';
     }
+
     try {
       if (licenseKey) {
         const res = await window.fetch('/api/cloud/verify_license', {
@@ -174,12 +223,14 @@
         statusBox.innerHTML = `<i class="fa-solid fa-plug-circle-xmark mr-1.5"></i> 无法连接云端 API 网关 (${apiBase || window.location.origin}): ${err.message}`;
       }
     }
+
     updateHeaderCloudBadge();
     await refreshCloudStatusInModal();
     if (typeof window.loadGlobalProjectsList === 'function') {
       window.loadGlobalProjectsList();
     }
   };
+
   async function refreshCloudStatusInModal() {
     const infoEl = document.getElementById('cloud-live-status-summary');
     if (!infoEl) return;
@@ -214,21 +265,35 @@
       infoEl.innerHTML = `<div class="text-xs text-slate-400">等待连接云端网关...</div>`;
     }
   }
+
+  // =========================================================================
+  // 3. 双模本地桌面工具桥接 (Web 下载 vs Tauri 桌面端本机同步唤起 KiCad/VSCode)
+  // =========================================================================
   function installDualModeLocalBridge() {
     const _origOpenLocalTool = window.openLocalTool;
     window.openLocalTool = async function (action) {
       const cfg = window.XTER_CLOUD_CONFIG;
+      const isRemoteHost = (
+        window.location.hostname &&
+        window.location.hostname !== '127.0.0.1' &&
+        window.location.hostname !== 'localhost'
+      );
       const isRemoteCloud = Boolean(
+        isRemoteHost ||
         cfg.cloudModeEnabled ||
         (cfg.apiBase && !cfg.apiBase.includes('127.0.0.1') && !cfg.apiBase.includes('localhost'))
       );
+
+      // 情况 A：运行在 Tauri 打包的 macOS (.dmg/.app) 或 Windows (.exe/.msi) 桌面客户端内
       const tauriInvoke =
         (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) ||
         (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
+
       if (typeof tauriInvoke === 'function') {
         try {
           const projSelect = document.getElementById('global-project-select');
           const projectDir = projSelect ? projSelect.value : '';
+          // 先在云端打包最新工程 ZIP
           const bundleRes = await window.fetch('/api/projects/export_bundle', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -239,6 +304,7 @@
           const downloadUrl = window.resolveCloudAssetUrl(
             `/api/projects/download?path=${encodeURIComponent(bundlePath)}`
           );
+
           const msg = await tauriInvoke('sync_and_open_local_tool', {
             action: action,
             downloadUrl: downloadUrl,
@@ -251,6 +317,8 @@
           console.warn('Tauri native bridge fallback:', err);
         }
       }
+
+      // 情况 B：运行在远端云模式下的纯浏览器端 (Web SaaS) -> 触发浏览器下载工程或 PCB 文件
       if (isRemoteCloud) {
         const projSelect = document.getElementById('global-project-select');
         const projectDir = projSelect ? projSelect.value : '';
@@ -282,11 +350,14 @@
           console.error('Cloud export fallback error:', e);
         }
       }
+
+      // 情况 C：本地开发模式或同机部署，调用原始宿主机桥接逻辑
       if (typeof _origOpenLocalTool === 'function') {
         return _origOpenLocalTool(action);
       }
     };
   }
+
   document.addEventListener('DOMContentLoaded', function () {
     updateHeaderCloudBadge();
     setTimeout(installDualModeLocalBridge, 200);

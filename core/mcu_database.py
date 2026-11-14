@@ -52,8 +52,12 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "name": "STM32G030F6P6 (Cortex-M0+ 64MHz)",
         "vendor": "STMicroelectronics",
         "family": "STM32G0",
+        "arch": "arm-cortex-m0plus",
         "core": "ARM Cortex-M0+ @ 64MHz",
         "package": "TSSOP-20",
+        "pio_platform": "ststm32",
+        "pio_board": "nucleo_g031k8",
+        "pio_framework": "stm32cube",
         "cpu_flag": "-mcpu=cortex-m0plus",
         "define_macro": "-DSTM32G030xx",
         "flash_kb": 32,
@@ -79,8 +83,12 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "name": "STM32L011F4U6TR (超低功耗 Cortex-M0+ 32MHz)",
         "vendor": "STMicroelectronics",
         "family": "STM32L0",
+        "arch": "arm-cortex-m0plus",
         "core": "ARM Cortex-M0+ Ultra-Low-Power @ 32MHz",
         "package": "UFQFPN-20",
+        "pio_platform": "ststm32",
+        "pio_board": "nucleo_l011k4",
+        "pio_framework": "stm32cube",
         "cpu_flag": "-mcpu=cortex-m0plus",
         "define_macro": "-DSTM32L011xx",
         "flash_kb": 16,
@@ -106,8 +114,12 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "name": "STM32F103C8T6 (Cortex-M3 72MHz 经典主力)",
         "vendor": "STMicroelectronics / GD32",
         "family": "STM32F1",
+        "arch": "arm-cortex-m3",
         "core": "ARM Cortex-M3 @ 72MHz",
         "package": "LQFP-48",
+        "pio_platform": "ststm32",
+        "pio_board": "bluepill_f103c8",
+        "pio_framework": "stm32cube",
         "cpu_flag": "-mcpu=cortex-m3",
         "define_macro": "-DSTM32F103xB",
         "flash_kb": 64,
@@ -135,8 +147,12 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "name": "STM32F401CCU6 (Cortex-M4F 84MHz 带浮点)",
         "vendor": "STMicroelectronics",
         "family": "STM32F4",
+        "arch": "arm-cortex-m4f",
         "core": "ARM Cortex-M4F (FPU) @ 84MHz",
         "package": "UFQFPN-48",
+        "pio_platform": "ststm32",
+        "pio_board": "blackpill_f401cc",
+        "pio_framework": "stm32cube",
         "cpu_flag": "-mcpu=cortex-m4",
         "define_macro": "-DSTM32F401xC",
         "flash_kb": 256,
@@ -162,8 +178,12 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "name": "ESP32-S3-WROOM-1 (双核 LX7 Wi-Fi/BLE 240MHz)",
         "vendor": "Espressif (乐鑫)",
         "family": "ESP32-S3",
+        "arch": "xtensa-lx7",
         "core": "Xtensa Dual-Core LX7 @ 240MHz",
-        "package": "Module-41",
+        "package": "ESP32-S3-WROOM-1",
+        "pio_platform": "espressif32",
+        "pio_board": "esp32-s3-devkitc-1",
+        "pio_framework": "arduino",
         "cpu_flag": "-mcpu=cortex-m4",
         "define_macro": "-DESP32_S3",
         "flash_kb": 8192,
@@ -182,6 +202,123 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "adc_pins": [f"GPIO{i}" for i in range(1, 21)],
         "i2c_pins": [f"GPIO{i}" for i in range(1, 49)],
         "pwm_pins": [f"GPIO{i}" for i in range(1, 49)],
+        "common_functions": COMMON_PIN_FUNCTIONS
+    },
+    "ESP32-C3-MINI-1": {
+        "id": "ESP32-C3-MINI-1",
+        "name": "ESP32-C3-MINI-1 (RISC-V Wi-Fi/BLE5 160MHz)",
+        "vendor": "Espressif (乐鑫)",
+        "family": "ESP32-C3",
+        "arch": "riscv32",
+        "core": "32-bit RISC-V Single-Core @ 160MHz",
+        "package": "Module-41",
+        "pio_platform": "espressif32",
+        "pio_board": "esp32-c3-devkitm-1",
+        "pio_framework": "arduino",
+        "cpu_flag": "-mcpu=cortex-m0plus",
+        "define_macro": "-DESP32_C3",
+        "flash_kb": 4096,
+        "ram_kb": 400,
+        "max_user_io": 15,
+        "voltage": "3.0V ~ 3.6V",
+        "special_pins": {
+            "GPIO2": "Strapping 引脚，上电高电平有效，建议加 10k 上拉",
+            "GPIO8": "Strapping 引脚，进入串口下载需保持高电平",
+            "GPIO9": "BOOT 下载模式选择引脚（内部弱上拉，拉低进入下载）",
+            "GPIO18": "原生 USB_D- 引脚",
+            "GPIO19": "原生 USB_D+ 引脚"
+        },
+        "all_pins": [f"GPIO{i}" for i in range(0, 11)] + ["GPIO18", "GPIO19", "GPIO20", "GPIO21", "EN"],
+        "adc_pins": ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4"],
+        "i2c_pins": [f"GPIO{i}" for i in range(0, 11)],
+        "pwm_pins": [f"GPIO{i}" for i in range(0, 11)],
+        "common_functions": COMMON_PIN_FUNCTIONS
+    },
+    "GD32F103CBT6": {
+        "id": "GD32F103CBT6",
+        "name": "GD32F103CBT6 (国产高主频 Cortex-M3 108MHz)",
+        "vendor": "GigaDevice (兆易创新)",
+        "family": "GD32F1",
+        "arch": "arm-cortex-m3",
+        "core": "ARM Cortex-M3 @ 108MHz",
+        "package": "LQFP-48",
+        "pio_platform": "ststm32",
+        "pio_board": "genericSTM32F103CB",
+        "pio_framework": "cmsis",
+        "cpu_flag": "-mcpu=cortex-m3",
+        "define_macro": "-DSTM32F103xB",
+        "flash_kb": 128,
+        "ram_kb": 20,
+        "max_user_io": 37,
+        "voltage": "2.6V ~ 3.6V",
+        "special_pins": {
+            "PB3": "默认 JTDO，复用 GPIO 需关闭 JTAG 仅保留 SWD",
+            "PC13": "备份域弱驱动引脚，灌电流 < 3mA"
+        },
+        "all_pins": [
+            "PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PA8", "PA9", "PA10", "PA11", "PA12", "PA13", "PA14", "PA15",
+            "PB0", "PB1", "PB3", "PB4", "PB5", "PB6", "PB7", "PB8", "PB9", "PB10", "PB11", "PB12", "PB13", "PB14", "PB15",
+            "PC13", "PC14", "PC15", "NRST"
+        ],
+        "adc_pins": ["PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1"],
+        "i2c_pins": ["PB6", "PB7", "PB10", "PB11"],
+        "pwm_pins": ["PA0", "PA1", "PA2", "PA3", "PA6", "PA7", "PA8", "PA9", "PA10", "PB0", "PB1", "PB6", "PB7", "PB8", "PB9"],
+        "common_functions": COMMON_PIN_FUNCTIONS
+    },
+    "RP2040": {
+        "id": "RP2040",
+        "name": "RP2040 (树莓派双核 Cortex-M0+ 133MHz + PIO)",
+        "vendor": "Raspberry Pi",
+        "family": "RP2040",
+        "arch": "arm-cortex-m0plus",
+        "core": "Dual ARM Cortex-M0+ @ 133MHz",
+        "package": "UFQFPN-48",
+        "pio_platform": "raspberrypi",
+        "pio_board": "pico",
+        "pio_framework": "arduino",
+        "cpu_flag": "-mcpu=cortex-m0plus",
+        "define_macro": "-DRP2040",
+        "flash_kb": 2048,
+        "ram_kb": 264,
+        "max_user_io": 30,
+        "voltage": "3.3V IO / 1.1V Core (需外置 W25Q16 SPI Flash)",
+        "special_pins": {
+            "GPIO26": "ADC0 模拟采样通道",
+            "GPIO27": "ADC1 模拟采样通道",
+            "GPIO28": "ADC2 模拟采样通道",
+            "GPIO29": "ADC3 模拟采样通道"
+        },
+        "all_pins": [f"GPIO{i}" for i in range(0, 30)] + ["SWDIO", "SWCLK", "RUN"],
+        "adc_pins": ["GPIO26", "GPIO27", "GPIO28", "GPIO29"],
+        "i2c_pins": [f"GPIO{i}" for i in range(0, 28)],
+        "pwm_pins": [f"GPIO{i}" for i in range(0, 30)],
+        "common_functions": COMMON_PIN_FUNCTIONS
+    },
+    "CH32V003F4P6": {
+        "id": "CH32V003F4P6",
+        "name": "CH32V003F4P6 (沁恒青稞 RISC-V 48MHz 宽压 3.3V/5V)",
+        "vendor": "WCH (沁恒微电子)",
+        "family": "CH32V003",
+        "arch": "riscv32",
+        "core": "QingKe V2A RISC-V @ 48MHz",
+        "package": "TSSOP-20",
+        "pio_platform": "ch32v",
+        "pio_board": "genericCH32V003F4P6",
+        "pio_framework": "noneos-sdk",
+        "cpu_flag": "-mcpu=cortex-m0plus",
+        "define_macro": "-DCH32V003",
+        "flash_kb": 16,
+        "ram_kb": 2,
+        "max_user_io": 18,
+        "voltage": "2.7V ~ 5.5V (原生支持 5V 供电系统)",
+        "special_pins": {
+            "PD1": "SWIO 单线调试编程口，复用普通 IO 需留上电延时防锁片",
+            "PD7": "NRST 复用复位引脚"
+        },
+        "all_pins": ["PA1", "PA2", "PC0", "PC1", "PC2", "PC3", "PC4", "PC5", "PC6", "PC7", "PD0", "PD1", "PD2", "PD3", "PD4", "PD5", "PD6", "PD7"],
+        "adc_pins": ["PA2", "PA1", "PC4", "PD2", "PD3", "PD5", "PD6"],
+        "i2c_pins": ["PC1", "PC2"],
+        "pwm_pins": ["PD2", "PC3", "PC4", "PD4"],
         "common_functions": COMMON_PIN_FUNCTIONS
     }
 }
@@ -494,9 +631,17 @@ def match_mcu_profile(mcu_str: str) -> Dict[str, Any]:
     for key, prof in MCU_PROFILES.items():
         if key in s or prof["family"].upper() in s:
             return prof
+    if "CH32V" in s or "RISC-V" in s and "ESP32" not in s:
+        return MCU_PROFILES["CH32V003F4P6"]
+    if "RP2040" in s or "PICO" in s:
+        return MCU_PROFILES["RP2040"]
+    if "GD32" in s:
+        return MCU_PROFILES["GD32F103CBT6"]
+    if "ESP32-C3" in s or "ESP32C3" in s:
+        return MCU_PROFILES["ESP32-C3-MINI-1"]
     if "L0" in s:
         return MCU_PROFILES["STM32L011F4U6TR"]
-    if "F103" in s or "GD32" in s:
+    if "F103" in s:
         return MCU_PROFILES["STM32F103C8T6"]
     if "F4" in s:
         return MCU_PROFILES["STM32F401CCU6"]

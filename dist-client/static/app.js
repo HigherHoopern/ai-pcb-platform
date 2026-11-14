@@ -1,4 +1,9 @@
-/* Xter AI-PCB Commercial Client Build | File: app.js | SHA256: befe2a81bac54829 | Core Python & 324p Skills Strictly Excluded */
+// ============================================================================
+// AI-PCB Platform v2.0 前端核心控制器 (app.js)
+// 支持：多模型配置与路由、多工程工作空间切换、统一 SSOT 引脚冲突预检、
+//       确定性 bsp_pinout.h 生成预览、Agent 异步调度与终止、动态 DRC/3D/固件验证
+// ============================================================================
+
 let platformSettings = null;
 let activeLlmInfo = null;
 let allAgentsData = {};
@@ -6,6 +11,7 @@ let allProjectsList = [];
 let activeProjectDir = '';
 let activeProjectDetail = null;
 let currentSelectedProvider = 'ollama';
+
 let selectedReqFiles = [];
 let currentDispatcherAgent = 'antigravity';
 let currentDispatcherTask = 'full';
@@ -13,41 +19,188 @@ let currentQuickAgent = 'antigravity';
 let currentDispatcherCmdInfo = null;
 let activeRunningTaskId = null;
 let activePollTimer = null;
+
+// P3/P4 新增状态：行业工程模板库、SSOT 未保存状态追踪、在线 C 固件编辑器、EDA 模式与双模块 Copilot 状态
 let projectTemplatesList = [];
-let selectedTemplateId = 'env_alarm';
+let selectedTemplateId = '';
 let ssotDirty = false;
 let currentEditingFwPath = '';
 let fwEditorDirty = false;
 let currentEdaMode = 'kicad'; // 'kicad' | 'jlc'
 let copilotHistory = { pcb: [], firmware: [] };
-function toggleTheme() {
-  const isDark = document.documentElement.classList.contains('dark');
-  if (isDark) {
+
+// ============================================================================
+// 1. VS Code 多皮肤主题系统 (Color Themes) 与标签页导航
+// ============================================================================
+const VSCODE_COLOR_THEMES = [
+  {
+    id: 'light-modern',
+    name: 'Light Modern (默认浅色)',
+    group: 'light',
+    desc: '清爽高对比度浅色工作台',
+    swatches: ['#f8fafc', '#ffffff', '#e2e8f0', '#0284c7']
+  },
+  {
+    id: 'solarized-light',
+    name: 'Solarized Light (护眼暖白)',
+    group: 'light',
+    desc: '经典暖色纸张质感，适合长时间硬件与代码审阅',
+    swatches: ['#fdf6e3', '#eee8d5', '#d5ceb9', '#268bd2']
+  },
+  {
+    id: 'vscode-dark',
+    name: 'Dark Modern (VS Code 经典深灰)',
+    group: 'dark',
+    desc: 'VS Code 标志性深炭灰配色 (#1e1e1e)',
+    swatches: ['#1e1e1e', '#252526', '#3c3c3c', '#007acc']
+  },
+  {
+    id: 'slate-dark',
+    name: 'One Dark Slate (深邃石板蓝)',
+    group: 'dark',
+    desc: '工业级深蓝灰暗色工作台',
+    swatches: ['#0b1120', '#0f172a', '#1e293b', '#38bdf8']
+  },
+  {
+    id: 'github-dimmed',
+    name: 'GitHub Dark Dimmed (柔和暗灰)',
+    group: 'dark',
+    desc: '柔和中灰暗色，降低夜间视觉疲劳',
+    swatches: ['#22272e', '#1c2128', '#444c56', '#539bf5']
+  },
+  {
+    id: 'abyss-nord',
+    name: 'Nord Abyss (极夜深蓝)',
+    group: 'dark',
+    desc: '冷调北欧深蓝工作台配色',
+    swatches: ['#191c24', '#14171f', '#3b4252', '#88c0d0']
+  }
+];
+
+let savedSkinBeforePreview = '';
+
+function getCurrentSkinId() {
+  return document.documentElement.getAttribute('data-vscode-theme')
+    || localStorage.getItem('ai_pcb_skin')
+    || 'light-modern';
+}
+
+function applySkinTheme(skinId, persist = true) {
+  const themeObj = VSCODE_COLOR_THEMES.find(t => t.id === skinId) || VSCODE_COLOR_THEMES[0];
+  const isLight = themeObj.group === 'light';
+  document.documentElement.setAttribute('data-vscode-theme', themeObj.id);
+  if (isLight) {
     document.documentElement.classList.remove('dark');
     document.documentElement.classList.add('light');
-    localStorage.setItem('ai_pcb_theme', 'light');
   } else {
     document.documentElement.classList.add('dark');
     document.documentElement.classList.remove('light');
-    localStorage.setItem('ai_pcb_theme', 'dark');
+  }
+  if (persist) {
+    localStorage.setItem('ai_pcb_skin', themeObj.id);
+    localStorage.setItem('ai_pcb_theme', isLight ? 'light' : 'dark');
+    savedSkinBeforePreview = themeObj.id;
+  }
+  if (typeof window.monaco !== 'undefined' && window.monaco && window.monaco.editor) {
+    try {
+      window.monaco.editor.setTheme(isLight ? 'vs' : 'vs-dark');
+    } catch (_) {}
   }
   updateThemeUI();
 }
+
+function toggleTheme() {
+  openThemePickerModal();
+}
+
 function updateThemeUI() {
-  const isDark = document.documentElement.classList.contains('dark');
+  const skinId = getCurrentSkinId();
+  const themeObj = VSCODE_COLOR_THEMES.find(t => t.id === skinId) || VSCODE_COLOR_THEMES[0];
   const icon = document.getElementById('theme-icon');
   const text = document.getElementById('theme-text');
-  const btn = document.getElementById('theme-toggle');
-  if (!icon || !text || !btn) return;
-  if (isDark) {
-    icon.className = "fa-solid fa-sun text-sm w-4 text-center text-amber-400";
-    text.innerText = "浅色模式";
-  } else {
-    icon.className = "fa-solid fa-moon text-sm w-4 text-center text-indigo-600";
-    text.innerText = "深色模式";
+  const headerText = document.getElementById('header-theme-name-text');
+  const shortName = themeObj.name.split(' (')[0];
+  if (icon) {
+    icon.className = "fa-solid fa-palette text-xs w-4 text-center text-sky-400";
   }
-  btn.className = "sidebar-action-btn w-full px-3 py-2 rounded-r-xl text-xs font-medium flex items-center justify-between gap-2.5 text-slate-400 hover:text-slate-100";
+  if (text) {
+    text.innerText = `皮肤: ${shortName}`;
+  }
+  if (headerText) {
+    headerText.innerText = shortName;
+  }
 }
+
+function openThemePickerModal() {
+  const modal = document.getElementById('vscode-theme-picker-modal');
+  if (!modal) return;
+  savedSkinBeforePreview = getCurrentSkinId();
+  renderThemePickerList();
+  modal.classList.remove('hidden');
+}
+
+function closeThemePickerModal(revert = false) {
+  const modal = document.getElementById('vscode-theme-picker-modal');
+  if (!modal) return;
+  if (revert && savedSkinBeforePreview) {
+    applySkinTheme(savedSkinBeforePreview, false);
+  }
+  modal.classList.add('hidden');
+}
+
+function selectSkinFromPicker(skinId) {
+  applySkinTheme(skinId, true);
+  renderThemePickerList();
+  closeThemePickerModal(false);
+  const themeObj = VSCODE_COLOR_THEMES.find(t => t.id === skinId);
+  if (themeObj && typeof showToast === 'function') {
+    showToast(`已切换界面皮肤为：${themeObj.name}`);
+  }
+}
+
+function renderThemePickerList() {
+  const box = document.getElementById('vscode-theme-picker-list');
+  if (!box) return;
+  const activeId = savedSkinBeforePreview || getCurrentSkinId();
+
+  const renderGroup = (title, items) => `
+    <div class="px-2 pt-1.5 pb-1 text-[11px] font-bold text-slate-400">${title}</div>
+    <div class="space-y-1">
+      ${items.map(t => {
+        const isCurrent = t.id === activeId;
+        const dots = (t.swatches || []).map(c =>
+          `<span class="w-3.5 h-3.5 rounded-full border border-black/20 inline-block" style="background:${c}"></span>`
+        ).join('');
+        return `
+          <div onmouseenter="applySkinTheme('${t.id}', false)"
+               onclick="selectSkinFromPicker('${t.id}')"
+               class="flex items-center justify-between px-3 py-2 rounded-lg cursor-pointer transition border ${
+                 isCurrent
+                   ? 'border-sky-500 bg-sky-500/10'
+                   : 'border-transparent hover:bg-slate-800/60'
+               }">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <div class="flex items-center -space-x-1 shrink-0">${dots}</div>
+              <div class="truncate">
+                <div class="text-xs font-bold text-slate-100 flex items-center gap-2">
+                  <span>${t.name}</span>
+                  ${isCurrent ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 font-mono">当前</span>' : ''}
+                </div>
+                <div class="text-[11px] text-slate-400 truncate">${t.desc}</div>
+              </div>
+            </div>
+            <i class="fa-solid ${isCurrent ? 'fa-check text-sky-400' : 'fa-chevron-right text-slate-500 opacity-50'} text-xs shrink-0 ml-2"></i>
+          </div>
+        `;
+      }).join('')}
+    </div>
+  `;
+
+  const lightItems = VSCODE_COLOR_THEMES.filter(t => t.group === 'light');
+  const darkItems = VSCODE_COLOR_THEMES.filter(t => t.group === 'dark');
+  box.innerHTML = renderGroup('浅色皮肤 (Light Themes)', lightItems) + renderGroup('深色皮肤 (Dark Themes)', darkItems);
+}
+
 function toggleSidebar() {
   const sb = document.getElementById('app-sidebar');
   const icon = document.getElementById('sidebar-collapse-icon');
@@ -58,6 +211,7 @@ function toggleSidebar() {
     icon.className = collapsed ? 'fa-solid fa-angles-right text-xs' : 'fa-solid fa-angles-left text-xs';
   }
 }
+
 function initSidebarState() {
   const sb = document.getElementById('app-sidebar');
   const icon = document.getElementById('sidebar-collapse-icon');
@@ -67,22 +221,26 @@ function initSidebarState() {
     if (icon) icon.className = 'fa-solid fa-angles-right text-xs';
   }
 }
+
 const VIEW_TITLE_MAP = {
   dashboard: '<i class="fa-solid fa-gauge-high text-sky-400"></i> ① 工程与环境总览',
   intake: '<i class="fa-solid fa-network-wired text-amber-400"></i> ② 需求与引脚中枢 (SSOT: spec.json + bsp_pinout.h)',
   pcb: '<i class="fa-solid fa-compass-drafting text-emerald-400"></i> 📐 模块一：PCB 硬件设计工坊 (KiCad / 嘉立创 JLC + 对话式修正)',
   firmware: '<i class="fa-solid fa-file-code text-sky-400"></i> 💻 模块二：嵌入式 C 固件工坊 (C99 IDE / ARM-GCC + 对话式编程)',
+  verify: '<i class="fa-solid fa-shield-halved text-emerald-400"></i> 🛡️ 模块三：检测与验证中心 (电气引脚 · KiCad DRC · 嘉立创 DFM · C99 固件与自愈)',
   agents: '<i class="fa-solid fa-diagram-project text-teal-400"></i> 🤖 5 阶段全自动协同流水线 & Agent 调度台',
   distiller: '<i class="fa-solid fa-book-bookmark text-indigo-400"></i> 📚 知识库智能蒸馏工坊 (Book-to-Skill)',
   config: '<i class="fa-solid fa-sliders text-purple-400"></i> ⚙️ 多模型服务商与 Coding Agent 配置中心',
   guide: '<i class="fa-solid fa-book-open-reader text-amber-400"></i> 📖 平台使用说明：PCB 硬件设计流程图 & C99 嵌入式固件开发指南'
 };
+
 function switchTab(tabId) {
   if (tabId === 'review') tabId = 'pcb';
+  // 如果当前处于软硬件分屏模式且用户主动切换到非 PCB/非 Firmware 模块，则自动退出分屏以完整显示目标模块
   if (typeof coDesignSplitActive !== 'undefined' && coDesignSplitActive && tabId !== 'pcb' && tabId !== 'firmware') {
     toggleCoDesignSplitView(false);
   }
-  ['dashboard', 'config', 'intake', 'pcb', 'firmware', 'agents', 'distiller', 'guide'].forEach(t => {
+  ['dashboard', 'config', 'intake', 'pcb', 'firmware', 'verify', 'agents', 'distiller', 'guide'].forEach(t => {
     const el = document.getElementById(`pane-${t}`);
     if (el) {
       el.classList.add('hidden');
@@ -108,6 +266,7 @@ function switchTab(tabId) {
   const targetPane = document.getElementById(`pane-${tabId}`);
   if (targetPane) {
     targetPane.classList.remove('hidden');
+    // 触发 CSS 重新播放丝滑入场动画
     void targetPane.offsetWidth;
     targetPane.classList.add('pane-animate-in');
   }
@@ -120,6 +279,7 @@ function switchTab(tabId) {
   if (activeActBtn) activeActBtn.classList.add('active');
   const activeEdTab = document.getElementById(`edtab-${tabId}`);
   if (activeEdTab) activeEdTab.classList.add('active');
+
   const topTitle = document.getElementById('top-view-title');
   if (topTitle && VIEW_TITLE_MAP[tabId]) {
     topTitle.innerHTML = VIEW_TITLE_MAP[tabId];
@@ -138,6 +298,10 @@ function switchTab(tabId) {
     loadSkillsList();
   }
 }
+
+// ============================================================================
+// 2. 全局初始化：环境预检、模型配置与多工程加载
+// ============================================================================
 async function initApp() {
   initDropZone();
   updateThemeUI();
@@ -152,24 +316,37 @@ async function initApp() {
   if (typeof loadSkillsList === 'function') {
     loadSkillsList();
   }
+  // 像 VS Code 一样，打开界面时引导用户先选定或确认工程目录
+  openFolderWorkspaceModal(true);
 }
+
 function bindGlobalShortcuts() {
   window.addEventListener('keydown', (e) => {
+    // Cmd/Ctrl + O 打开工程目录选择器
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'o') {
+      e.preventDefault();
+      openFolderWorkspaceModal();
+      return;
+    }
+    // Cmd/Ctrl + P 或 Cmd/Ctrl + K 打开 VS Code 命令面板
     if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'p' || e.key.toLowerCase() === 'k')) {
       e.preventDefault();
       openCommandPalette(e.shiftKey ? '>' : '');
       return;
     }
+    // Cmd/Ctrl + J 切换底部综合诊断面板
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
       e.preventDefault();
       toggleBottomPanel();
       return;
     }
+    // Cmd/Ctrl + B 切换左侧边栏
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
       e.preventDefault();
       toggleSidebar();
       return;
     }
+    // Cmd/Ctrl + \ 切换软硬件左右分屏
     if ((e.ctrlKey || e.metaKey) && e.key === '\\') {
       e.preventDefault();
       toggleCoDesignSplitView();
@@ -192,21 +369,31 @@ function bindGlobalShortcuts() {
     }
     if (e.key === 'Escape') {
       closeNewProjectModal();
+      closeOpenFolderModal();
       if (typeof closeCommandPalette === 'function') closeCommandPalette();
     }
   });
 }
+
 async function loadPreflightAndAgents() {
   try {
     const res = await fetch('/api/preflight');
     const data = await res.json();
     allAgentsData = data.agents || {};
     activeLlmInfo = data.active_llm || {};
+
+    // 更新底部状态栏环境与模型状态
     const badge = document.getElementById('env-badge-text');
-    if (badge && activeLlmInfo.model_name) {
-      const shortModel = activeLlmInfo.model_name.split('/').pop();
-      badge.innerText = `KiCad / GCC / ${shortModel} 就绪`;
+    if (badge) {
+      badge.innerText = 'KiCad 10 · GCC 15';
     }
+    const sbLlmText = document.getElementById('sb-llm-model-text');
+    if (sbLlmText && activeLlmInfo.model_name) {
+      const shortModel = activeLlmInfo.model_name.split('/').pop();
+      sbLlmText.innerText = `模型: ${shortModel}`;
+    }
+
+    // 更新仪表盘 4 张真实状态卡片
     const kicadTool = (data.tools || []).find(t => t.id === 'kicad');
     const gccTool = (data.tools || []).find(t => t.id === 'gcc');
     if (kicadTool) {
@@ -225,17 +412,23 @@ async function loadPreflightAndAgents() {
       const btnDistill = document.getElementById('btn-distill-model-label');
       if (btnDistill) btnDistill.innerText = `${activeLlmInfo.provider_name} (${activeLlmInfo.model_name.split('/').pop()})`;
     }
+
     const readyAgentsCount = Object.values(allAgentsData).filter(a => a.installed).length;
     const agCountEl = document.getElementById('dash-agent-count');
     if (agCountEl) agCountEl.innerText = `${readyAgentsCount} / ${Object.keys(allAgentsData).length} 款已就绪`;
     const dispProbeEl = document.getElementById('disp-probe-badge');
     if (dispProbeEl) dispProbeEl.innerText = `${readyAgentsCount} 款 Agent 已检测就绪`;
+
     renderDashboardAgentGrid();
     updateDispatcherAgentCards();
   } catch (err) {
     console.error("加载预检信息异常:", err);
   }
 }
+
+// ============================================================================
+// 3. 模型与 Agent 配置中心 (Model & Agent Hub)
+// ============================================================================
 async function loadPlatformConfig() {
   try {
     const res = await fetch('/api/config');
@@ -243,15 +436,22 @@ async function loadPlatformConfig() {
     platformSettings = data.settings;
     activeLlmInfo = data.active_llm;
     currentSelectedProvider = platformSettings.llm.active_provider || 'siliconflow';
+    const sbLlmText = document.getElementById('sb-llm-model-text');
+    if (sbLlmText && activeLlmInfo && activeLlmInfo.model_name) {
+      sbLlmText.innerText = `模型: ${activeLlmInfo.model_name.split('/').pop()}`;
+    }
     renderConfigCenterUI();
   } catch (err) {
     console.error("加载平台配置失败:", err);
   }
 }
+
 function renderConfigCenterUI() {
   if (!platformSettings) return;
   const llm = platformSettings.llm || {};
   const providers = llm.providers || {};
+
+  // 渲染左侧服务商选择胶囊
   const pList = document.getElementById('cfg-provider-list');
   if (pList) {
     pList.innerHTML = '';
@@ -278,17 +478,22 @@ function renderConfigCenterUI() {
       pList.appendChild(btn);
     });
   }
+
+  // 渲染当前选中 Provider 的表单详情
   const curP = providers[currentSelectedProvider] || {};
   const elBase = document.getElementById('cfg-base-url');
   const elKey = document.getElementById('cfg-api-key');
   const elModel = document.getElementById('cfg-model-name');
   const elTitle = document.getElementById('cfg-provider-title');
   const elSetDefault = document.getElementById('cfg-set-active-provider');
+
   if (elTitle) elTitle.innerText = curP.name || currentSelectedProvider;
   if (elBase) elBase.value = curP.base_url || '';
   if (elKey) elKey.value = curP.api_key || '';
   if (elModel) elModel.value = curP.default_model || '';
   if (elSetDefault) elSetDefault.checked = (llm.active_provider === currentSelectedProvider);
+
+  // 渲染推荐模型快捷标签
   const chipsBox = document.getElementById('cfg-model-chips');
   if (chipsBox) {
     chipsBox.innerHTML = '';
@@ -301,6 +506,8 @@ function renderConfigCenterUI() {
       chipsBox.appendChild(chip);
     });
   }
+
+  // 渲染分场景模型路由下拉框
   const routing = llm.routing || {};
   ['req_distill', 'skill_distill', 'pinmux_review'].forEach(taskKey => {
     const rCfg = routing[taskKey] || {};
@@ -318,6 +525,8 @@ function renderConfigCenterUI() {
     }
     if (modEl) modEl.value = rCfg.model || '';
   });
+
+  // 渲染 4 个 Coding Agent 的高级参数配置
   const agentsCfg = platformSettings.agents || {};
   ['claude', 'pi', 'codex', 'antigravity'].forEach(aid => {
     const ac = agentsCfg[aid] || {};
@@ -333,6 +542,8 @@ function renderConfigCenterUI() {
       envEl.value = pairs.join('\n');
     }
   });
+
+  // 渲染多 Agent 分工流水线配置
   const pipe = (platformSettings.workspace || {}).pipeline || {};
   if (document.getElementById('pipe-pcb-agent')) document.getElementById('pipe-pcb-agent').value = pipe.pcb_agent || 'antigravity';
   if (document.getElementById('pipe-fw-agent')) document.getElementById('pipe-fw-agent').value = pipe.firmware_agent || 'pi';
@@ -343,11 +554,13 @@ function renderConfigCenterUI() {
   populateStudioLlmModelSelects();
   renderPipelineStagesUI();
 }
+
 function selectProviderTab(providerId) {
   syncCurrentProviderFormToMemory();
   currentSelectedProvider = providerId;
   renderConfigCenterUI();
 }
+
 function syncCurrentProviderFormToMemory() {
   if (!platformSettings || !platformSettings.llm) return;
   const curP = platformSettings.llm.providers[currentSelectedProvider];
@@ -356,6 +569,7 @@ function syncCurrentProviderFormToMemory() {
   const elKey = document.getElementById('cfg-api-key');
   const elModel = document.getElementById('cfg-model-name');
   const elSetDefault = document.getElementById('cfg-set-active-provider');
+
   if (elBase) curP.base_url = elBase.value.trim();
   if (elKey) curP.api_key = elKey.value.trim();
   if (elModel) {
@@ -368,6 +582,7 @@ function syncCurrentProviderFormToMemory() {
     platformSettings.llm.active_provider = currentSelectedProvider;
   }
 }
+
 async function testCurrentLlmProvider() {
   syncCurrentProviderFormToMemory();
   const curP = platformSettings.llm.providers[currentSelectedProvider];
@@ -375,6 +590,7 @@ async function testCurrentLlmProvider() {
   resBox.classList.remove('hidden');
   resBox.className = "mt-3 p-3 rounded-xl border border-sky-500/30 bg-sky-500/10 text-xs text-sky-300 flex items-center gap-2";
   resBox.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 正在向 ${curP.base_url} (${curP.default_model}) 发送连通性测试请求...`;
+
   try {
     const res = await fetch('/api/config/llm/test', {
       method: 'POST',
@@ -406,8 +622,11 @@ async function testCurrentLlmProvider() {
     resBox.innerHTML = `请求异常: ${err}`;
   }
 }
+
 async function saveGlobalPlatformConfig() {
   syncCurrentProviderFormToMemory();
+
+  // 收集分场景路由
   ['req_distill', 'skill_distill', 'pinmux_review'].forEach(taskKey => {
     const selEl = document.getElementById(`route-provider-${taskKey}`);
     const modEl = document.getElementById(`route-model-${taskKey}`);
@@ -418,11 +637,14 @@ async function saveGlobalPlatformConfig() {
       platformSettings.llm.routing[taskKey].model = modEl.value.trim();
     }
   });
+
+  // 收集 4 个 Agent 的配置
   ['claude', 'pi', 'codex', 'antigravity'].forEach(aid => {
     const binEl = document.getElementById(`ag-cfg-bin-${aid}`);
     const modEl = document.getElementById(`ag-cfg-model-${aid}`);
     const extEl = document.getElementById(`ag-cfg-extra-${aid}`);
     const envEl = document.getElementById(`ag-cfg-env-${aid}`);
+
     const envMap = {};
     if (envEl && envEl.value.trim()) {
       envEl.value.split('\n').forEach(line => {
@@ -440,12 +662,15 @@ async function saveGlobalPlatformConfig() {
       env_vars: envMap
     };
   });
+
+  // 收集流水线配置
   platformSettings.workspace = platformSettings.workspace || {};
   platformSettings.workspace.pipeline = {
     pcb_agent: document.getElementById('pipe-pcb-agent')?.value || 'antigravity',
     firmware_agent: document.getElementById('pipe-fw-agent')?.value || 'pi',
     drc_agent: document.getElementById('pipe-drc-agent')?.value || 'codex'
   };
+
   try {
     const res = await fetch('/api/config/save', {
       method: 'POST',
@@ -465,37 +690,139 @@ async function saveGlobalPlatformConfig() {
     alert("保存配置失败: " + err);
   }
 }
+
+// ============================================================================
+// 4. 多工程工作空间切换与管理 (Multi-Project Workspace)
+// ============================================================================
 async function loadProjectsWorkspace() {
   try {
     const res = await fetch('/api/projects');
     const data = await res.json();
     allProjectsList = data.projects || [];
-    activeProjectDir = data.active_project_dir || (allProjectsList[0]?.project_dir || '');
+    window.projectsCache = allProjectsList;
+    activeProjectDir = data.active_project_dir || '';
+
     renderGlobalProjectSwitcher();
     renderDashboardProjectsGrid();
+    renderOpenFolderRecentList();
     if (activeProjectDir) {
       await fetchAndApplyProjectDetail(activeProjectDir);
+    } else {
+      resetUiToCleanEmptyState();
     }
   } catch (err) {
     console.error("加载工程列表失败:", err);
   }
 }
+
+window.loadProjectWorkspace = loadProjectsWorkspace;
+window.activateProject = switchGlobalProject;
+
+function resetUiToCleanEmptyState() {
+  activeProjectDetail = null;
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v;
+  };
+  ['g1_pname', 'g1_target_dir', 'g1_width', 'g1_height', 'g1_thickness', 'g1_layers', 'g1_fillet',
+   'g1_power_source', 'g1_power_topo', 'g1_power_protect', 'g1_mcu', 'g1_mcu_pkg', 'g1_debug', 'g1_periph',
+   'req-custom-text'].forEach(id => setVal(id, ''));
+
+  const tb = document.getElementById('pinout-tbody');
+  if (tb) tb.innerHTML = '';
+
+  const bspPre = document.getElementById('bsp-header-preview');
+  if (bspPre) bspPre.innerText = '// 暂无引脚映射数据';
+
+  const pinBadge = document.getElementById('pinout-valid-badge');
+  if (pinBadge) {
+    pinBadge.className = "text-[11px] px-2.5 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-semibold";
+    pinBadge.innerHTML = '待录入';
+  }
+
+  const titleEl = document.getElementById('rev-project-title');
+  const subEl = document.getElementById('rev-project-subtitle');
+  if (titleEl) titleEl.innerText = 'PCB 硬件设计';
+  if (subEl) subEl.innerText = '暂无激活工程';
+
+  const topImg = document.getElementById('rev-top-3d-img');
+  const botImg = document.getElementById('rev-bot-3d-img');
+  const empty3d = document.getElementById('rev-3d-empty-hint');
+  if (topImg) { topImg.removeAttribute('src'); topImg.classList.add('hidden'); }
+  if (botImg) { botImg.removeAttribute('src'); botImg.classList.add('hidden'); }
+  if (empty3d) empty3d.classList.remove('hidden');
+
+  const pcbSelect = document.getElementById('rev-pcb-select');
+  if (pcbSelect) pcbSelect.innerHTML = '<option value="">暂无 .kicad_pcb 文件</option>';
+
+  const bomTbody = document.getElementById('rev-bom-tbody');
+  if (bomTbody) bomTbody.innerHTML = '<tr><td colspan="7" class="py-4 text-center text-slate-500 text-xs">暂无物料清单 (BOM)</td></tr>';
+
+  const fwListEl = document.getElementById('rev-fw-file-list');
+  if (fwListEl) fwListEl.innerHTML = '<div class="text-xs text-slate-500 py-3 text-center">暂无源码文件</div>';
+
+  const codeEl = document.getElementById('rev-fw-code-viewer');
+  if (codeEl) {
+    codeEl.value = '// 暂无固件源码';
+    codeEl.innerText = '// 暂无固件源码';
+    if (typeof updateFirmwareLineNumbers === 'function') updateFirmwareLineNumbers();
+  }
+
+  if (typeof syncWorkbenchExplorerAndDiagnostics === 'function') {
+    syncWorkbenchExplorerAndDiagnostics(null);
+  }
+  if (typeof window.renderWorkbenchExplorerTree === 'function') {
+    window.renderWorkbenchExplorerTree(null);
+  }
+}
+
 function renderGlobalProjectSwitcher() {
   const sel = document.getElementById('global-project-select');
   if (!sel) return;
   sel.innerHTML = '';
+  if (!activeProjectDir) {
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.innerText = '未选择工程目录...';
+    emptyOpt.selected = true;
+    sel.appendChild(emptyOpt);
+  }
   allProjectsList.forEach(p => {
     const opt = document.createElement('option');
     opt.value = p.project_dir;
-    opt.innerText = `📁 ${p.project_name} (${p.mcu} · ${p.dimensions})`;
+    opt.innerText = `${p.project_name} (${p.mcu} · ${p.dimensions})`;
     if (p.project_dir === activeProjectDir) opt.selected = true;
     sel.appendChild(opt);
   });
+  const openOpt = document.createElement('option');
+  openOpt.value = '__OPEN_FOLDER__';
+  openOpt.innerText = '打开其他工程目录...';
+  sel.appendChild(openOpt);
 }
+
 function renderDashboardProjectsGrid() {
   const grid = document.getElementById('dashboard-projects-grid');
   if (!grid) return;
   grid.innerHTML = '';
+  if (allProjectsList.length === 0) {
+    grid.innerHTML = `
+      <div class="col-span-full rounded-xl p-6 border border-dashed border-slate-800 bg-slate-950/50 text-center space-y-3">
+        <div class="text-xs font-semibold text-slate-300">尚未打开工程目录</div>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button type="button" onclick="openFolderWorkspaceModal()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs transition flex items-center gap-1.5">
+            <i class="fa-regular fa-folder-open"></i> 打开工程目录
+          </button>
+          <button type="button" onclick="promptCreateNewProject()" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs transition">
+            新建工程
+          </button>
+          <button type="button" onclick="switchTab('intake')" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs transition">
+            录入规格与引脚
+          </button>
+        </div>
+      </div>
+    `;
+    return;
+  }
   allProjectsList.forEach(p => {
     const isAct = p.project_dir === activeProjectDir;
     const card = document.createElement('div');
@@ -508,7 +835,7 @@ function renderDashboardProjectsGrid() {
           <span class="text-xs font-bold text-slate-100 truncate pr-2">${p.project_name}</span>
           ${isAct
             ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap">当前激活</span>'
-            : `<button onclick="switchGlobalProject('${p.project_dir.replace(/'/g, "\\'")}')" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500/20 text-sky-400 border border-slate-700 whitespace-nowrap">切换至此</button>`
+            : `<button onclick="switchGlobalProject('${p.project_dir.replace(/'/g, "\\'")}')" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-sky-500/20 text-sky-400 border border-slate-700 whitespace-nowrap">打开此目录</button>`
           }
         </div>
         <div class="text-[11px] font-mono text-sky-400 mb-1">${p.mcu} · ${p.dimensions} · ${p.pin_count} 引脚</div>
@@ -522,25 +849,150 @@ function renderDashboardProjectsGrid() {
     grid.appendChild(card);
   });
 }
-async function switchGlobalProject(projectDir) {
+
+function openFolderWorkspaceModal(isStartup = false) {
+  const modal = document.getElementById('open-folder-modal');
+  if (!modal) return;
+  const pathInput = document.getElementById('open-folder-path-input');
+  if (pathInput && activeProjectDir && !pathInput.value) {
+    pathInput.value = activeProjectDir;
+  }
+  const closeBtn = document.getElementById('btn-close-active-folder');
+  if (closeBtn) {
+    closeBtn.classList.toggle('hidden', !activeProjectDir);
+  }
+  renderOpenFolderRecentList();
+  modal.classList.remove('hidden');
+}
+
+function closeOpenFolderModal() {
+  const modal = document.getElementById('open-folder-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+function renderOpenFolderRecentList() {
+  const box = document.getElementById('open-folder-recent-list');
+  const badge = document.getElementById('open-folder-count-badge');
+  if (badge) {
+    badge.innerText = allProjectsList.length > 0 ? `共 ${allProjectsList.length} 个工程目录` : '暂无历史目录';
+  }
+  if (!box) return;
+  if (allProjectsList.length === 0) {
+    box.innerHTML = `
+      <div class="rounded-lg border border-dashed border-slate-800 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+        当前工作区暂无工程记录，请点击上方「浏览本机文件夹」或下方「新建工程」
+      </div>
+    `;
+    return;
+  }
+  box.innerHTML = allProjectsList.map(p => {
+    const isAct = p.project_dir === activeProjectDir;
+    const safeDir = (p.project_dir || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+    return `
+      <div onclick="switchGlobalProject('${safeDir}', false); closeOpenFolderModal();" class="cursor-pointer rounded-lg px-3.5 py-2.5 border transition flex items-center justify-between gap-3 ${
+        isAct
+          ? 'border-sky-500/60 bg-sky-500/10'
+          : 'border-slate-800 bg-slate-900/70 hover:border-slate-700 hover:bg-slate-800/60'
+      }">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <i class="fa-regular fa-folder-open ${isAct ? 'text-sky-400' : 'text-slate-400'} text-xs shrink-0"></i>
+            <span class="text-xs font-bold text-slate-100 truncate">${escapeHtml(p.project_name || p.folder_name)}</span>
+            ${isAct ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 shrink-0">当前目录</span>' : ''}
+          </div>
+          <div class="text-[11px] font-mono text-slate-400 truncate mt-0.5">${escapeHtml(p.project_dir)}</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <span class="text-[10px] font-mono text-slate-400 hidden sm:inline">${escapeHtml(p.mcu || '未指定')}</span>
+          <button type="button" class="px-2.5 py-1 rounded bg-slate-800 hover:bg-sky-600 text-slate-200 hover:text-white text-[11px] font-medium border border-slate-700 transition">
+            ${isAct ? '继续使用' : '打开'}
+          </button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+async function pickNativeLocalFolder() {
+  const btn = document.getElementById('btn-pick-native-folder');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 正在打开 Finder...';
+  }
+  try {
+    const res = await fetch('/api/projects/pick_native_folder', { method: 'POST' });
+    const d = await res.json();
+    if (d.success && d.folder_path) {
+      const pathInput = document.getElementById('open-folder-path-input');
+      if (pathInput) pathInput.value = d.folder_path;
+      await switchGlobalProject(d.folder_path, false);
+      closeOpenFolderModal();
+    } else if (!d.cancelled && d.error) {
+      showToast(d.error);
+    }
+  } catch (err) {
+    alert("调用本机文件夹选择器失败: " + err);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+    }
+  }
+}
+
+async function openFolderByPathInput() {
+  const input = document.getElementById('open-folder-path-input');
+  const rawPath = (input ? input.value : '').trim();
+  if (!rawPath) {
+    showToast("请输入或浏览选择工程目录路径");
+    return;
+  }
+  await switchGlobalProject(rawPath, true);
+  closeOpenFolderModal();
+}
+
+async function closeActiveWorkspaceFolder() {
+  try {
+    await fetch('/api/projects/close', { method: 'POST' });
+    activeProjectDir = '';
+    activeProjectDetail = null;
+    await loadProjectsWorkspace();
+    closeOpenFolderModal();
+    showToast("已关闭当前工程目录");
+  } catch (err) {
+    console.error("关闭目录失败:", err);
+  }
+}
+
+async function switchGlobalProject(projectDir, createIfMissing = false) {
   if (!projectDir) return;
+  if (projectDir === '__OPEN_FOLDER__') {
+    renderGlobalProjectSwitcher();
+    openFolderWorkspaceModal();
+    return;
+  }
   try {
     const res = await fetch('/api/projects/select', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({ project_dir: projectDir })
+      body: JSON.stringify({ project_dir: projectDir, create_if_missing: Boolean(createIfMissing) })
     });
     const d = await res.json();
     if (d.success) {
+      const openedName = d.detail?.project_name || d.active_project_dir || projectDir;
       activeProjectDir = d.active_project_dir;
       activeProjectDetail = d.detail;
       await loadProjectsWorkspace();
-      showToast(`已切换当前激活工程为：${activeProjectDetail.project_name}`);
+      showToast(`已打开工程目录：${activeProjectDetail?.project_name || openedName}`);
+    } else if (d.detail) {
+      alert("打开工程目录失败: " + d.detail);
     }
   } catch (err) {
     alert("切换工程失败: " + err);
   }
 }
+
 async function fetchAndApplyProjectDetail(projectDir) {
   try {
     const res = await fetch(`/api/projects/detail?project_dir=${encodeURIComponent(projectDir)}`);
@@ -553,11 +1005,15 @@ async function fetchAndApplyProjectDetail(projectDir) {
       refreshDispatcherCommand();
       renderReviewPane();
       loadCopilotHistory(activeProjectDetail.project_dir);
+      if (typeof window.renderWorkbenchExplorerTree === 'function') {
+        window.renderWorkbenchExplorerTree(activeProjectDetail);
+      }
     }
   } catch (err) {
     console.error("获取工程详情失败:", err);
   }
 }
+
 async function loadTemplatesCatalog() {
   try {
     const res = await fetch('/api/templates');
@@ -570,16 +1026,29 @@ async function loadTemplatesCatalog() {
     console.error("加载工程模板库异常:", err);
   }
 }
+
+function resetNewProjectModalFields() {
+  selectedTemplateId = '';
+  const badge = document.getElementById('np-selected-tpl-badge');
+  if (badge) badge.innerText = '自定义工程 (参数已留空)';
+  ['np-project-name', 'np-mcu-select', 'np-mcu-pkg', 'np-width', 'np-height', 'np-layers', 'np-power'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+}
+
 function promptCreateNewProject() {
   const modal = document.getElementById('new-project-modal');
   if (!modal) return;
+  resetNewProjectModalFields();
   modal.classList.remove('hidden');
   if (projectTemplatesList.length > 0) {
-    selectProjectTemplate(selectedTemplateId || projectTemplatesList[0].id);
+    renderProjectTemplatesModalGrid();
   } else {
     loadTemplatesCatalog();
   }
 }
+
 function closeNewProjectModal() {
   const modal = document.getElementById('new-project-modal');
   if (modal) modal.classList.add('hidden');
@@ -588,6 +1057,7 @@ function closeNewProjectModal() {
   const btn = document.getElementById('btn-confirm-create-project');
   if (btn) btn.disabled = false;
 }
+
 function renderProjectTemplatesModalGrid() {
   const grid = document.getElementById('np-template-grid');
   if (!grid || !projectTemplatesList.length) return;
@@ -620,7 +1090,13 @@ function renderProjectTemplatesModalGrid() {
     grid.appendChild(card);
   });
 }
+
 function selectProjectTemplate(tplId) {
+  if (selectedTemplateId === tplId) {
+    resetNewProjectModalFields();
+    renderProjectTemplatesModalGrid();
+    return;
+  }
   selectedTemplateId = tplId;
   renderProjectTemplatesModalGrid();
   const tpl = projectTemplatesList.find(t => t.id === tplId);
@@ -629,31 +1105,38 @@ function selectProjectTemplate(tplId) {
   const mech = s.mechanical || {};
   const mcu = s.mcu || {};
   const pwr = s.power || {};
+
   const badge = document.getElementById('np-selected-tpl-badge');
-  if (badge) badge.innerText = `当前模板: ${tpl.title}`;
+  if (badge) badge.innerText = `当前模板: ${tpl.title} (再次点击可清空)`;
+
   const setVal = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.value = v;
   };
-  setVal('np-project-name', tpl.default_name || 'New-Hardware-Board');
-  setVal('np-mcu-select', mcu.model || 'STM32G030F6P6');
-  setVal('np-mcu-pkg', mcu.package || 'TSSOP-20');
-  setVal('np-width', mech.width_mm || 60);
-  setVal('np-height', mech.height_mm || 40);
-  setVal('np-layers', String(mech.layers || 2));
-  setVal('np-power', pwr.input_source || 'USB Type-C 5V / 3.7V 锂电池');
+  setVal('np-project-name', tpl.default_name || '');
+  setVal('np-mcu-select', mcu.model || '');
+  setVal('np-mcu-pkg', mcu.package || '');
+  setVal('np-width', mech.width_mm || '');
+  setVal('np-height', mech.height_mm || '');
+  setVal('np-layers', mech.layers ? String(mech.layers) : '');
+  setVal('np-power', pwr.input_source || '');
 }
+
 function onNewProjectMcuChange(mcuId) {
   const pkgMap = {
     'STM32G030F6P6': 'TSSOP-20',
     'STM32L011F4U6TR': 'UFQFPN-20',
     'STM32F103C8T6': 'LQFP-48',
     'STM32F401CCU6': 'UFQFPN-48',
-    'ESP32-S3-WROOM-1': 'Module-41'
+    'ESP32-S3-WROOM-1': 'Module-41',
+    'GD32F103C8T6': 'LQFP-48',
+    'STM32H743VIT6': 'LQFP-100',
+    'RP2040': 'QFN-56'
   };
   const pkgEl = document.getElementById('np-mcu-pkg');
   if (pkgEl && pkgMap[mcuId]) pkgEl.value = pkgMap[mcuId];
 }
+
 async function submitCreateProjectModal() {
   const pName = document.getElementById('np-project-name')?.value.trim() || 'New-Hardware-Board';
   const mcuModel = document.getElementById('np-mcu-select')?.value || 'STM32G030F6P6';
@@ -663,10 +1146,12 @@ async function submitCreateProjectModal() {
   const layers = parseInt(document.getElementById('np-layers')?.value || 2);
   const powerSrc = document.getElementById('np-power')?.value.trim() || 'USB Type-C 5V';
   const autoScaffold = document.getElementById('np-auto-scaffold')?.checked !== false;
+
   const btn = document.getElementById('btn-confirm-create-project');
   const prog = document.getElementById('np-progress-box');
   if (btn) btn.disabled = true;
   if (prog) prog.classList.remove('hidden');
+
   try {
     const res = await fetch('/api/projects/create', {
       method: 'POST',
@@ -701,16 +1186,19 @@ async function submitCreateProjectModal() {
     if (prog) prog.classList.add('hidden');
   }
 }
+
 function markSsotDirty() {
   ssotDirty = true;
   const b = document.getElementById('ssot-dirty-badge');
   if (b) b.classList.remove('hidden');
 }
+
 function clearSsotDirty() {
   ssotDirty = false;
   const b = document.getElementById('ssot-dirty-badge');
   if (b) b.classList.add('hidden');
 }
+
 function updateMcuPinDatalists(mcuProfile) {
   if (!mcuProfile) return;
   const pinDl = document.getElementById('mcu-pins-datalist');
@@ -734,16 +1222,22 @@ function updateMcuPinDatalists(mcuProfile) {
     funcDl.innerHTML = mcuProfile.common_functions.map(f => `<option value="${f}"></option>`).join('');
   }
 }
+
+// ============================================================================
+// 5. 需求提炼与 SSOT 引脚映射中枢 (Unified Gate 1 + Wizard + PinMux)
+// ============================================================================
 function populateSsotWorkspaceFromDetail(detail) {
   if (!detail) return;
   const s = detail.spec || {};
   const mech = s.mechanical || {};
   const pwr = s.power || {};
   const mcu = s.mcu || {};
+
   const setVal = (id, v) => {
     const el = document.getElementById(id);
     if (el) el.value = v !== undefined && v !== null ? v : '';
   };
+
   setVal('g1_pname', s.project_name || detail.project_name || 'Hardware-Project');
   setVal('g1_target_dir', detail.project_dir || '');
   setVal('g1_width', mech.width_mm || 50);
@@ -751,13 +1245,17 @@ function populateSsotWorkspaceFromDetail(detail) {
   setVal('g1_thickness', mech.thickness_mm || 1.2);
   setVal('g1_layers', mech.layers || 2);
   setVal('g1_fillet', mech.fillet_mm || 1.0);
+
   setVal('g1_power_source', pwr.input_source || 'USB 5V / 3.7V 锂电池');
   setVal('g1_power_topo', (pwr.operating_voltage || '3.3V') + ' / ' + (pwr.boost_or_buck || 'LDO稳压'));
   setVal('g1_power_protect', Array.isArray(pwr.protection) ? pwr.protection.join(', ') : (pwr.protection || '防反接, ESD'));
+
   setVal('g1_mcu', mcu.model || mcu.family || 'STM32G030F6P6');
   setVal('g1_mcu_pkg', mcu.package || 'TSSOP-20');
   setVal('g1_debug', mcu.debug_interface || 'SWD');
   setVal('g1_periph', (s.peripherals || []).join(', '));
+
+  // 渲染引脚矩阵表
   const tb = document.getElementById('pinout-tbody');
   if (tb) {
     tb.innerHTML = '';
@@ -766,9 +1264,11 @@ function populateSsotWorkspaceFromDetail(detail) {
       addPinRow(row.pin, row.net_name, row.function, row.description, false);
     });
   }
+
   clearSsotDirty();
   renderPinoutValidationAndBsp(detail.pinout_validation, detail.bsp_header_code);
 }
+
 function addPinRow(pin = '', net = '', func = '', desc = '', triggerValidate = true) {
   const tb = document.getElementById('pinout-tbody');
   if (!tb) return;
@@ -787,6 +1287,7 @@ function addPinRow(pin = '', net = '', func = '', desc = '', triggerValidate = t
     validateCurrentPinoutLive();
   }
 }
+
 function collectSpecAndPinoutFromForm() {
   const baseSpec = (activeProjectDetail && activeProjectDetail.spec) ? { ...activeProjectDetail.spec } : {};
   const pName = document.getElementById('g1_pname')?.value.trim() || 'Hardware-Project';
@@ -811,6 +1312,7 @@ function collectSpecAndPinoutFromForm() {
     debug_interface: document.getElementById('g1_debug')?.value.trim() || 'SWD'
   };
   const periph = (document.getElementById('g1_periph')?.value || '').split(',').map(s => s.trim()).filter(Boolean);
+
   const pins = [];
   document.querySelectorAll('#pinout-tbody tr').forEach(tr => {
     const p = tr.querySelector('.pin-input')?.value.trim() || '';
@@ -821,6 +1323,7 @@ function collectSpecAndPinoutFromForm() {
       pins.push({ pin: p, net_name: n, function: f, description: d });
     }
   });
+
   const spec = {
     ...baseSpec,
     project_name: pName,
@@ -832,6 +1335,7 @@ function collectSpecAndPinoutFromForm() {
   };
   return { spec, pins };
 }
+
 async function validateCurrentPinoutLive() {
   markSsotDirty();
   const { spec, pins } = collectSpecAndPinoutFromForm();
@@ -849,6 +1353,7 @@ async function validateCurrentPinoutLive() {
     console.error("校验引脚失败:", err);
   }
 }
+
 function applyMcuPreset(mcuId) {
   if (!mcuId) return;
   const pkgMap = {
@@ -869,15 +1374,18 @@ function applyMcuPreset(mcuId) {
   if (dbgEl) dbgEl.value = dbgMap[mcuId] || 'SWD';
   validateCurrentPinoutLive();
 }
+
 function renderPinoutValidationAndBsp(validation, bspCode) {
   const badge = document.getElementById('pinout-valid-badge');
   const alertBox = document.getElementById('pinout-conflict-alerts');
   const codePre = document.getElementById('bsp-header-preview');
   const mcuBadge = document.getElementById('mcu-profile-spec-badge');
+
   if (codePre && bspCode) {
     codePre.innerText = bspCode;
   }
   if (!validation || !badge || !alertBox) return;
+
   const mp = validation.mcu_profile || validation.profile;
   if (mp && mp.id) {
     updateMcuPinDatalists(mp);
@@ -885,6 +1393,7 @@ function renderPinoutValidationAndBsp(validation, bspCode) {
       mcuBadge.innerHTML = `<i class="fa-solid fa-microchip mr-1"></i>已匹配字典: <strong>${mp.id}</strong> (${mp.core || mp.cpu_flag} · Flash ${mp.flash_kb}KB / RAM ${mp.ram_kb}KB · 最多 ${mp.max_user_io || 18} IO)`;
     }
   }
+
   if (validation.error_count > 0) {
     badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/40 font-semibold";
     badge.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> 检测到 ${validation.error_count} 个引脚冲突！`;
@@ -895,6 +1404,7 @@ function renderPinoutValidationAndBsp(validation, bspCode) {
     badge.className = "text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-semibold";
     badge.innerHTML = `<i class="fa-solid fa-circle-check mr-1"></i> 引脚分配 0 冲突 (${validation.total_pins} 引脚已对齐)`;
   }
+
   const msgs = [
     ...(validation.errors || []).map(e => `<div class="text-rose-300"><i class="fa-solid fa-circle-xmark mr-1"></i>${e}</div>`),
     ...(validation.warnings || []).map(w => `<div class="text-amber-300"><i class="fa-solid fa-triangle-exclamation mr-1"></i>${w}</div>`)
@@ -907,43 +1417,91 @@ function renderPinoutValidationAndBsp(validation, bspCode) {
     alertBox.innerHTML = '';
   }
 }
+
 function copyBspHeaderCode() {
   const code = document.getElementById('bsp-header-preview')?.innerText || '';
   if (!code) return;
   navigator.clipboard.writeText(code);
   showToast("已复制自动生成的 bsp_pinout.h 代码！");
 }
+
+// 多文件与整个项目文件夹上传、自动过滤与拖拽队列
+const IGNORED_FOLDER_SEGMENTS = new Set(['.git', 'node_modules', '__pycache__', '.vscode', '.idea', 'build', 'Debug', 'Release', 'dist', 'obj']);
+const ALLOWED_PROJECT_FILE_EXTS = new Set([
+  'xlsx', 'xls', 'csv', 'docx', 'doc', 'pdf', 'md', 'txt', 'json', 'yaml', 'yml',
+  'c', 'h', 'cpp', 'hpp', 's', 'ld', 'ioc', 'kicad_sch', 'kicad_pcb', 'kicad_pro', 'net', 'sch'
+]);
+
+function isParseableProjectFile(file, customRelPath = '') {
+  if (!file || !file.name) return false;
+  if (file.name.startsWith('.')) return false;
+  const rel = customRelPath || file.webkitRelativePath || file.name;
+  const parts = rel.split('/');
+  if (parts.some(p => IGNORED_FOLDER_SEGMENTS.has(p))) return false;
+  const baseLower = file.name.toLowerCase();
+  if (baseLower === 'makefile' || baseLower === 'cmakelists.txt') return true;
+  const ext = baseLower.includes('.') ? baseLower.split('.').pop() : '';
+  return ALLOWED_PROJECT_FILE_EXTS.has(ext);
+}
+
 function handleFileSelect(files) {
   if (!files || !files.length) return;
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
-    if (!selectedReqFiles.some(item => item.name === f.name && item.size === f.size)) {
+    const relKey = f._relPath || f.webkitRelativePath || f.name;
+    if (!selectedReqFiles.some(item => (item._relPath || item.webkitRelativePath || item.name) === relKey && item.size === f.size)) {
       selectedReqFiles.push(f);
     }
   }
   renderFileQueue();
 }
+
+function handleFolderSelect(files) {
+  if (!files || !files.length) return;
+  let added = 0;
+  for (let i = 0; i < files.length; i++) {
+    const f = files[i];
+    const relKey = f._relPath || f.webkitRelativePath || f.name;
+    if (!isParseableProjectFile(f, relKey)) continue;
+    if (!selectedReqFiles.some(item => (item._relPath || item.webkitRelativePath || item.name) === relKey && item.size === f.size)) {
+      selectedReqFiles.push(f);
+      added++;
+    }
+  }
+  renderFileQueue();
+  if (typeof showToast === 'function') {
+    showToast(added > 0 ? `已从文件夹导入 ${added} 个有效工程/需求文件` : '未在所选文件夹中发现可解析的文档或源码文件');
+  }
+}
+
 function removeFileFromQueue(index) {
   selectedReqFiles.splice(index, 1);
   renderFileQueue();
 }
+
 function clearSelectedFiles() {
   selectedReqFiles = [];
   const fi = document.getElementById('req-file-input');
   if (fi) fi.value = '';
+  const fo = document.getElementById('req-folder-input');
+  if (fo) fo.value = '';
   renderFileQueue();
 }
+
 function renderFileQueue() {
   const box = document.getElementById('file-badge-list');
   const countEl = document.getElementById('file-count-badge');
   if (countEl) countEl.innerText = selectedReqFiles.length;
   if (!box) return;
+
   if (!selectedReqFiles.length) {
-    box.innerHTML = '<p class="text-[11px] text-slate-500 italic text-center py-2">暂未选择文件，可点击上方按钮或将多个文档拖拽至此</p>';
+    box.innerHTML = '<p class="text-[11px] text-slate-500 text-center py-2">未选择文件或文件夹（支持直接拖拽文件或整个文件夹至此）</p>';
     return;
   }
+
   box.innerHTML = '';
   selectedReqFiles.forEach((file, idx) => {
+    const displayPath = file._relPath || file.webkitRelativePath || file.name;
     const ext = file.name.split('.').pop().toLowerCase();
     let iconClass = 'fa-solid fa-file text-slate-400';
     let badgeBg = 'bg-slate-800/80 border-slate-700 text-slate-200';
@@ -956,26 +1514,67 @@ function renderFileQueue() {
     } else if (ext === 'pdf') {
       iconClass = 'fa-solid fa-file-pdf text-rose-400';
       badgeBg = 'bg-rose-500/10 border-rose-500/20 text-rose-300';
-    } else if (['md', 'txt'].includes(ext)) {
+    } else if (['md', 'txt', 'json'].includes(ext)) {
       iconClass = 'fa-solid fa-file-lines text-amber-400';
       badgeBg = 'bg-amber-500/10 border-amber-500/20 text-amber-300';
+    } else if (['c', 'h', 'cpp', 'hpp', 's', 'ld', 'ioc'].includes(ext)) {
+      iconClass = 'fa-solid fa-file-code text-sky-400';
+      badgeBg = 'bg-sky-500/10 border-sky-500/20 text-sky-300';
+    } else if (['kicad_sch', 'kicad_pcb', 'kicad_pro', 'net', 'sch'].includes(ext)) {
+      iconClass = 'fa-solid fa-microchip text-emerald-400';
+      badgeBg = 'bg-emerald-500/10 border-emerald-500/20 text-emerald-300';
     }
+
     const sizeKb = (file.size / 1024).toFixed(1);
     const item = document.createElement('div');
     item.className = `flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs ${badgeBg}`;
     item.innerHTML = `
       <div class="flex items-center gap-2 truncate pr-2">
         <i class="${iconClass}"></i>
-        <span class="font-medium truncate" title="${file.name}">${file.name}</span>
-        <span class="text-[10px] opacity-70">(${sizeKb} KB)</span>
+        <span class="font-medium truncate font-mono text-[11px]" title="${escapeHtml(displayPath)}">${escapeHtml(displayPath)}</span>
+        <span class="text-[10px] opacity-70 shrink-0">(${sizeKb} KB)</span>
       </div>
-      <button type="button" onclick="removeFileFromQueue(${idx})" class="text-slate-400 hover:text-rose-400 text-xs px-1">
+      <button type="button" onclick="removeFileFromQueue(${idx})" class="text-slate-400 hover:text-rose-400 text-xs px-1 shrink-0">
         <i class="fa-solid fa-xmark"></i>
       </button>
     `;
     box.appendChild(item);
   });
 }
+
+function readDroppedEntryRecursively(entry, pathPrefix = '') {
+  return new Promise((resolve) => {
+    if (!entry) return resolve([]);
+    if (entry.isFile) {
+      entry.file((file) => {
+        file._relPath = pathPrefix ? `${pathPrefix}/${file.name}` : file.name;
+        resolve([file]);
+      }, () => resolve([]));
+    } else if (entry.isDirectory) {
+      if (IGNORED_FOLDER_SEGMENTS.has(entry.name) || entry.name.startsWith('.')) {
+        return resolve([]);
+      }
+      const dirReader = entry.createReader();
+      const allEntries = [];
+      const readBatch = () => {
+        dirReader.readEntries(async (entries) => {
+          if (!entries || !entries.length) {
+            const nextPrefix = pathPrefix ? `${pathPrefix}/${entry.name}` : entry.name;
+            const nested = await Promise.all(allEntries.map(e => readDroppedEntryRecursively(e, nextPrefix)));
+            resolve(nested.flat());
+          } else {
+            allEntries.push(...entries);
+            readBatch();
+          }
+        }, () => resolve([]));
+      };
+      readBatch();
+    } else {
+      resolve([]);
+    }
+  });
+}
+
 function initDropZone() {
   const dz = document.getElementById('drop-zone');
   if (!dz) return;
@@ -983,23 +1582,40 @@ function initDropZone() {
     dz.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dz.classList.add('border-amber-400', 'bg-amber-500/10');
+      dz.classList.add('border-sky-400', 'bg-sky-500/10');
     }, false);
   });
   ['dragleave', 'drop'].forEach(eventName => {
     dz.addEventListener(eventName, (e) => {
       e.preventDefault();
       e.stopPropagation();
-      dz.classList.remove('border-amber-400', 'bg-amber-500/10');
+      dz.classList.remove('border-sky-400', 'bg-sky-500/10');
     }, false);
   });
-  dz.addEventListener('drop', (e) => {
+  dz.addEventListener('drop', async (e) => {
     const dt = e.dataTransfer;
-    if (dt && dt.files && dt.files.length) {
+    if (!dt) return;
+    if (dt.items && dt.items.length > 0 && typeof dt.items[0].webkitGetAsEntry === 'function') {
+      const entries = [];
+      for (let i = 0; i < dt.items.length; i++) {
+        const entry = dt.items[i].webkitGetAsEntry();
+        if (entry) entries.push(entry);
+      }
+      const hasDir = entries.some(en => en.isDirectory);
+      const collected = (await Promise.all(entries.map(en => readDroppedEntryRecursively(en, '')))).flat();
+      if (hasDir) {
+        handleFolderSelect(collected);
+      } else {
+        handleFileSelect(collected);
+      }
+      return;
+    }
+    if (dt.files && dt.files.length) {
       handleFileSelect(dt.files);
     }
   }, false);
 }
+
 function fillAlarmSampleReq() {
   const sampleText = `【项目名称】：智能温湿度与烟雾环境报警器 (Smart-Env-Alarm-01)
 【核心功能】：
@@ -1013,19 +1629,23 @@ function fillAlarmSampleReq() {
   const el = document.getElementById('req-custom-text');
   if (el) el.value = sampleText;
 }
+
 async function uploadAndDistillReq() {
   const customText = document.getElementById('req-custom-text')?.value || '';
   if (!selectedReqFiles.length && !customText.trim()) {
     alert("请上传需求附件，或在右侧输入自然语言需求描述（也可直接在下方表单手动编辑）！");
     return;
   }
+
   const btn = document.getElementById('btn-distill-req');
   const sp = document.getElementById('distill-spinner');
   btn.disabled = true;
   sp.classList.remove('hidden');
+
   const fd = new FormData();
-  selectedReqFiles.forEach(f => fd.append('files', f));
+  selectedReqFiles.forEach(f => fd.append('files', f, f._relPath || f.webkitRelativePath || f.name));
   fd.append('custom_text', customText);
+
   try {
     const res = await fetch('/api/requirements/upload', { method: 'POST', body: fd });
     const resJson = await res.json();
@@ -1034,6 +1654,7 @@ async function uploadAndDistillReq() {
       return;
     }
     const extracted = resJson.data;
+    // 将新提炼的数据填入下方 SSOT 编辑器，并将目标目录设为空（以便按新项目名创建或覆盖）
     document.getElementById('g1_target_dir').value = '';
     populateSsotWorkspaceFromDetail({
       project_name: extracted.spec?.project_name || 'AI-Extracted-Project',
@@ -1050,10 +1671,12 @@ async function uploadAndDistillReq() {
     sp.classList.add('hidden');
   }
 }
+
 async function confirmAndLockSpec(silent = false) {
   const { spec, pins } = collectSpecAndPinoutFromForm();
   const targetDir = document.getElementById('g1_target_dir')?.value.trim() || activeProjectDir || '';
   const userComments = document.getElementById('g1_user_comments')?.value || '用户已签署确认 SSOT 规格与引脚矩阵。';
+
   const payload = {
     project_name: spec.project_name,
     project_dir: targetDir || null,
@@ -1061,6 +1684,7 @@ async function confirmAndLockSpec(silent = false) {
     pinout_table: pins,
     comments: userComments
   };
+
   try {
     const res = await fetch('/api/requirements/confirm', {
       method: 'POST',
@@ -1089,6 +1713,10 @@ async function confirmAndLockSpec(silent = false) {
     return false;
   }
 }
+
+// ============================================================================
+// 6. Coding Agent 选配调度工作台 (Agent Studio)
+// ============================================================================
 function renderDashboardAgentGrid() {
   const grid = document.getElementById('dashboard-agent-grid');
   if (!grid) return;
@@ -1115,6 +1743,7 @@ function renderDashboardAgentGrid() {
     grid.appendChild(div);
   });
 }
+
 function updateDispatcherAgentCards() {
   Object.values(allAgentsData).forEach(a => {
     const badge = document.getElementById(`badge-${a.id}`);
@@ -1129,6 +1758,7 @@ function updateDispatcherAgentCards() {
     }
   });
 }
+
 function selectAgentInDispatcher(agentId) {
   currentDispatcherAgent = agentId;
   ['claude', 'pi', 'codex', 'antigravity'].forEach(id => {
@@ -1146,6 +1776,7 @@ function selectAgentInDispatcher(agentId) {
   });
   refreshDispatcherCommand();
 }
+
 function setTaskTypeInDispatcher(taskType) {
   currentDispatcherTask = taskType;
   ['full', 'pcb', 'firmware', 'drc_fix'].forEach(t => {
@@ -1157,6 +1788,8 @@ function setTaskTypeInDispatcher(taskType) {
       btn.className = "task-btn p-2.5 rounded-xl border border-slate-800 bg-slate-900 text-slate-300 text-xs font-medium text-left transition hover:border-slate-700";
     }
   });
+
+  // 如果用户在配置中心设置了流水线角色推荐，给出高亮提示
   const pipe = platformSettings?.workspace?.pipeline || {};
   const roleHint = document.getElementById('pipeline-role-hint');
   if (roleHint) {
@@ -1172,6 +1805,7 @@ function setTaskTypeInDispatcher(taskType) {
   }
   refreshDispatcherCommand();
 }
+
 async function refreshDispatcherCommand() {
   const pdir = document.getElementById('disp-project-dir')?.value || activeProjectDir;
   if (!pdir) return;
@@ -1192,16 +1826,19 @@ async function refreshDispatcherCommand() {
     console.error("生成 Agent 指令失败:", err);
   }
 }
+
 function copyDispatcherCmd() {
   if (!currentDispatcherCmdInfo) return;
   navigator.clipboard.writeText(currentDispatcherCmdInfo.command);
   showToast(`已复制 ${currentDispatcherCmdInfo.agent_name} 的非交互启动命令！`);
 }
+
 function copyDispatcherInteractiveCmd() {
   if (!currentDispatcherCmdInfo) return;
   navigator.clipboard.writeText(currentDispatcherCmdInfo.interactive_command);
   showToast(`已复制 ${currentDispatcherCmdInfo.agent_name} 的交互式终端命令！`);
 }
+
 async function dispatchAgentFromCenter() {
   const pdir = document.getElementById('disp-project-dir')?.value || activeProjectDir;
   const card = document.getElementById('disp-console-card');
@@ -1210,6 +1847,7 @@ async function dispatchAgentFromCenter() {
   document.getElementById('disp-live-log').innerText = "正在拉起后台 Agent 进程并建立标准输出管道...\n";
   const killBtn = document.getElementById('btn-kill-task');
   if (killBtn) killBtn.classList.remove('hidden');
+
   try {
     const res = await fetch('/api/agents/dispatch', {
       method: 'POST',
@@ -1234,6 +1872,7 @@ async function dispatchAgentFromCenter() {
     alert("调度异常: " + err);
   }
 }
+
 async function stopActiveAgentTask() {
   if (!activeRunningTaskId) return;
   try {
@@ -1247,6 +1886,7 @@ async function stopActiveAgentTask() {
     alert("终止任务失败: " + err);
   }
 }
+
 function startPollingTaskLog(taskId) {
   if (activePollTimer) clearInterval(activePollTimer);
   activePollTimer = setInterval(async () => {
@@ -1258,6 +1898,7 @@ function startPollingTaskLog(taskId) {
         const logEl = document.getElementById('disp-live-log');
         logEl.innerText = data.log_tail || "等待日志流输出...";
         logEl.scrollTop = logEl.scrollHeight;
+
         if (data.status !== 'running') {
           clearInterval(activePollTimer);
           const pulse = document.getElementById('console-pulse');
@@ -1265,6 +1906,7 @@ function startPollingTaskLog(taskId) {
           document.getElementById('console-title').innerText = `${data.agent_name} 已结束 (${data.status})`;
           const killBtn = document.getElementById('btn-kill-task');
           if (killBtn) killBtn.classList.add('hidden');
+          // 刷新当前工程详情以展示新生成的 PCB 或固件文件
           fetchAndApplyProjectDetail(activeProjectDir);
         }
       }
@@ -1273,6 +1915,7 @@ function startPollingTaskLog(taskId) {
     }
   }, 1500);
 }
+
 function refreshConsoleLog() {
   if (activeRunningTaskId) {
     fetch(`/api/agents/task/${activeRunningTaskId}`)
@@ -1286,6 +1929,7 @@ function refreshConsoleLog() {
       });
   }
 }
+
 async function switchQuickAgent(agentId) {
   currentQuickAgent = agentId;
   ['claude', 'pi', 'codex', 'antigravity'].forEach(id => {
@@ -1301,6 +1945,7 @@ async function switchQuickAgent(agentId) {
       btn.className = "quick-agent-btn p-3 rounded-xl border border-slate-800 bg-slate-900/60 text-left transition hover:border-slate-700";
     }
   });
+
   try {
     const res = await fetch('/api/agents/command', {
       method: 'POST',
@@ -1317,17 +1962,20 @@ async function switchQuickAgent(agentId) {
     console.error(err);
   }
 }
+
 function copyQuickCmd() {
   const el = document.getElementById('quick-agent-cmd');
   if (!el) return;
   navigator.clipboard.writeText(el.value);
   showToast("已复制专属 Agent 启动指令！");
 }
+
 async function dispatchQuickAgent() {
   selectAgentInDispatcher(currentQuickAgent);
   switchTab('agents');
   await dispatchAgentFromCenter();
 }
+
 function goToDispatcherWithCurrentProject() {
   if (activeProjectDir) {
     const el = document.getElementById('disp-project-dir');
@@ -1335,18 +1983,25 @@ function goToDispatcherWithCurrentProject() {
   }
   switchTab('agents');
 }
+
+// ============================================================================
+// 7. 双模块设计工坊 (PCB 硬件设计工坊 & 嵌入式 C 固件工坊)
+// ============================================================================
 let currentPcbCanvasView = '3d'; // '3d' | '2d_pcb' | '2d_sch'
+
 function populateStudioLlmModelSelects() {
   if (!platformSettings || !platformSettings.llm) return;
   const llm = platformSettings.llm;
   const providers = llm.providers || {};
   const activeProv = llm.active_provider || 'custom';
   const activeModel = (providers[activeProv]?.default_model || llm.model || 'Default-LLM');
+
   const options = [];
   options.push({
     val: `${activeProv}::${activeModel}`,
     label: `默认: ${activeModel.split('/').pop()} (${providers[activeProv]?.name || activeProv})`
   });
+
   Object.values(providers).forEach(p => {
     const pid = p.id;
     const pname = p.name || pid;
@@ -1367,7 +2022,8 @@ function populateStudioLlmModelSelects() {
       }
     });
   });
-  ['pcb-llm-model-select', 'fw-llm-model-select'].forEach(selId => {
+
+  ['pcb-llm-model-select', 'fw-llm-model-select', 'gcop-llm-model-select'].forEach(selId => {
     const sel = document.getElementById(selId);
     if (!sel) return;
     const prevVal = sel.value;
@@ -1384,20 +2040,30 @@ function populateStudioLlmModelSelects() {
   });
   onStudioEngineChange('pcb');
   onStudioEngineChange('firmware');
+  if (typeof syncGlobalCopilotEngineUi === 'function') {
+    syncGlobalCopilotEngineUi();
+  }
 }
+
 function renderReviewPane() {
   if (!activeProjectDetail) return;
+  if (typeof renderVerificationCenter === 'function') {
+    renderVerificationCenter();
+  }
   const hw = activeProjectDetail.hardware || {};
   const fw = activeProjectDetail.firmware || {};
   const spec = activeProjectDetail.spec || {};
   const mech = spec.mechanical || {};
   const syncInfo = activeProjectDetail.cross_module_sync || {};
+
   const titleEl = document.getElementById('rev-project-title');
   const subEl = document.getElementById('rev-project-subtitle');
-  if (titleEl) titleEl.innerText = `📐 模块一：PCB 硬件设计工坊 (${activeProjectDetail.project_name})`;
+  if (titleEl) titleEl.innerText = `PCB 硬件设计 (${activeProjectDetail.project_name})`;
   if (subEl) {
-    subEl.innerText = `工程路径: ${activeProjectDetail.project_dir} | 尺寸: ${mech.width_mm || '-'}×${mech.height_mm || '-'}mm (${mech.layers || 2}层) | 主控: ${spec.mcu?.model || '-'}`;
+    subEl.innerText = `${activeProjectDetail.project_dir} · ${mech.width_mm || '-'}×${mech.height_mm || '-'}mm (${mech.layers || 2}层) · ${spec.mcu?.model || '-'}`;
   }
+
+  // 渲染跨模块变更同步提醒横幅
   const pcbSyncBanner = document.getElementById('pcb-cross-sync-banner');
   if (pcbSyncBanner) {
     if (syncInfo.pcb_needs_sync) pcbSyncBanner.classList.remove('hidden');
@@ -1408,7 +2074,11 @@ function renderReviewPane() {
     if (syncInfo.fw_needs_sync) fwSyncBanner.classList.remove('hidden');
     else fwSyncBanner.classList.add('hidden');
   }
+
+  // 渲染两个工坊内嵌的共享引脚表 (SSOT Pinout) 速查与快改抽屉
   renderStudioQuickPinoutDrawer();
+
+  // 填充 PCB 文件下拉框
   const pcbSelect = document.getElementById('rev-pcb-select');
   if (pcbSelect) {
     pcbSelect.innerHTML = '';
@@ -1424,6 +2094,8 @@ function renderReviewPane() {
       });
     }
   }
+
+  // 渲染 3D 预览图
   const topImg = document.getElementById('rev-top-3d-img');
   const botImg = document.getElementById('rev-bot-3d-img');
   const empty3d = document.getElementById('rev-3d-empty-hint');
@@ -1442,6 +2114,8 @@ function renderReviewPane() {
     if (botImg) botImg.classList.add('hidden');
     if (empty3d) empty3d.classList.remove('hidden');
   }
+
+  // 渲染 2D 铜皮走线 SVG 与 2D 原理图 SVG
   const pcbSvgImg = document.getElementById('rev-pcb-2d-svg-img');
   if (pcbSvgImg && hw.pcb_2d_svg) {
     pcbSvgImg.src = `/api/projects/file?path=${encodeURIComponent(hw.pcb_2d_svg)}&t=${Date.now()}`;
@@ -1450,13 +2124,27 @@ function renderReviewPane() {
   if (schSvgImg && hw.sch_2d_svg) {
     schSvgImg.src = `/api/projects/file?path=${encodeURIComponent(hw.sch_2d_svg)}&t=${Date.now()}`;
   }
+
+  // 渲染 DRC 状态摘要
   renderDrcResultBox(hw.drc);
+
+  // 渲染 Gerber 打样包下载横幅
   renderGerberBanner(hw.gerber_zip);
+
+  // 渲染全套交付包下载横幅
   renderReleaseBundleBanner(activeProjectDetail.release_bundle);
+
+  // 渲染嘉立创 DFM 体检看板与 SMT 下载栏
   renderJlcDfmDashboard(hw.jlc_dfm);
   renderJlcDownloadBar(hw);
+
+  // 渲染固件 Flash/RAM 占用进度条与烧录包下载按钮
   renderFirmwareMemoryBars(fw.memory_usage, fw.binaries);
+
+  // 渲染固件 SSOT 引脚宏 (bsp_pinout.h) 覆盖率与外设驱动积木栏
   renderFirmwarePinCoveragePanel(fw.pin_coverage);
+
+  // 渲染带立创商城 C 编号在线编辑与外链的动态 BOM 表
   const bomTbody = document.getElementById('rev-bom-tbody');
   const bomCountEl = document.getElementById('rev-bom-count');
   if (bomTbody) {
@@ -1474,6 +2162,7 @@ function renderReviewPane() {
         const lcscCode = (r.LCSC || r['LCSC Part #'] || 'C25804').trim();
         const libType = (r.LibraryType || r['Library Type'] || 'Basic').trim();
         const isBasic = libType.toLowerCase().includes('basic');
+
         const tr = document.createElement('tr');
         tr.className = "border-b border-slate-800/60 text-xs hover:bg-slate-900/40";
         tr.innerHTML = `
@@ -1505,6 +2194,8 @@ function renderReviewPane() {
       });
     }
   }
+
+  // 渲染固件文件列表
   const fwListEl = document.getElementById('rev-fw-file-list');
   if (fwListEl) {
     fwListEl.innerHTML = '';
@@ -1537,6 +2228,8 @@ function renderReviewPane() {
       }
     }
   }
+
+  // 渲染流水线交付验收报告
   const repCard = document.getElementById('rev-delivery-report-card');
   const repPre = document.getElementById('rev-delivery-report-pre');
   if (repCard && repPre) {
@@ -1547,10 +2240,13 @@ function renderReviewPane() {
       repCard.classList.add('hidden');
     }
   }
+
+  // P0 + P1：同步渲染 VS Code 工程文件树、PROBLEMS 诊断面板与底部 26px 全局状态栏
   if (typeof syncWorkbenchExplorerAndDiagnostics === 'function') {
     syncWorkbenchExplorerAndDiagnostics(activeProjectDetail);
   }
 }
+
 function switchPcbCanvasView(viewMode) {
   currentPcbCanvasView = viewMode;
   const p3d = document.getElementById('pcb-canvas-pane-3d');
@@ -1559,14 +2255,18 @@ function switchPcbCanvasView(viewMode) {
   const b3d = document.getElementById('btn-pcb-canvas-3d');
   const b2d = document.getElementById('btn-pcb-canvas-2d');
   const bsch = document.getElementById('btn-pcb-canvas-sch');
+
   const activeCls = "px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 shadow transition";
   const idleCls = "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-800 transition";
+
   if (p3d) p3d.classList.toggle('hidden', viewMode !== '3d');
   if (p2d) p2d.classList.toggle('hidden', viewMode !== '2d_pcb');
   if (psch) psch.classList.toggle('hidden', viewMode !== '2d_sch');
+
   if (b3d) b3d.className = viewMode === '3d' ? activeCls : idleCls;
   if (b2d) b2d.className = viewMode === '2d_pcb' ? activeCls : idleCls;
   if (bsch) bsch.className = viewMode === '2d_sch' ? activeCls : idleCls;
+
   if ((viewMode === '2d_pcb' || viewMode === '2d_sch') && activeProjectDetail) {
     const hw = activeProjectDetail.hardware || {};
     if (!hw.pcb_2d_svg || !hw.sch_2d_svg) {
@@ -1574,6 +2274,7 @@ function switchPcbCanvasView(viewMode) {
     }
   }
 }
+
 async function refresh2dSvgViews(silent = false) {
   try {
     const res = await fetch('/api/verify/render2d', {
@@ -1599,10 +2300,12 @@ async function refresh2dSvgViews(silent = false) {
     if (!silent) showToast("刷新 2D SVG 失败: " + err, 'error');
   }
 }
+
 function renderJlcDfmDashboard(dfm) {
   const grid = document.getElementById('jlc-dfm-cards-grid');
   const freeBadge = document.getElementById('jlc-free-tier-badge');
   if (!grid || !dfm) return;
+
   if (freeBadge) {
     if (dfm.free_tier_eligible) {
       freeBadge.className = "text-xs px-2.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 font-mono font-bold";
@@ -1612,6 +2315,7 @@ function renderJlcDfmDashboard(dfm) {
       freeBadge.innerText = `⚠️ 超出 100×100mm 免费打样线 (${dfm.width_mm}×${dfm.height_mm}mm)`;
     }
   }
+
   const checks = dfm.checks || [];
   if (checks.length > 0) {
     grid.innerHTML = checks.map(c => `
@@ -1626,6 +2330,7 @@ function renderJlcDfmDashboard(dfm) {
     `).join('');
   }
 }
+
 async function saveBomItemInline(ref, idx) {
   const lcscEl = document.getElementById(`bom-lcsc-${idx}`);
   const libEl = document.getElementById(`bom-lib-${idx}`);
@@ -1655,6 +2360,7 @@ async function saveBomItemInline(ref, idx) {
     showToast("更新 BOM 异常: " + err, 'error');
   }
 }
+
 async function optimizeBomToJlcBasic() {
   try {
     const res = await fetch('/api/pcb/bom/optimize_jlc', {
@@ -1678,6 +2384,7 @@ async function optimizeBomToJlcBasic() {
     showToast("立创基础库优化异常: " + err, 'error');
   }
 }
+
 async function runExportEasyEdaPackage() {
   const btn = document.getElementById('btn-export-easyeda');
   const origHtml = btn ? btn.innerHTML : '';
@@ -1695,6 +2402,13 @@ async function runExportEasyEdaPackage() {
     if (d.success && d.easyeda) {
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       const zp = d.easyeda.easyeda_zip;
@@ -1718,6 +2432,7 @@ async function runExportEasyEdaPackage() {
     }
   }
 }
+
 function toggleStudioPinoutDrawer(module) {
   const drawerId = module === 'firmware' ? 'fw-pinout-drawer' : 'pcb-pinout-drawer';
   const el = document.getElementById(drawerId);
@@ -1727,6 +2442,7 @@ function toggleStudioPinoutDrawer(module) {
     renderStudioQuickPinoutDrawer();
   }
 }
+
 function renderStudioQuickPinoutDrawer() {
   if (!activeProjectDetail) return;
   const pinout = activeProjectDetail.pinout || [];
@@ -1761,6 +2477,7 @@ function renderStudioQuickPinoutDrawer() {
     });
   });
 }
+
 function addStudioQuickPinRow(module) {
   const tbody = document.getElementById(module === 'firmware' ? 'fw-quick-pinout-tbody' : 'pcb-quick-pinout-tbody');
   if (!tbody) return;
@@ -1779,10 +2496,12 @@ function addStudioQuickPinRow(module) {
   `;
   tbody.appendChild(tr);
 }
+
 function removeStudioQuickPinRow(btnEl) {
   const tr = btnEl.closest('tr');
   if (tr) tr.remove();
 }
+
 async function saveStudioQuickPinout(module, rebuildPcb = true, recompileFw = true) {
   const tbody = document.getElementById(module === 'firmware' ? 'fw-quick-pinout-tbody' : 'pcb-quick-pinout-tbody');
   if (!tbody) return;
@@ -1796,6 +2515,7 @@ async function saveStudioQuickPinout(module, rebuildPcb = true, recompileFw = tr
       rows.push({ pin, net_name: net, function: func, description: desc });
     }
   });
+
   showToast("正在保存共享引脚表并同步更新 bsp_pinout.h、PCB 与固件...", 'info');
   try {
     const res = await fetch('/api/ssot/quick_pinout', {
@@ -1821,6 +2541,7 @@ async function saveStudioQuickPinout(module, rebuildPcb = true, recompileFw = tr
     showToast("保存共享引脚表异常: " + err, 'error');
   }
 }
+
 function renderFirmwarePinCoveragePanel(cov) {
   const panel = document.getElementById('fw-pin-coverage-panel');
   if (!panel) return;
@@ -1849,6 +2570,7 @@ function renderFirmwarePinCoveragePanel(cov) {
       </div>
     `;
   }).join('');
+
   panel.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
       <div class="flex items-center gap-2 text-xs">
@@ -1864,6 +2586,7 @@ function renderFirmwarePinCoveragePanel(cov) {
     </div>
   `;
 }
+
 function updateFirmwareLineNumbers() {
   const viewer = document.getElementById('rev-fw-code-viewer');
   const gutter = document.getElementById('fw-editor-line-numbers');
@@ -1876,6 +2599,7 @@ function updateFirmwareLineNumbers() {
   }
   gutter.innerText = nums.join('\n');
 }
+
 function syncFirmwareEditorScroll() {
   const viewer = document.getElementById('rev-fw-code-viewer');
   const gutter = document.getElementById('fw-editor-line-numbers');
@@ -1883,6 +2607,7 @@ function syncFirmwareEditorScroll() {
     gutter.scrollTop = viewer.scrollTop;
   }
 }
+
 function updateFirmwareCursorLine() {
   const viewer = document.getElementById('rev-fw-code-viewer');
   const ind = document.getElementById('fw-editor-line-indicator');
@@ -1891,6 +2616,7 @@ function updateFirmwareCursorLine() {
   const lineNo = (viewer.value.slice(0, pos).split('\n').length) || 1;
   ind.innerText = `Ln ${lineNo}`;
 }
+
 function renderDrcResultBox(drc) {
   const box = document.getElementById('rev-drc-summary');
   if (!box) return;
@@ -1942,6 +2668,7 @@ function renderDrcResultBox(drc) {
     `;
   }
 }
+
 async function runDynamicDrc() {
   const pcbPath = document.getElementById('rev-pcb-select')?.value || '';
   if (!pcbPath) {
@@ -1950,6 +2677,7 @@ async function runDynamicDrc() {
   }
   const btn = document.getElementById('btn-run-drc');
   if (btn) { btn.disabled = true; btn.innerText = "正在运行 DRC..."; }
+
   try {
     const fd = new FormData();
     fd.append('board_path', pcbPath);
@@ -1970,6 +2698,7 @@ async function runDynamicDrc() {
     }
   }
 }
+
 async function runDynamic3dRender() {
   const pcbPath = document.getElementById('rev-pcb-select')?.value || '';
   if (!pcbPath) {
@@ -1978,6 +2707,7 @@ async function runDynamic3dRender() {
   }
   const btn = document.getElementById('btn-render-3d');
   if (btn) { btn.disabled = true; btn.innerText = "正在渲染 2D/3D..."; }
+
   try {
     await refresh2dSvgViews(true);
     const res = await fetch('/api/verify/render3d', {
@@ -2001,6 +2731,7 @@ async function runDynamic3dRender() {
     }
   }
 }
+
 async function previewFirmwareSource(absPath) {
   try {
     const res = await fetch(`/api/projects/read_source?path=${encodeURIComponent(absPath)}`);
@@ -2033,11 +2764,13 @@ async function previewFirmwareSource(absPath) {
     console.error(err);
   }
 }
+
 function markFirmwareEditorDirty() {
   fwEditorDirty = true;
   const dirtyBadge = document.getElementById('fw-editor-dirty-badge');
   if (dirtyBadge) dirtyBadge.classList.remove('hidden');
 }
+
 async function saveCurrentFirmwareSource(autoCompile = false) {
   if (!currentEditingFwPath) {
     showToast("请先从左侧列表选择一个固件源文件", 'warn');
@@ -2054,6 +2787,7 @@ async function saveCurrentFirmwareSource(autoCompile = false) {
     saveBtn.disabled = true;
     saveBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> ${autoCompile ? '正在保存并编译...' : '保存中...'}`;
   }
+
   try {
     const res = await fetch('/api/projects/save_source', {
       method: 'POST',
@@ -2108,6 +2842,7 @@ async function saveCurrentFirmwareSource(autoCompile = false) {
     }
   }
 }
+
 async function runDynamicFirmwareVerify() {
   if (fwEditorDirty && currentEditingFwPath) {
     await saveCurrentFirmwareSource(true);
@@ -2140,6 +2875,7 @@ async function runDynamicFirmwareVerify() {
     if (logBox) logBox.innerText = "校验请求异常: " + err;
   }
 }
+
 function renderGerberBanner(zipPath) {
   const banner = document.getElementById('rev-gerber-banner');
   if (!banner) return;
@@ -2160,6 +2896,7 @@ function renderGerberBanner(zipPath) {
     </a>
   `;
 }
+
 function renderReleaseBundleBanner(bundlePath) {
   const banner = document.getElementById('rev-bundle-banner');
   if (!banner) return;
@@ -2180,6 +2917,7 @@ function renderReleaseBundleBanner(bundlePath) {
     </a>
   `;
 }
+
 function renderFirmwareMemoryBars(mem, binaries = null) {
   const panel = document.getElementById('rev-fw-memory-panel');
   if (!panel) return;
@@ -2193,10 +2931,12 @@ function renderFirmwareMemoryBars(mem, binaries = null) {
   const ramPct = Math.min(100, mem.ram_pct || 0);
   const flashBarCol = flashPct > 85 ? 'bg-rose-500' : (flashPct > 65 ? 'bg-amber-400' : 'bg-emerald-400');
   const ramBarCol = ramPct > 85 ? 'bg-rose-500' : (ramPct > 65 ? 'bg-amber-400' : 'bg-sky-400');
+
   const bins = binaries || activeProjectDetail?.firmware?.binaries || {};
   const hexFile = mem.hex_file || bins.hex || '';
   const binFile = mem.bin_file || bins.bin || '';
   const elfFile = mem.elf_file || bins.elf || '';
+
   const dlBtns = [];
   if (hexFile) {
     const fn = hexFile.split('/').pop();
@@ -2210,6 +2950,7 @@ function renderFirmwareMemoryBars(mem, binaries = null) {
     const fn = elfFile.split('/').pop();
     dlBtns.push(`<a href="/api/projects/file?path=${encodeURIComponent(elfFile)}" download="${fn}" class="px-2 py-0.5 rounded bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 border border-purple-500/30 text-[10px] font-mono flex items-center gap-1"><i class="fa-solid fa-download"></i> .ELF 符号表</a>`);
   }
+
   panel.innerHTML = `
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs border-b border-slate-800 pb-2">
       <div>
@@ -2242,6 +2983,7 @@ function renderFirmwareMemoryBars(mem, binaries = null) {
     </div>
   `;
 }
+
 async function openLocalTool(action) {
   const targetPcb = document.getElementById('rev-pcb-select')?.value || '';
   try {
@@ -2276,6 +3018,7 @@ async function openLocalTool(action) {
     showToast("调用本地工具异常: " + err, 'error');
   }
 }
+
 async function exportAllInOneBundle() {
   const btn = document.getElementById('btn-export-all-bundle') || document.getElementById('btn-top-bundle');
   const origHtml = btn ? btn.innerHTML : '';
@@ -2314,6 +3057,7 @@ async function exportAllInOneBundle() {
     }
   }
 }
+
 async function runHardwareScaffold() {
   const btn = document.getElementById('btn-scaffold-hw');
   if (btn) { btn.disabled = true; btn.innerText = "正在生成 PCB & 3D 视图..."; }
@@ -2339,6 +3083,7 @@ async function runHardwareScaffold() {
     }
   }
 }
+
 async function runExportGerberPackage() {
   const pcbPath = document.getElementById('rev-pcb-select')?.value || '';
   const btn = document.getElementById('btn-export-gerber');
@@ -2365,6 +3110,7 @@ async function runExportGerberPackage() {
     }
   }
 }
+
 async function runFirmwareScaffold() {
   const btn = document.getElementById('btn-scaffold-fw');
   if (btn) { btn.disabled = true; btn.innerText = "正在生成 C99 骨架并编译..."; }
@@ -2391,6 +3137,7 @@ async function runFirmwareScaffold() {
     }
   }
 }
+
 async function runDrcSelfHeal() {
   const pcbPath = document.getElementById('rev-pcb-select')?.value || '';
   const btn = document.getElementById('btn-heal-drc');
@@ -2417,12 +3164,17 @@ async function runDrcSelfHeal() {
     }
   }
 }
+
+// ============================================================================
+// 7.4 P4/P5: 双 EDA 生态切换 (KiCad vs 嘉立创 JLC) 与双模块对话式修正助手 (Copilot)
+// ============================================================================
 function switchEdaMode(mode) {
   currentEdaMode = mode === 'jlc' ? 'jlc' : 'kicad';
   const btnKicad = document.getElementById('btn-eda-kicad');
   const btnJlc = document.getElementById('btn-eda-jlc');
   const badge = document.getElementById('pcb-eda-mode-badge');
   const jlcPanel = document.getElementById('jlc-mode-panel');
+
   if (currentEdaMode === 'jlc') {
     if (btnKicad) btnKicad.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-slate-100";
     if (btnJlc) btnJlc.className = "px-3 py-1.5 rounded-lg text-xs font-bold transition bg-emerald-500 text-slate-950 shadow";
@@ -2450,6 +3202,7 @@ function switchEdaMode(mode) {
   }
   onStudioEngineChange('pcb');
 }
+
 function renderJlcDownloadBar(hw) {
   const bar = document.getElementById('jlc-files-download-bar');
   if (!bar || !hw) return;
@@ -2472,6 +3225,7 @@ function renderJlcDownloadBar(hw) {
   }
   bar.innerHTML = btns.join('');
 }
+
 async function runExportJlcSmtPackage(silent = false) {
   const pcbPath = document.getElementById('rev-pcb-select')?.value || '';
   const btn = document.getElementById('btn-export-jlc-smt');
@@ -2490,6 +3244,13 @@ async function runExportJlcSmtPackage(silent = false) {
     if (d.success) {
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       const jlcPanel = document.getElementById('jlc-mode-panel');
@@ -2509,6 +3270,7 @@ async function runExportJlcSmtPackage(silent = false) {
     }
   }
 }
+
 function onStudioEngineChange(module) {
   const isFw = module === 'firmware';
   const engSel = document.getElementById(isFw ? 'fw-engine-select' : 'pcb-engine-select');
@@ -2516,9 +3278,11 @@ function onStudioEngineChange(module) {
   const cliSel = document.getElementById(isFw ? 'fw-cli-agent-select' : 'pcb-cli-agent-select');
   const hintEl = document.getElementById(isFw ? 'fw-copilot-engine-hint' : 'pcb-copilot-engine-hint');
   if (!engSel) return;
+
   const eng = engSel.value;
   if (cliSel) cliSel.classList.toggle('hidden', eng !== 'cli');
   if (llmSel) llmSel.classList.toggle('hidden', eng !== 'llm');
+
   if (hintEl) {
     const agentName = cliSel ? cliSel.value : 'claude';
     const llmVal = (llmSel && llmSel.value) ? llmSel.value.split('::').pop().split('/').pop() : 'Default-LLM';
@@ -2531,6 +3295,7 @@ function onStudioEngineChange(module) {
     }
   }
 }
+
 async function loadCopilotHistory(projectDir) {
   if (!projectDir) return;
   try {
@@ -2545,6 +3310,7 @@ async function loadCopilotHistory(projectDir) {
     console.error("加载 Copilot 对话历史失败:", err);
   }
 }
+
 function formatDiffHtml(diffText) {
   if (!diffText) return '';
   return diffText.split('\n').map(line => {
@@ -2564,10 +3330,12 @@ function formatDiffHtml(diffText) {
     return `<div class="text-slate-400">${esc}</div>`;
   }).join('');
 }
+
 function renderCopilotMessages(module, messages) {
   const isFw = module === 'firmware';
   const box = document.getElementById(isFw ? 'fw-copilot-messages' : 'pcb-copilot-messages');
   if (!box) return;
+
   const welcomeHtml = isFw
     ? `<div class="p-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 leading-relaxed">
         👋 您好！我是 <strong>嵌入式 C 固件对话助手</strong>。我已实时加载当前工程的 <code class="text-emerald-400">bsp_pinout.h</code>、左侧选中的 C 源码以及 <code class="text-sky-400">arm-none-eabi-gcc</code> 编译器输出。<br>
@@ -2579,10 +3347,12 @@ function renderCopilotMessages(module, messages) {
         2. <strong>引脚增删与互换</strong>（如“把 PA0 和 PA1 互换”、“新增 PB0 为 RELAY_CTRL”）<br>
         3. <strong>嘉立创基础库替换与 DRC 自愈</strong>，且每次修改均支持 <strong>查看 Diff</strong> 与 <strong>一键撤销回滚</strong>！
       </div>`;
+
   if (!messages || messages.length === 0) {
     box.innerHTML = welcomeHtml;
     return;
   }
+
   const itemsHtml = messages.map((m, idx) => {
     if (m.role === 'user') {
       const engTag = m.engine_type === 'cli'
@@ -2599,9 +3369,10 @@ function renderCopilotMessages(module, messages) {
     } else {
       const actionsHtml = (m.actions_taken && m.actions_taken.length)
         ? `<div class="mb-2 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 space-y-1">
-            ${m.actions_taken.map(a => `<div class="text-[11px] text-emerald-400 font-medium">${escapeHtml(a)}</div>`).join('')}
+            ${m.actions_taken.map(a => `<div class="text-[11px] text-emerald-400 font-medium">${formatInlineMarkdown(a)}</div>`).join('')}
            </div>`
         : '';
+
       const diffId = `diff-${module}-${idx}`;
       const cliId = `cli-${module}-${idx}`;
       const toolBtns = [];
@@ -2629,20 +3400,24 @@ function renderCopilotMessages(module, messages) {
           </button>
         `);
       }
+
       const toolbarHtml = toolBtns.length > 0
         ? `<div class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-800/80">${toolBtns.join('')}</div>`
         : '';
+
       const diffPaneHtml = m.diff_text
         ? `<div id="${diffId}" class="hidden mt-2 p-2.5 rounded-lg bg-slate-950 border border-slate-800 font-mono text-[10px] max-h-56 overflow-y-auto whitespace-pre">${formatDiffHtml(m.diff_text)}</div>`
         : '';
+
       const cliPaneHtml = m.cli_log
         ? `<pre id="${cliId}" class="hidden mt-2 p-2.5 rounded-lg bg-slate-950 border border-amber-500/30 font-mono text-[10px] text-amber-200 max-h-48 overflow-y-auto whitespace-pre-wrap">${escapeHtml(m.cli_log)}</pre>`
         : '';
+
       return `
         <div class="flex flex-col items-start">
           <div class="w-full rounded-2xl rounded-tl-sm p-3 bg-slate-900 border border-slate-800 text-slate-200 text-xs leading-relaxed space-y-1.5">
             ${actionsHtml}
-            <div class="whitespace-pre-wrap">${formatSimpleMarkdown(m.content || '')}</div>
+            <div class="virgil-markdown space-y-1.5 leading-relaxed break-words">${formatSimpleMarkdown(m.content || '')}</div>
             ${toolbarHtml}
             ${diffPaneHtml}
             ${cliPaneHtml}
@@ -2652,9 +3427,11 @@ function renderCopilotMessages(module, messages) {
       `;
     }
   }).join('');
+
   box.innerHTML = welcomeHtml + itemsHtml;
   box.scrollTop = box.scrollHeight;
 }
+
 async function rollbackCopilotSnapshot(snapshotId, module) {
   if (!snapshotId) return;
   showToast(`正在回滚快照 ${snapshotId} 并恢复工程文件...`, 'info');
@@ -2675,6 +3452,13 @@ async function rollbackCopilotSnapshot(snapshotId, module) {
       }
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       showToast(`↩️ 已成功回滚 ${(d.restored_files || []).length} 个文件并还原软硬件状态！`, 'success');
@@ -2685,18 +3469,211 @@ async function rollbackCopilotSnapshot(snapshotId, module) {
     showToast("回滚快照请求异常: " + err, 'error');
   }
 }
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
-function formatSimpleMarkdown(text) {
+
+function formatInlineMarkdown(text) {
+  if (!text) return '';
   let s = escapeHtml(text);
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/`([^`]+)`/g, '<code class="px-1 py-0.5 rounded bg-slate-800 text-amber-400 font-mono text-[11px]">$1</code>');
+
+  // 1. 提取并保护行内代码 `code`，避免内部符号被误解析
+  const codeTokens = [];
+  s = s.replace(/`([^`\n]+)`/g, (_, code) => {
+    const idx = codeTokens.length;
+    codeTokens.push(`<code class="px-1.5 py-0.5 rounded bg-slate-800/90 text-amber-300 border border-slate-700/70 font-mono text-[11px]">${code}</code>`);
+    return `\x00CODE_${idx}\x00`;
+  });
+
+  // 2. Markdown 链接 [text](url)
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener" class="text-sky-400 hover:underline font-medium">$1</a>');
+
+  // 3. 粗斜体 ***text*** 或 ___text___
+  s = s.replace(/\*\*\*([\s\S]+?)\*\*\*/g, '<strong class="font-bold"><em>$1</em></strong>');
+  s = s.replace(/___([\s\S]+?)___/g, '<strong class="font-bold"><em>$1</em></strong>');
+
+  // 4. 粗体 **text** 或 __text__
+  s = s.replace(/\*\*([\s\S]+?)\*\*/g, '<strong class="font-semibold text-slate-100">$1</strong>');
+  s = s.replace(/__([\s\S]+?)__/g, '<strong class="font-semibold text-slate-100">$1</strong>');
+
+  // 5. 删除线 ~~text~~
+  s = s.replace(/~~([\s\S]+?)~~/g, '<del class="opacity-70 line-through">$1</del>');
+
+  // 6. 斜体 *text*（排除乘法或单个星号）
+  s = s.replace(/(^|[^*])\*([^*\n]+?)\*(?!\*)/g, '$1<em class="italic">$2</em>');
+
+  // 7. 清理可能残留的未闭合 ** 标记，确保不暴露原始符号
+  s = s.replace(/\*\*/g, '');
+
+  // 8. 还原行内代码
+  s = s.replace(/\x00CODE_(\d+)\x00/g, (_, idx) => codeTokens[Number(idx)] || '');
   return s;
 }
+window.formatInlineMarkdown = formatInlineMarkdown;
+
+function formatSimpleMarkdown(text) {
+  if (!text) return '';
+  const lines = String(text).replace(/\r\n/g, '\n').split('\n');
+  const htmlParts = [];
+
+  let inCodeBlock = false;
+  let codeBlockLang = '';
+  let codeBlockLines = [];
+
+  let listType = null; // 'ul' | 'ol'
+  let listItems = [];
+
+  let tableRows = [];
+
+  const flushList = () => {
+    if (!listType || listItems.length === 0) return;
+    if (listType === 'ul') {
+      htmlParts.push(`<ul class="list-disc pl-4 space-y-1 my-1">${listItems.join('')}</ul>`);
+    } else {
+      htmlParts.push(`<ol class="list-decimal pl-4 space-y-1 my-1">${listItems.join('')}</ol>`);
+    }
+    listType = null;
+    listItems = [];
+  };
+
+  const flushTable = () => {
+    if (tableRows.length === 0) return;
+    const filtered = tableRows.filter(row => !/^\s*\|[\s:|-]+\|\s*$/.test(row));
+    if (filtered.length > 0) {
+      const trs = filtered.map((row, rIdx) => {
+        const cells = row.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+        const tag = rIdx === 0 ? 'th' : 'td';
+        const cellCls = rIdx === 0
+          ? 'px-2 py-1 bg-slate-800/80 font-semibold text-slate-200 border-b border-slate-700'
+          : 'px-2 py-1 border-b border-slate-800/70 text-slate-300';
+        return `<tr>${cells.map(c => `<${tag} class="${cellCls}">${formatInlineMarkdown(c)}</${tag}>`).join('')}</tr>`;
+      }).join('');
+      htmlParts.push(`<div class="my-1.5 overflow-x-auto rounded-lg border border-slate-800"><table class="w-full text-left border-collapse text-[11px]">${trs}</table></div>`);
+    }
+    tableRows = [];
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const rawLine = lines[i];
+
+    // 1. 围栏代码块 ```lang ... ```
+    const fenceMatch = rawLine.match(/^\s*```([\w+-]*)\s*$/);
+    if (fenceMatch) {
+      flushList();
+      flushTable();
+      if (!inCodeBlock) {
+        inCodeBlock = true;
+        codeBlockLang = fenceMatch[1] || '';
+        codeBlockLines = [];
+      } else {
+        const langHeader = codeBlockLang
+          ? `<div class="px-2.5 py-1 bg-slate-900 border-b border-slate-800 text-[10px] font-mono text-slate-400 flex items-center justify-between"><span>${escapeHtml(codeBlockLang)}</span></div>`
+          : '';
+        htmlParts.push(
+          `<div class="my-1.5 rounded-lg overflow-hidden border border-slate-700/80 bg-slate-950">${langHeader}<pre class="p-2.5 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed whitespace-pre">${escapeHtml(codeBlockLines.join('\n'))}</pre></div>`
+        );
+        inCodeBlock = false;
+        codeBlockLang = '';
+        codeBlockLines = [];
+      }
+      continue;
+    }
+
+    if (inCodeBlock) {
+      codeBlockLines.push(rawLine);
+      continue;
+    }
+
+    // 2. 表格行 | col1 | col2 |
+    if (/^\s*\|.+\|\s*$/.test(rawLine)) {
+      flushList();
+      tableRows.push(rawLine);
+      continue;
+    } else if (tableRows.length > 0) {
+      flushTable();
+    }
+
+    // 3. 空行
+    if (!rawLine.trim()) {
+      flushList();
+      continue;
+    }
+
+    // 4. 水平分割线 --- / *** / ___
+    if (/^\s*([-*_])\s*\1\s*\1[\s-*_]*$/.test(rawLine)) {
+      flushList();
+      htmlParts.push('<hr class="my-2 border-slate-800">');
+      continue;
+    }
+
+    // 5. 标题 # ~ ######
+    const headingMatch = rawLine.match(/^\s*(#{1,6})\s+(.+?)\s*#*$/);
+    if (headingMatch) {
+      flushList();
+      const level = headingMatch[1].length;
+      const content = formatInlineMarkdown(headingMatch[2]);
+      if (level === 1) {
+        htmlParts.push(`<div class="text-sm font-bold text-slate-100 mt-2 mb-1 pb-1 border-b border-slate-800">${content}</div>`);
+      } else if (level === 2) {
+        htmlParts.push(`<div class="text-[13px] font-bold text-slate-100 mt-2 mb-1 pb-0.5 border-b border-slate-800/70">${content}</div>`);
+      } else if (level === 3) {
+        htmlParts.push(`<div class="text-xs font-bold text-sky-400 mt-1.5 mb-0.5">${content}</div>`);
+      } else {
+        htmlParts.push(`<div class="text-xs font-semibold text-slate-200 mt-1 mb-0.5">${content}</div>`);
+      }
+      continue;
+    }
+
+    // 6. 引用块 > quote
+    const quoteMatch = rawLine.match(/^\s*>\s?(.*)$/);
+    if (quoteMatch) {
+      flushList();
+      htmlParts.push(`<blockquote class="pl-2.5 py-0.5 my-1 border-l-2 border-sky-500/60 text-slate-300 bg-slate-950/30 rounded-r">${formatInlineMarkdown(quoteMatch[1])}</blockquote>`);
+      continue;
+    }
+
+    // 7. 无序列表 - / * / + / •
+    const ulMatch = rawLine.match(/^(\s*)[-*+•]\s+(.+)$/);
+    if (ulMatch) {
+      if (listType && listType !== 'ul') flushList();
+      listType = 'ul';
+      const indentCls = ulMatch[1].length >= 2 ? ' class="ml-3 list-[circle]"' : '';
+      listItems.push(`<li${indentCls}>${formatInlineMarkdown(ulMatch[2])}</li>`);
+      continue;
+    }
+
+    // 8. 有序列表 1. / 1)
+    const olMatch = rawLine.match(/^(\s*)\d+[.)]\s+(.+)$/);
+    if (olMatch) {
+      if (listType && listType !== 'ol') flushList();
+      listType = 'ol';
+      const indentCls = olMatch[1].length >= 2 ? ' class="ml-3"' : '';
+      listItems.push(`<li${indentCls}>${formatInlineMarkdown(olMatch[2])}</li>`);
+      continue;
+    }
+
+    // 9. 普通段落行
+    flushList();
+    htmlParts.push(`<p class="leading-relaxed">${formatInlineMarkdown(rawLine)}</p>`);
+  }
+
+  // 处理未闭合的代码块、列表或表格
+  if (inCodeBlock && codeBlockLines.length > 0) {
+    htmlParts.push(
+      `<div class="my-1.5 rounded-lg overflow-hidden border border-slate-700/80 bg-slate-950"><pre class="p-2.5 text-[11px] font-mono text-emerald-300 overflow-x-auto leading-relaxed whitespace-pre">${escapeHtml(codeBlockLines.join('\n'))}</pre></div>`
+    );
+  }
+  flushList();
+  flushTable();
+
+  return htmlParts.join('');
+}
+window.formatSimpleMarkdown = formatSimpleMarkdown;
+
 async function sendQuickCopilotPrompt(module, promptText) {
   const isFw = module === 'firmware';
   const inputEl = document.getElementById(isFw ? 'fw-copilot-input' : 'pcb-copilot-input');
@@ -2705,6 +3682,7 @@ async function sendQuickCopilotPrompt(module, promptText) {
   }
   await sendCopilotMessage(module);
 }
+
 async function sendCompilerLogToCopilot() {
   const logEl = document.getElementById('rev-fw-verify-log');
   const rawLog = (logEl ? logEl.innerText : '').trim();
@@ -2713,22 +3691,26 @@ async function sendCompilerLogToCopilot() {
     : `请检查当前 C 固件源码与 bsp_pinout.h 的一致性，执行交叉编译验证并汇报 Flash/SRAM 占用`;
   await sendQuickCopilotPrompt('firmware', prompt);
 }
+
 async function sendCopilotMessage(module) {
   const isFw = module === 'firmware';
   const inputEl = document.getElementById(isFw ? 'fw-copilot-input' : 'pcb-copilot-input');
   const sendBtn = document.getElementById(isFw ? 'btn-send-fw-copilot' : 'btn-send-pcb-copilot');
   const msgBox = document.getElementById(isFw ? 'fw-copilot-messages' : 'pcb-copilot-messages');
   if (!inputEl) return;
+
   const text = inputEl.value.trim();
   if (!text) {
     showToast("请先输入修改指令或点击上方快捷指令胶囊", 'warn');
     return;
   }
+
   const engSel = document.getElementById(isFw ? 'fw-engine-select' : 'pcb-engine-select');
   const llmSel = document.getElementById(isFw ? 'fw-llm-model-select' : 'pcb-llm-model-select');
   const cliSel = document.getElementById(isFw ? 'fw-cli-agent-select' : 'pcb-cli-agent-select');
   const engineType = engSel ? engSel.value : 'llm';
   const agentId = cliSel ? cliSel.value : (isFw ? 'pi' : 'claude');
+
   let llmProvider = '';
   let llmModel = '';
   if (llmSel && llmSel.value && llmSel.value.includes('::')) {
@@ -2736,12 +3718,14 @@ async function sendCopilotMessage(module) {
     llmProvider = parts[0];
     llmModel = parts[1];
   }
+
   inputEl.value = '';
   const origBtnHtml = sendBtn ? sendBtn.innerHTML : '';
   if (sendBtn) {
     sendBtn.disabled = true;
     sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 执行中';
   }
+
   const listKey = isFw ? 'firmware' : 'pcb';
   copilotHistory[listKey] = copilotHistory[listKey] || [];
   copilotHistory[listKey].push({
@@ -2753,6 +3737,7 @@ async function sendCopilotMessage(module) {
     timestamp: new Date().toTimeString().slice(0, 8)
   });
   renderCopilotMessages(listKey, copilotHistory[listKey]);
+
   if (msgBox) {
     const loadingDiv = document.createElement('div');
     loadingDiv.id = `copilot-loading-${listKey}`;
@@ -2761,6 +3746,7 @@ async function sendCopilotMessage(module) {
     msgBox.appendChild(loadingDiv);
     msgBox.scrollTop = msgBox.scrollHeight;
   }
+
   try {
     window.lastOriginalCodeBeforeDiff = getActiveFirmwareEditorContent();
     const res = await fetch('/api/copilot/chat', {
@@ -2815,6 +3801,13 @@ async function sendCopilotMessage(module) {
       }
       if (d.detail) {
         activeProjectDetail = d.detail;
+        if (d.detail.project_dir && d.detail.project_dir !== activeProjectDir) {
+          activeProjectDir = d.detail.project_dir;
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+          loadProjectsWorkspace();
+        } else {
+          populateSsotWorkspaceFromDetail(activeProjectDetail);
+        }
         renderReviewPane();
       }
       showToast(
@@ -2822,10 +3815,26 @@ async function sendCopilotMessage(module) {
         'success'
       );
     } else {
-      showToast("对话执行失败: " + (d.error || "未知错误"), 'error');
+      const errMsg = "对话执行失败: " + (d.error || "未知错误");
+      copilotHistory[listKey].push({
+        role: 'assistant',
+        content: `⚠️ **${errMsg}**`,
+        actions_taken: [],
+        timestamp: new Date().toTimeString().slice(0, 8)
+      });
+      renderCopilotMessages(listKey, copilotHistory[listKey]);
+      showToast(errMsg, 'error');
     }
   } catch (err) {
-    showToast("对话请求异常: " + err, 'error');
+    const errMsg = "对话请求异常: " + (err.message || err);
+    copilotHistory[listKey].push({
+      role: 'assistant',
+      content: `⚠️ **${errMsg}**`,
+      actions_taken: [],
+      timestamp: new Date().toTimeString().slice(0, 8)
+    });
+    renderCopilotMessages(listKey, copilotHistory[listKey]);
+    showToast(errMsg, 'error');
   } finally {
     const ld = document.getElementById(`copilot-loading-${listKey}`);
     if (ld) ld.remove();
@@ -2835,6 +3844,7 @@ async function sendCopilotMessage(module) {
     }
   }
 }
+
 async function clearCopilotChat(module) {
   try {
     const res = await fetch('/api/copilot/clear', {
@@ -2852,8 +3862,13 @@ async function clearCopilotChat(module) {
     showToast("清空对话失败: " + err, 'error');
   }
 }
+
+// ============================================================================
+// 7.5 P2 多 Agent 全自动软硬件协同流水线编排 (Autonomous Co-Design Pipeline)
+// ============================================================================
 let activePipelineId = null;
 let activePipelineTimer = null;
+
 function renderPipelineStagesUI(stages = null) {
   const grid = document.getElementById('orch-stages-grid');
   if (!grid) return;
@@ -2864,6 +3879,7 @@ function renderPipelineStagesUI(stages = null) {
     { index: 4, name: "Stage 4: C99 固件与 GCC 编译", agent: document.getElementById('orch-fw-agent')?.value || "pi", status: "pending", summary: "构建 HAL/状态机并链接 .elf 统计 Flash/RAM", elapsed_sec: 0 },
     { index: 5, name: "Stage 5: 交付验收报告签署", agent: "Release Gatekeeper", status: "pending", summary: "生成 docs/PIPELINE_DELIVERY_REPORT.md", elapsed_sec: 0 }
   ];
+
   grid.innerHTML = '';
   defaultStages.forEach(s => {
     let borderCls = "border-slate-800 bg-slate-950/70";
@@ -2882,6 +3898,7 @@ function renderPipelineStagesUI(stages = null) {
       badgeCls = "bg-amber-500/20 text-amber-300 border border-amber-500/40";
       statusLabel = `告警 (${s.elapsed_sec}s)`;
     }
+
     const card = document.createElement('div');
     card.className = `rounded-xl p-3.5 border transition flex flex-col justify-between ${borderCls}`;
     card.innerHTML = `
@@ -2897,6 +3914,7 @@ function renderPipelineStagesUI(stages = null) {
     grid.appendChild(card);
   });
 }
+
 async function startAutonomousPipeline() {
   if (ssotDirty) {
     showToast("检测到未保存的 SSOT 引脚修改，正在自动保存并同步 bsp_pinout.h...", 'warn');
@@ -2909,12 +3927,14 @@ async function startAutonomousPipeline() {
     drc_agent: document.getElementById('orch-drc-agent')?.value || 'codex',
     firmware_agent: document.getElementById('orch-fw-agent')?.value || 'pi'
   };
+
   const livePanel = document.getElementById('orch-live-panel');
   const startBtn = document.getElementById('btn-start-pipeline');
   const stopBtn = document.getElementById('btn-stop-pipeline');
   if (livePanel) livePanel.classList.remove('hidden');
   if (startBtn) startBtn.disabled = true;
   if (stopBtn) stopBtn.classList.remove('hidden');
+
   try {
     const res = await fetch('/api/pipeline/start', {
       method: 'POST',
@@ -2938,6 +3958,7 @@ async function startAutonomousPipeline() {
     if (stopBtn) stopBtn.classList.add('hidden');
   }
 }
+
 function startPollingPipeline(pipelineId) {
   if (activePipelineTimer) clearInterval(activePipelineTimer);
   activePipelineTimer = setInterval(async () => {
@@ -2945,18 +3966,22 @@ function startPollingPipeline(pipelineId) {
       const res = await fetch(`/api/pipeline/status/${pipelineId}`);
       const p = await res.json();
       if (!p.found) return;
+
       renderPipelineStagesUI(p.stages);
       const elBadge = document.getElementById('orch-elapsed-badge');
       if (elBadge) elBadge.innerText = `总耗时: ${p.elapsed_sec}s (${p.progress_pct}%)`;
+
       const logPre = document.getElementById('orch-log-pre');
       if (logPre) {
         logPre.innerText = p.log_text || '';
         logPre.scrollTop = logPre.scrollHeight;
       }
+
       const repPre = document.getElementById('orch-report-pre');
       if (repPre && p.report_markdown) {
         repPre.innerText = p.report_markdown;
       }
+
       if (p.status !== 'running') {
         clearInterval(activePipelineTimer);
         const startBtn = document.getElementById('btn-start-pipeline');
@@ -2973,6 +3998,7 @@ function startPollingPipeline(pipelineId) {
     }
   }, 1200);
 }
+
 async function stopAutonomousPipeline() {
   if (!activePipelineId) return;
   try {
@@ -2982,14 +4008,20 @@ async function stopAutonomousPipeline() {
     console.error(err);
   }
 }
+
+// ============================================================================
+// 8. 知识库蒸馏工坊 (Skill Distiller)
+// ============================================================================
 let skillsRegistryData = { installed: [], marketplace: [], external_sites: [] };
 let currentSkillFilter = 'all';
 let currentSelectedSkillDetail = null;
 let currentSkillDocTab = 'skill_md';
+
 function toggleDistillUploadDrawer() {
   const drawer = document.getElementById('distill-upload-drawer');
   if (drawer) drawer.classList.toggle('hidden');
 }
+
 function onDistillFileSelected(input) {
   if (!input || !input.files || !input.files.length) return;
   const file = input.files[0];
@@ -3000,6 +4032,7 @@ function onDistillFileSelected(input) {
     inlineStatus.textContent = `📄 已选文件: ${file.name} (${sizeMB} MB) · 将使用本地 Qwen3.8-27B 跨章节全书深度蒸馏`;
   }
 }
+
 async function startDistill() {
   const fileInput = document.getElementById('distill-file');
   const skillName = document.getElementById('skill-name')?.value || 'pcb-design-skill';
@@ -3013,10 +4046,12 @@ async function startDistill() {
   const inlineStatus = document.getElementById('distill-inline-status');
   const btn = document.getElementById('btn-start-distill');
   const origBtnHtml = btn ? btn.innerHTML : '';
+
   if (btn) {
     btn.disabled = true;
     btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin mr-1"></i> Qwen3.8-27B 深度蒸馏中...`;
   }
+
   let elapsedSec = 0;
   const updateProgressMsg = () => {
     elapsedSec += 1;
@@ -3042,11 +4077,14 @@ async function startDistill() {
         `正在对全书各章节参数表、线宽线距、过孔叠层、DFM/SMT 制造规范进行跨章节深度采样与大模型萃取，请稍候...`;
     }
   };
+
   updateProgressMsg();
   const progressTimer = setInterval(updateProgressMsg, 1000);
+
   const fd = new FormData();
   fd.append('file', file);
   fd.append('skill_name', skillName);
+
   try {
     const res = await fetch('/api/distill', { method: 'POST', body: fd });
     clearInterval(progressTimer);
@@ -3075,6 +4113,7 @@ async function startDistill() {
     }
   }
 }
+
 async function loadSkillsList() {
   try {
     const res = await fetch('/api/skills/marketplace');
@@ -3098,6 +4137,7 @@ async function loadSkillsList() {
     console.error(err);
   }
 }
+
 function setSkillMarketFilter(filterKey) {
   currentSkillFilter = filterKey || 'all';
   ['all', 'installed', 'marketplace', 'pcb', 'firmware'].forEach(k => {
@@ -3111,9 +4151,11 @@ function setSkillMarketFilter(filterKey) {
   });
   renderSkillsMarketplaceLists();
 }
+
 function filterSkillsMarketplace() {
   renderSkillsMarketplaceLists();
 }
+
 function renderSkillsMarketplaceLists() {
   const instBox = document.getElementById('skills-list-box');
   const mktBox = document.getElementById('skills-marketplace-box');
@@ -3122,7 +4164,9 @@ function renderSkillsMarketplaceLists() {
   const instCntEl = document.getElementById('skill-sec-installed-cnt');
   const mktCntEl = document.getElementById('skill-sec-market-cnt');
   const topBadge = document.getElementById('skill-installed-count-badge');
+
   if (!instBox || !mktBox) return;
+
   const q = (document.getElementById('skill-market-search')?.value || '').trim().toLowerCase();
   const matchQuery = (item) => {
     if (!q) return true;
@@ -3135,17 +4179,22 @@ function renderSkillsMarketplaceLists() {
     if (currentSkillFilter === 'firmware') return item.category === 'firmware';
     return true;
   };
+
   const allInstalled = skillsRegistryData.installed || [];
   const enabledCount = allInstalled.filter(s => s.enabled !== false).length;
   if (topBadge) {
     topBadge.innerText = `已安装 ${allInstalled.length} 项 (${enabledCount} 项已激活)`;
   }
+
   const filteredInst = allInstalled.filter(item => matchQuery(item) && matchCat(item));
   const filteredMkt = (skillsRegistryData.marketplace || []).filter(item => matchQuery(item) && matchCat(item));
+
   if (instCntEl) instCntEl.innerText = String(filteredInst.length);
   if (mktCntEl) mktCntEl.innerText = String(filteredMkt.length);
+
   if (secInst) secInst.classList.toggle('hidden', currentSkillFilter === 'marketplace');
   if (secMkt) secMkt.classList.toggle('hidden', currentSkillFilter === 'installed');
+
   instBox.innerHTML = '';
   if (filteredInst.length === 0) {
     instBox.innerHTML = `<div class="p-3 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">暂无匹配的已安装插件</div>`;
@@ -3184,6 +4233,7 @@ function renderSkillsMarketplaceLists() {
       instBox.appendChild(card);
     });
   }
+
   mktBox.innerHTML = '';
   if (filteredMkt.length === 0) {
     mktBox.innerHTML = `<div class="p-3 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-xl">暂无匹配的社区推荐插件</div>`;
@@ -3217,6 +4267,7 @@ function renderSkillsMarketplaceLists() {
     });
   }
 }
+
 async function installSkillById(skillId) {
   try {
     const res = await fetch('/api/skills/install', {
@@ -3237,6 +4288,7 @@ async function installSkillById(skillId) {
     showToast('安装请求异常: ' + err, 'error');
   }
 }
+
 async function installSkillFromInput() {
   const urlInput = document.getElementById('ext-skill-url-input');
   const nameInput = document.getElementById('ext-skill-custom-name');
@@ -3271,6 +4323,7 @@ async function installSkillFromInput() {
     if (btn) btn.disabled = false;
   }
 }
+
 async function toggleSkillEnabled(skillName) {
   try {
     const res = await fetch('/api/skills/toggle', {
@@ -3291,6 +4344,7 @@ async function toggleSkillEnabled(skillName) {
     showToast('切换状态异常: ' + err, 'error');
   }
 }
+
 async function uninstallSkillById(skillName) {
   try {
     const res = await fetch('/api/skills/uninstall', {
@@ -3313,18 +4367,21 @@ async function uninstallSkillById(skillName) {
     showToast('卸载异常: ' + err, 'error');
   }
 }
+
 async function previewSkill(skillName) {
   try {
     const res = await fetch(`/api/skills/${encodeURIComponent(skillName)}`);
     const d = await res.json();
     currentSelectedSkillDetail = d;
     renderSkillsMarketplaceLists();
+
     const titleEl = document.getElementById('skill-det-title');
     const verEl = document.getElementById('skill-det-version');
     const statusEl = document.getElementById('skill-det-status-badge');
     const metaEl = document.getElementById('skill-det-meta');
     const sumEl = document.getElementById('skill-det-summary');
     const actEl = document.getElementById('skill-det-actions');
+
     if (titleEl) titleEl.innerText = d.title || d.name;
     if (verEl) verEl.innerText = `v${d.version || '1.0.0'}`;
     if (statusEl) {
@@ -3364,11 +4421,13 @@ async function previewSkill(skillName) {
         `;
       }
     }
+
     switchSkillDocTab(currentSkillDocTab);
   } catch (err) {
     console.error(err);
   }
 }
+
 function switchSkillDocTab(tabKey) {
   currentSkillDocTab = tabKey || 'skill_md';
   const mapBtn = {
@@ -3385,6 +4444,7 @@ function switchSkillDocTab(tabKey) {
       el.className = "px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:text-white transition";
     }
   });
+
   const log = document.getElementById('distill-log');
   if (!log || !currentSelectedSkillDetail) return;
   const d = currentSelectedSkillDetail;
@@ -3392,6 +4452,8 @@ function switchSkillDocTab(tabKey) {
   const tabLabel = currentSkillDocTab === 'cheatsheet_md' ? 'cheatsheet.md (参数速查卡)' : (currentSkillDocTab === 'patterns_md' ? 'patterns.md (经典工程模式)' : 'SKILL.md (技能说明书)');
   log.innerText = `=== [${d.name}] · ${tabLabel} ===\n\n${content}`;
 }
+
+// 轻量级通知提示 (支持 success / warn / error 三级视觉状态)
 let toastHideTimer = null;
 function showToast(msg, type = 'success') {
   let toast = document.getElementById('global-toast');
@@ -3409,12 +4471,19 @@ function showToast(msg, type = 'success') {
     bgCls = "bg-rose-500 text-white border border-rose-300";
     iconCls = "fa-solid fa-circle-xmark";
   }
-  toast.className = `fixed bottom-8 right-6 z-50 px-4 py-3 rounded-xl font-bold text-xs shadow-2xl transition-all duration-300 flex items-center gap-2 ${bgCls}`;
+  toast.className = `fixed bottom-8 right-6 z-50 px-4 py-3 rounded-xl font-bold text-xs shadow-2xl transition-all duration-300 flex items-center gap-2 pointer-events-none ${bgCls}`;
+  toast.style.pointerEvents = 'none';
   toast.innerHTML = `<i class="${iconCls}"></i><span>${msg}</span>`;
   toast.style.opacity = '1';
   if (toastHideTimer) clearTimeout(toastHideTimer);
   toastHideTimer = setTimeout(() => { toast.style.opacity = '0'; }, 3600);
 }
+
+// ============================================================================
+// 11. P0 + P1：VS Code Workbench 六区架构控制器
+//     (Activity Bar · Explorer 文件树 · Split 软硬件分屏 · Bottom Panel ·
+//      Command Palette ⌘P · Monaco C99 内核与 GCC 波浪线诊断)
+// ============================================================================
 let coDesignSplitActive = false;
 let currentBottomPanelTab = 'problems';
 let bottomPanelExpanded = false;
@@ -3425,13 +4494,16 @@ let monacoLoadingInProgress = false;
 let monacoCompletionRegistered = false;
 let cmdPaletteFilteredItems = [];
 let cmdPaletteSelectedIndex = 0;
+
 function runHardwareDrcVerify() {
   switchTab('pcb');
   runDynamicDrc();
 }
+
 function loadProjectWorkspace() {
   return loadProjectsWorkspace();
 }
+
 function onActivityBarClick(actionId) {
   const sb = document.getElementById('app-sidebar');
   if (actionId === 'explorer') {
@@ -3446,9 +4518,11 @@ function onActivityBarClick(actionId) {
     return;
   }
   if (sb && sb.classList.contains('sidebar-collapsed') && actionId === 'distiller') {
+    // 保持灵活切换
   }
   switchTab(actionId);
 }
+
 function toggleExplorerTreeCollapse() {
   const tree = document.getElementById('vscode-explorer-tree');
   const icon = document.getElementById('explorer-chevron-icon');
@@ -3458,6 +4532,7 @@ function toggleExplorerTreeCollapse() {
     icon.className = hidden ? 'fa-solid fa-chevron-right text-[9px]' : 'fa-solid fa-chevron-down text-[9px]';
   }
 }
+
 function updateWorkbenchBreadcrumb(tabId) {
   const bcEl = document.getElementById('vscode-breadcrumb-text');
   if (!bcEl) return;
@@ -3477,16 +4552,19 @@ function updateWorkbenchBreadcrumb(tabId) {
   };
   bcEl.innerText = map[tabId] || `${pname} › ${tabId}`;
 }
+
 function toggleCoDesignSplitView(forceState = null) {
   const mainEl = document.getElementById('app-main-scroll-area');
   const pcbPane = document.getElementById('pane-pcb');
   const fwPane = document.getElementById('pane-firmware');
   if (!mainEl || !pcbPane || !fwPane) return;
+
   coDesignSplitActive = forceState !== null ? Boolean(forceState) : !coDesignSplitActive;
   const actSplitBtn = document.getElementById('act-btn-split');
   const hdrSplitBtn = document.getElementById('btn-header-split');
   const tabSplitBtn = document.getElementById('btn-tabbar-split');
   const sbSplitEl = document.getElementById('sb-split-status');
+
   if (coDesignSplitActive) {
     mainEl.classList.add('codesign-split-active');
     pcbPane.classList.remove('hidden');
@@ -3524,12 +4602,23 @@ function toggleCoDesignSplitView(forceState = null) {
     }
   }
 }
+
 function syncWorkbenchExplorerAndDiagnostics(detail) {
-  if (!detail) return;
+  if (!detail) {
+    renderWorkbenchExplorerTree(null);
+    const pNameEl = document.getElementById('sb-project-name');
+    const ssotEl = document.getElementById('sb-ssot-status');
+    const mcuEl = document.getElementById('sb-mcu-model');
+    if (pNameEl) pNameEl.innerText = '未选择工程';
+    if (ssotEl) ssotEl.innerText = 'SSOT (0 Pins)';
+    if (mcuEl) mcuEl.innerText = 'MCU: --';
+    return;
+  }
   renderWorkbenchExplorerTree(detail);
   renderWorkbenchDiagnosticsAndPanel(detail);
   renderWorkbenchStatusBar(detail);
 }
+
 function renderWorkbenchExplorerTree(detail) {
   const treeBox = document.getElementById('vscode-explorer-tree');
   if (!treeBox) return;
@@ -3538,6 +4627,7 @@ function renderWorkbenchExplorerTree(detail) {
     treeBox.innerHTML = '<div class="text-[11px] text-slate-500 px-2 py-1">暂无工程文件</div>';
     return;
   }
+
   const iconMap = {
     ssot_spec: '<i class="fa-solid fa-sliders text-amber-400 w-3.5 text-center"></i>',
     ssot_pinout: '<i class="fa-solid fa-network-wired text-amber-400 w-3.5 text-center"></i>',
@@ -3551,6 +4641,7 @@ function renderWorkbenchExplorerTree(detail) {
     fw_source: '<i class="fa-regular fa-file-code text-sky-400 w-3.5 text-center"></i>',
     delivery_report: '<i class="fa-solid fa-file-signature text-emerald-400 w-3.5 text-center"></i>'
   };
+
   treeBox.innerHTML = groups.map(g => {
     const files = g.files || [];
     if (files.length === 0) return '';
@@ -3576,6 +4667,7 @@ function renderWorkbenchExplorerTree(detail) {
     `;
   }).join('');
 }
+
 async function openExplorerFileItem(kind, absPath, fileName) {
   if (kind === 'ssot_spec' || kind === 'ssot_pinout') {
     switchTab('intake');
@@ -3611,14 +4703,17 @@ async function openExplorerFileItem(kind, absPath, fileName) {
     }
   }
 }
+
 function renderWorkbenchDiagnosticsAndPanel(detail) {
   const probsPane = document.getElementById('btm-pane-problems');
   const probsBadge = document.getElementById('btm-problems-badge');
   const actDot = document.getElementById('act-problems-dot');
   const memGrid = document.getElementById('btm-memory-dfm-grid');
   if (!probsPane) return;
+
   const baseDiags = Array.isArray(detail.unified_diagnostics) ? [...detail.unified_diagnostics] : [];
   const allDiags = [...latestGccDiagnostics, ...baseDiags];
+
   if (probsBadge) {
     probsBadge.innerText = String(allDiags.length);
     probsBadge.className = allDiags.length > 0
@@ -3628,11 +4723,11 @@ function renderWorkbenchDiagnosticsAndPanel(detail) {
   if (actDot) {
     actDot.classList.toggle('hidden', allDiags.length === 0);
   }
+
   if (allDiags.length === 0) {
     probsPane.innerHTML = `
-      <div class="flex items-center justify-between py-2.5 px-3 rounded-lg bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs">
-        <span><i class="fa-solid fa-circle-check mr-1.5"></i> 0 Problems · KiCad DRC 零违规、SSOT 引脚零冲突、ARM-GCC 零报错、100% 引脚宏已覆盖！</span>
-        <span class="text-[10px] font-mono opacity-80">Ready for JLCPCB SMT &amp; MCU Flash</span>
+      <div class="flex items-center justify-between py-2 px-3 rounded bg-slate-900 border border-slate-800 text-slate-300 text-xs">
+        <span><i class="fa-solid fa-circle-check text-emerald-400 mr-1.5"></i> 0 问题 · DRC、引脚分配与固件编译通过</span>
       </div>
     `;
   } else {
@@ -3655,38 +4750,41 @@ function renderWorkbenchDiagnosticsAndPanel(detail) {
             <span class="text-slate-500 text-[10px] shrink-0">${locText}</span>
           </div>
           ${safePrompt ? `
-            <button type="button" onclick="switchTab('${targetMod}'); sendQuickCopilotPrompt('${targetMod}', '${safePrompt}')" class="shrink-0 px-2 py-0.5 rounded bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 text-[10px] flex items-center gap-1">
-              <i class="fa-solid fa-lightbulb text-amber-300"></i> AI 修复
+            <button type="button" onclick="switchTab('${targetMod}'); sendQuickCopilotPrompt('${targetMod}', '${safePrompt}')" class="shrink-0 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-[10px] flex items-center gap-1">
+              修复
             </button>
           ` : ''}
         </div>
       `;
     }).join('');
   }
+
+  // 渲染底部面板 MEMORY & DFM 四宫格
   if (memGrid) {
     const mem = detail.firmware?.memory_usage;
     const dfm = detail.hardware?.jlc_dfm;
     const cov = detail.firmware?.pin_coverage;
     memGrid.innerHTML = `
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">💾 MCU Flash 占用 (${escapeHtml(mem?.mcu_id || 'MCU')})</div>
-        <div class="text-xs font-bold text-emerald-400 font-mono">${mem ? `${mem.flash_used_bytes}B / ${(mem.flash_total_bytes/1024).toFixed(0)}KB (${mem.flash_pct}%)` : '待编译'}</div>
+        <div class="text-[10px] text-slate-400">MCU Flash (${escapeHtml(mem?.mcu_id || 'MCU')})</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${mem ? `${mem.flash_used_bytes}B / ${(mem.flash_total_bytes/1024).toFixed(0)}KB (${mem.flash_pct}%)` : '待编译'}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">🧠 MCU SRAM 占用 (Data + BSS)</div>
-        <div class="text-xs font-bold text-sky-400 font-mono">${mem ? `${mem.ram_used_bytes}B / ${(mem.ram_total_bytes/1024).toFixed(0)}KB (${mem.ram_pct}%)` : '待编译'}</div>
+        <div class="text-[10px] text-slate-400">MCU SRAM</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${mem ? `${mem.ram_used_bytes}B / ${(mem.ram_total_bytes/1024).toFixed(0)}KB (${mem.ram_pct}%)` : '待编译'}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">🔌 SSOT 引脚宏覆盖率 (bsp_pinout.h)</div>
-        <div class="text-xs font-bold text-amber-300 font-mono">${cov ? `${cov.covered_count} / ${cov.total_pins} Pins (${cov.coverage_pct}%)` : '-'}</div>
+        <div class="text-[10px] text-slate-400">引脚覆盖率 (bsp_pinout.h)</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${cov ? `${cov.covered_count} / ${cov.total_pins} (${cov.coverage_pct}%)` : '-'}</div>
       </div>
       <div class="p-2.5 rounded-lg bg-slate-900 border border-slate-800 space-y-1">
-        <div class="text-[10px] text-slate-400">🏭 嘉立创 DFM 与特价打样合规</div>
-        <div class="text-xs font-bold text-emerald-300 font-mono">${dfm ? `${dfm.width_mm}×${dfm.height_mm}mm · ${dfm.free_tier_eligible ? '符合免费打样' : '标准打样'}` : '-'}</div>
+        <div class="text-[10px] text-slate-400">DFM 尺寸与工艺</div>
+        <div class="text-xs font-bold text-slate-200 font-mono">${dfm ? `${dfm.width_mm}×${dfm.height_mm}mm` : '-'}</div>
       </div>
     `;
   }
 }
+
 function renderWorkbenchStatusBar(detail) {
   const pNameEl = document.getElementById('sb-project-name');
   const ssotEl = document.getElementById('sb-ssot-status');
@@ -3696,14 +4794,17 @@ function renderWorkbenchStatusBar(detail) {
   const mcuEl = document.getElementById('sb-mcu-model');
   const edaEl = document.getElementById('sb-eda-mode');
   const pcbTabLabel = document.getElementById('edtab-pcb-label');
-  if (pNameEl) pNameEl.innerText = detail.project_name || 'project';
+
+  if (pNameEl) pNameEl.innerText = detail.project_name || '未选择工程';
   if (ssotEl) ssotEl.innerText = `SSOT (${(detail.pinout || []).length} Pins)`;
+
   const drcCnt = (detail.hardware?.drc?.violations_count || 0) + (detail.hardware?.drc?.unconnected_count || 0);
   if (drcEl) {
     drcEl.innerHTML = drcCnt === 0
       ? '<i class="fa-regular fa-circle-check text-emerald-400"></i> 0 DRC'
       : `<i class="fa-solid fa-circle-xmark text-rose-400"></i> ${drcCnt} DRC`;
   }
+
   const uncovCnt = detail.firmware?.pin_coverage?.uncovered_count || 0;
   const gccErrCnt = latestGccDiagnostics.length;
   if (pinEl) {
@@ -3715,22 +4816,135 @@ function renderWorkbenchStatusBar(detail) {
         : `<i class="fa-solid fa-triangle-exclamation text-amber-400"></i> ${uncovCnt} Unbound`;
     }
   }
+
   const mem = detail.firmware?.memory_usage;
   if (memEl) {
     memEl.innerText = mem
       ? `Flash: ${mem.flash_pct}% | SRAM: ${mem.ram_pct}%`
       : 'Flash: --% | SRAM: --%';
   }
+
   if (mcuEl) {
-    mcuEl.innerText = detail.spec?.mcu?.model || 'STM32';
+    mcuEl.innerText = detail.spec?.mcu?.model || 'MCU';
   }
   if (edaEl) {
-    edaEl.innerText = currentEdaMode === 'jlc' ? '🏭 嘉立创 JLC SMT' : '🎯 KiCad Native';
+    edaEl.innerText = currentEdaMode === 'jlc' ? 'EDA: 嘉立创 JLC' : 'EDA: KiCad';
   }
   if (pcbTabLabel && detail.hardware?.primary_pcb) {
     pcbTabLabel.innerText = detail.hardware.primary_pcb.split('/').pop();
   }
 }
+
+function toggleStatusBarEdaMode() {
+  const nextMode = currentEdaMode === 'jlc' ? 'kicad' : 'jlc';
+  if (typeof switchEdaMode === 'function') {
+    switchEdaMode(nextMode);
+  } else {
+    currentEdaMode = nextMode;
+  }
+  const edaEl = document.getElementById('sb-eda-mode');
+  if (edaEl) {
+    edaEl.innerText = currentEdaMode === 'jlc' ? 'EDA: 嘉立创 JLC' : 'EDA: KiCad';
+  }
+  if (typeof showToast === 'function') {
+    showToast(currentEdaMode === 'jlc' ? '已切换为：嘉立创 JLC 贴片模式' : '已切换为：KiCad 原生模式');
+  }
+}
+
+function openStatusBarLlmPickerModal() {
+  const modal = document.getElementById('vscode-llm-picker-modal');
+  const box = document.getElementById('vscode-llm-picker-list');
+  if (!modal || !box) {
+    switchTab('config');
+    return;
+  }
+  const providers = platformSettings?.llm?.providers || {};
+  const activeProvId = platformSettings?.llm?.active_provider || '';
+  const items = Object.values(providers);
+  if (items.length === 0) {
+    switchTab('config');
+    return;
+  }
+  box.innerHTML = items.map(p => {
+    const isAct = p.id === activeProvId;
+    const models = (p.models && p.models.length > 0) ? p.models : [p.default_model || 'default'];
+    const modelPills = models.slice(0, 4).map(m => {
+      const isCurModel = isAct && m === p.default_model;
+      const safeP = (p.id || '').replace(/'/g, "\\'");
+      const safeM = (m || '').replace(/'/g, "\\'");
+      return `
+        <button type="button" onclick="event.stopPropagation(); selectStatusBarLlmProvider('${safeP}', '${safeM}')"
+          class="px-2 py-0.5 rounded text-[11px] font-mono transition border ${
+            isCurModel
+              ? 'bg-sky-600 text-white border-sky-500 font-semibold'
+              : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+          }">
+          ${escapeHtml(m.split('/').pop())}
+        </button>
+      `;
+    }).join('');
+    const safePid = (p.id || '').replace(/'/g, "\\'");
+    const safeDefM = (p.default_model || '').replace(/'/g, "\\'");
+    return `
+      <div onclick="selectStatusBarLlmProvider('${safePid}', '${safeDefM}')"
+           class="p-2.5 rounded-lg cursor-pointer transition border space-y-1.5 ${
+             isAct ? 'border-sky-500 bg-sky-500/10' : 'border-transparent hover:bg-slate-800/60'
+           }">
+        <div class="flex items-center justify-between">
+          <div class="text-xs font-bold text-slate-100 flex items-center gap-2">
+            <span>${escapeHtml(p.name || p.id)}</span>
+            ${isAct ? '<span class="text-[10px] px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-400 font-mono">当前激活</span>' : ''}
+          </div>
+          <span class="text-[10px] font-mono text-slate-400 truncate max-w-[200px]">${escapeHtml(p.default_model || '')}</span>
+        </div>
+        <div class="flex flex-wrap gap-1">${modelPills}</div>
+      </div>
+    `;
+  }).join('');
+  modal.classList.remove('hidden');
+}
+
+function closeStatusBarLlmPickerModal() {
+  const modal = document.getElementById('vscode-llm-picker-modal');
+  if (modal) modal.classList.add('hidden');
+}
+
+async function selectStatusBarLlmProvider(providerId, modelName) {
+  if (!platformSettings || !platformSettings.llm || !platformSettings.llm.providers[providerId]) return;
+  platformSettings.llm.active_provider = providerId;
+  if (modelName) {
+    platformSettings.llm.providers[providerId].default_model = modelName;
+  }
+  currentSelectedProvider = providerId;
+  try {
+    const res = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: platformSettings })
+    });
+    const d = await res.json();
+    if (d.success) {
+      activeLlmInfo = d.active_llm || {
+        provider_id: providerId,
+        provider_name: platformSettings.llm.providers[providerId].name,
+        model_name: platformSettings.llm.providers[providerId].default_model
+      };
+      const shortModel = (activeLlmInfo.model_name || modelName || providerId).split('/').pop();
+      const sbLlmText = document.getElementById('sb-llm-model-text');
+      if (sbLlmText) sbLlmText.innerText = `模型: ${shortModel}`;
+      const dashLlm = document.getElementById('dash-llm-name');
+      if (dashLlm) dashLlm.innerText = shortModel;
+      renderConfigCenterUI();
+      closeStatusBarLlmPickerModal();
+      if (typeof showToast === 'function') {
+        showToast(`已切换默认模型为：${activeLlmInfo.provider_name} (${shortModel})`);
+      }
+    }
+  } catch (err) {
+    console.error('切换模型失败:', err);
+  }
+}
+
 function jumpToDiagnosticLocation(targetTab, fileName, lineNo) {
   if (!coDesignSplitActive) {
     switchTab(targetTab || 'firmware');
@@ -3754,6 +4968,7 @@ function jumpToDiagnosticLocation(targetTab, fileName, lineNo) {
     }
   }
 }
+
 function toggleBottomPanel(forceTab = null) {
   const panel = document.getElementById('vscode-bottom-panel');
   if (!panel) return;
@@ -3765,6 +4980,7 @@ function toggleBottomPanel(forceTab = null) {
   panel.classList.toggle('hidden');
   setTimeout(layoutMonacoEditorIfVisible, 60);
 }
+
 function switchBottomPanelTab(tabName) {
   currentBottomPanelTab = tabName;
   ['problems', 'output', 'terminal', 'memory'].forEach(t => {
@@ -3778,6 +4994,7 @@ function switchBottomPanelTab(tabName) {
     }
   });
 }
+
 function toggleBottomPanelSize() {
   const panel = document.getElementById('vscode-bottom-panel');
   const icon = document.getElementById('btm-panel-size-icon');
@@ -3788,6 +5005,7 @@ function toggleBottomPanelSize() {
     icon.className = bottomPanelExpanded ? 'fa-solid fa-angles-down text-[10px]' : 'fa-solid fa-angles-up text-[10px]';
   }
 }
+
 async function autoHealAllProblems() {
   if (latestGccDiagnostics.length > 0) {
     switchTab('firmware');
@@ -3808,6 +5026,7 @@ async function autoHealAllProblems() {
   }
   showToast('当前工程 0 DRC 违规、0 GCC 报错、100% 引脚覆盖，无需修复！', 'success');
 }
+
 function runQuickTerminalPrompt() {
   const input = document.getElementById('btm-terminal-input');
   const pre = document.getElementById('btm-terminal-pre');
@@ -3822,12 +5041,15 @@ function runQuickTerminalPrompt() {
   const targetMod = (fwPane && !fwPane.classList.contains('hidden')) ? 'firmware' : 'pcb';
   sendQuickCopilotPrompt(targetMod, cmd);
 }
+
 function handleGccBuildResultInWorkbench(buildObj) {
   const outPre = document.getElementById('btm-output-pre');
   const logStr = buildObj?.log || buildObj?.error || '';
   if (outPre && logStr) {
     outPre.innerText = `[ARM-GCC Build @ ${new Date().toLocaleTimeString()}]\n${logStr}`;
   }
+
+  // 解析 GCC 错误/警告行: filepath:line:col: error|warning: msg
   latestGccDiagnostics = [];
   const regex = /([^:\s]+\.[ch]):(\d+):(\d+):\s*(error|warning):\s*(.+)/gi;
   let match;
@@ -3843,10 +5065,12 @@ function handleGccBuildResultInWorkbench(buildObj) {
       quick_fix_prompt: `请修复 ${match[1].split('/').pop()} 第 ${match[2]} 行的 GCC 编译报错: ${match[5].trim()}`
     });
   }
+
   const errBadge = document.getElementById('fw-gcc-error-badge');
   if (errBadge) {
     errBadge.classList.toggle('hidden', latestGccDiagnostics.length === 0);
   }
+
   applyGccDiagnosticsToMonaco(latestGccDiagnostics);
   if (activeProjectDetail) {
     renderWorkbenchDiagnosticsAndPanel(activeProjectDetail);
@@ -3856,11 +5080,16 @@ function handleGccBuildResultInWorkbench(buildObj) {
     toggleBottomPanel('problems');
   }
 }
+
+// ============================================================================
+// P1：VS Code Monaco Editor 内核集成 (语法高亮 + PIN_ 宏自动补全 + 波浪线报错)
+// ============================================================================
 function toggleFirmwareEditorEngine() {
   const monacoWrap = document.getElementById('monaco-fw-editor-wrapper');
   const nativeWrap = document.getElementById('native-fw-editor-wrapper');
   const btn = document.getElementById('btn-toggle-monaco-mode');
   if (!monacoWrap || !nativeWrap) return;
+
   if (!monacoEditorEnabled) {
     initOrSyncMonacoEditor(() => {
       monacoEditorEnabled = true;
@@ -3884,6 +5113,7 @@ function toggleFirmwareEditorEngine() {
     updateFirmwareLineNumbers();
   }
 }
+
 function initOrSyncMonacoEditor(onReady) {
   if (monacoEditorInstance) {
     if (onReady) onReady();
@@ -3895,12 +5125,14 @@ function initOrSyncMonacoEditor(onReady) {
   }
   if (monacoLoadingInProgress) return;
   monacoLoadingInProgress = true;
+
   window.require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
   window.require(['vs/editor/editor.main'], function () {
     monacoLoadingInProgress = false;
     const container = document.getElementById('monaco-fw-editor-container');
     const viewer = document.getElementById('rev-fw-code-viewer');
     if (!container) return;
+
     if (!monacoCompletionRegistered && window.monaco) {
       monacoCompletionRegistered = true;
       window.monaco.languages.registerCompletionItemProvider('c', {
@@ -3923,6 +5155,7 @@ function initOrSyncMonacoEditor(onReady) {
         }
       });
     }
+
     const isDark = document.documentElement.classList.contains('dark');
     monacoEditorInstance = window.monaco.editor.create(container, {
       value: viewer ? viewer.value : '',
@@ -3935,6 +5168,7 @@ function initOrSyncMonacoEditor(onReady) {
       scrollBeyondLastLine: false,
       roundedSelection: true
     });
+
     monacoEditorInstance.onDidChangeModelContent(() => {
       const val = monacoEditorInstance.getValue();
       const vEl = document.getElementById('rev-fw-code-viewer');
@@ -3944,6 +5178,7 @@ function initOrSyncMonacoEditor(onReady) {
         updateFirmwareLineNumbers();
       }
     });
+
     monacoEditorInstance.onDidChangeCursorPosition((e) => {
       const posStr = `Ln ${e.position.lineNumber}, Col ${e.position.column}`;
       const ind = document.getElementById('fw-editor-line-indicator');
@@ -3954,10 +5189,12 @@ function initOrSyncMonacoEditor(onReady) {
         crossProbeFromCodeCursor();
       }
     });
+
     applyGccDiagnosticsToMonaco(latestGccDiagnostics);
     if (onReady) onReady();
   });
 }
+
 function syncMonacoEditorContent(content, fileName = '') {
   if (!monacoEditorInstance || !window.monaco) return;
   if (monacoEditorInstance.getValue() !== content) {
@@ -3969,6 +5206,7 @@ function syncMonacoEditorContent(content, fileName = '') {
     window.monaco.editor.setModelLanguage(model, lang);
   }
 }
+
 function getActiveFirmwareEditorContent() {
   if (monacoEditorEnabled && monacoEditorInstance) {
     return monacoEditorInstance.getValue();
@@ -3976,11 +5214,13 @@ function getActiveFirmwareEditorContent() {
   const viewer = document.getElementById('rev-fw-code-viewer');
   return viewer ? viewer.value : '';
 }
+
 function layoutMonacoEditorIfVisible() {
   if (monacoEditorInstance && monacoEditorEnabled) {
     monacoEditorInstance.layout();
   }
 }
+
 function applyGccDiagnosticsToMonaco(diags) {
   if (!monacoEditorInstance || !window.monaco) return;
   const model = monacoEditorInstance.getModel();
@@ -3998,8 +5238,14 @@ function applyGccDiagnosticsToMonaco(diags) {
     }));
   window.monaco.editor.setModelMarkers(model, 'arm-none-eabi-gcc', markers);
 }
+
+// ============================================================================
+// P0：VS Code 标志性命令面板 (Command Palette · Cmd/Ctrl + P / K)
+// ============================================================================
 function buildCommandPaletteCatalog() {
   const cmds = [
+    { type: 'cmd', icon: 'fa-folder-open text-sky-400', title: '> File: Open Folder... (打开或切换工程目录)', hint: '⌘O', action: () => openFolderWorkspaceModal() },
+    { type: 'cmd', icon: 'fa-palette text-sky-400', title: '> Preferences: Color Theme (更换界面皮肤/主题)', hint: 'Theme', action: () => openThemePickerModal() },
     { type: 'cmd', icon: 'fa-table-columns text-emerald-400', title: '> View: Toggle Co-Design Split View (开启/关闭 左PCB右C代码同屏分屏)', hint: '⌘\\', action: () => toggleCoDesignSplitView() },
     { type: 'cmd', icon: 'fa-bolt text-sky-400', title: '> Editor: Toggle VS Code Monaco C99 Kernel (切换 Monaco 编辑器内核)', hint: 'Monaco', action: () => { switchTab('firmware'); toggleFirmwareEditorEngine(); } },
     { type: 'cmd', icon: 'fa-hammer text-sky-400', title: '> Firmware: Compile C99 with ARM-GCC (交叉编译生成 ELF/HEX/BIN)', hint: 'GCC', action: () => { switchTab('firmware'); runDynamicFirmwareVerify(); } },
@@ -4011,10 +5257,10 @@ function buildCommandPaletteCatalog() {
     { type: 'cmd', icon: 'fa-puzzle-piece text-indigo-400', title: '> Extensions: Open Skill Marketplace & Distiller (打开 Skill 插件市场)', hint: 'SKILL', action: () => switchTab('distiller') },
     { type: 'cmd', icon: 'fa-flask text-purple-400', title: '> Extensions: Distill Local PDF/Datasheet to Skill (上传资料蒸馏为新 Skill)', hint: 'Book2Skill', action: () => { switchTab('distiller'); toggleDistillUploadDrawer(); } },
     { type: 'cmd', icon: 'fa-window-maximize text-sky-400', title: '> View: Toggle Bottom Problems & Terminal Panel (显示/隐藏底部诊断面板)', hint: '⌘J', action: () => toggleBottomPanel() },
-    { type: 'cmd', icon: 'fa-sun text-amber-400', title: '> Preferences: Toggle Color Theme (切换深色/浅色主题)', hint: 'Theme', action: () => toggleTheme() },
     { type: 'cmd', icon: 'fa-laptop-code text-sky-400', title: '> Bridge: Open Project in Desktop VS Code (用桌面 VS Code 打开工程)', hint: 'External', action: () => openLocalTool('vscode') },
     { type: 'cmd', icon: 'fa-compass-drafting text-emerald-400', title: '> Bridge: Open PCB in Desktop KiCad (用桌面 KiCad 打开电路板)', hint: 'External', action: () => openLocalTool('kicad') }
   ];
+
   const fileItems = [];
   (activeProjectDetail?.explorer_tree || []).forEach(g => {
     (g.files || []).forEach(f => {
@@ -4027,8 +5273,10 @@ function buildCommandPaletteCatalog() {
       });
     });
   });
+
   return [...fileItems, ...cmds];
 }
+
 function openCommandPalette(initialQuery = '') {
   const modal = document.getElementById('vscode-cmd-palette-modal');
   const input = document.getElementById('vscode-cmd-input');
@@ -4038,10 +5286,12 @@ function openCommandPalette(initialQuery = '') {
   filterCommandPalette(initialQuery);
   setTimeout(() => input.focus(), 20);
 }
+
 function closeCommandPalette() {
   const modal = document.getElementById('vscode-cmd-palette-modal');
   if (modal) modal.classList.add('hidden');
 }
+
 function filterCommandPalette(query = '') {
   const q = (query || '').trim().toLowerCase();
   const all = buildCommandPaletteCatalog();
@@ -4056,6 +5306,7 @@ function filterCommandPalette(query = '') {
   cmdPaletteSelectedIndex = 0;
   renderCommandPaletteList();
 }
+
 function renderCommandPaletteList() {
   const box = document.getElementById('vscode-cmd-list');
   if (!box) return;
@@ -4078,6 +5329,7 @@ function renderCommandPaletteList() {
     `;
   }).join('');
 }
+
 function onCommandPaletteKeydown(e) {
   if (e.key === 'ArrowDown') {
     e.preventDefault();
@@ -4095,6 +5347,7 @@ function onCommandPaletteKeydown(e) {
     closeCommandPalette();
   }
 }
+
 function executeCommandPaletteItem(idx) {
   const item = cmdPaletteFilteredItems[idx];
   closeCommandPalette();
@@ -4102,4 +5355,18 @@ function executeCommandPaletteItem(idx) {
     item.action();
   }
 }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    const themeModal = document.getElementById('vscode-theme-picker-modal');
+    if (themeModal && !themeModal.classList.contains('hidden')) {
+      closeThemePickerModal(true);
+    }
+    const llmModal = document.getElementById('vscode-llm-picker-modal');
+    if (llmModal && !llmModal.classList.contains('hidden')) {
+      closeStatusBarLlmPickerModal();
+    }
+  }
+});
+
 window.addEventListener('DOMContentLoaded', initApp);

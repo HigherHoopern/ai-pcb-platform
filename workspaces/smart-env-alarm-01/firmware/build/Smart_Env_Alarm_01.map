@@ -1,27 +1,66 @@
+Archive member included to satisfy reference by file (symbol)
+
+/opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+                              build/Drivers/drv_ssd1306.o (__gnu_thumb1_case_uqi)
+/opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+                              build/Drivers/bsp_hal.o (__aeabi_uidiv)
+/opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+                              build/Drivers/drv_ssd1306.o (__aeabi_idiv)
+/opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+                              /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o) (__aeabi_idiv0)
 
 Merging object attributes
 
 
 Discarded input sections
 
- .text          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
- .data          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
- .bss           0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
- .text.App_StateMachine_GetState
-                0x00000000        0xc /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
- .text          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
- .data          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
- .bss           0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
- .text          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
- .data          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
- .bss           0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
- .text          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
- .data          0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
- .bss           0x00000000        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+ .text          0x00000000        0x0 build/Core/startup_minimal.o
+ .data          0x00000000        0x0 build/Core/startup_minimal.o
+ .bss           0x00000000        0x0 build/Core/startup_minimal.o
+ .text.memcpy   0x00000000       0x12 build/Core/startup_minimal.o
+ .text          0x00000000        0x0 build/Drivers/bsp_hal.o
+ .data          0x00000000        0x0 build/Drivers/bsp_hal.o
+ .bss           0x00000000        0x0 build/Drivers/bsp_hal.o
  .text.BSP_DelayMs
-                0x00000000       0x18 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+                0x00000000       0x18 build/Drivers/bsp_hal.o
+ .text.BSP_GPIO_TogglePin
+                0x00000000       0x30 build/Drivers/bsp_hal.o
+ .text.BSP_PWM_GetDutyPermille
+                0x00000000        0xc build/Drivers/bsp_hal.o
  .text.BSP_I2C_ReadReg
-                0x00000000       0x1e /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+                0x00000000       0x24 build/Drivers/bsp_hal.o
+ .text.BSP_EnterLowPowerStop
+                0x00000000       0x40 build/Drivers/bsp_hal.o
+ .text          0x00000000        0x0 build/Drivers/drv_sht30.o
+ .data          0x00000000        0x0 build/Drivers/drv_sht30.o
+ .bss           0x00000000        0x0 build/Drivers/drv_sht30.o
+ .text          0x00000000        0x0 build/Drivers/drv_mq2.o
+ .data          0x00000000        0x0 build/Drivers/drv_mq2.o
+ .bss           0x00000000        0x0 build/Drivers/drv_mq2.o
+ .text          0x00000000        0x0 build/Drivers/drv_key.o
+ .data          0x00000000        0x0 build/Drivers/drv_key.o
+ .bss           0x00000000        0x0 build/Drivers/drv_key.o
+ .text          0x00000000        0x0 build/Drivers/drv_ssd1306.o
+ .data          0x00000000        0x0 build/Drivers/drv_ssd1306.o
+ .bss           0x00000000        0x0 build/Drivers/drv_ssd1306.o
+ .text          0x00000000        0x0 build/App/app_state_machine.o
+ .data          0x00000000        0x0 build/App/app_state_machine.o
+ .bss           0x00000000        0x0 build/App/app_state_machine.o
+ .text.App_StateMachine_GetState
+                0x00000000        0xc build/App/app_state_machine.o
+ .text.App_StateMachine_GetContext
+                0x00000000        0x8 build/App/app_state_machine.o
+ .text          0x00000000        0x0 build/App/main.o
+ .data          0x00000000        0x0 build/App/main.o
+ .bss           0x00000000        0x0 build/App/main.o
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .data          0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+ .bss           0x00000000        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
 
 Memory Configuration
 
@@ -32,148 +71,368 @@ RAM              0x20000000         0x00002000         xrw
 
 Linker script and memory map
 
-LOAD /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
-LOAD /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
-LOAD /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
-LOAD /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+LOAD build/Core/startup_minimal.o
+LOAD build/Drivers/bsp_hal.o
+LOAD build/Drivers/drv_sht30.o
+LOAD build/Drivers/drv_mq2.o
+LOAD build/Drivers/drv_key.o
+LOAD build/Drivers/drv_ssd1306.o
+LOAD build/App/app_state_machine.o
+LOAD build/App/main.o
 LOAD /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a
                 0x20002000                        _estack = (ORIGIN (RAM) + LENGTH (RAM))
 
-.isr_vector     0x08000000       0x40
+.isr_vector     0x08000000       0xb4
                 0x08000000                        . = ALIGN (0x4)
  *(.isr_vector)
- .isr_vector    0x08000000       0x40 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
+ .isr_vector    0x08000000       0xb4 build/Core/startup_minimal.o
                 0x08000000                g_pfnVectors
-                0x08000040                        . = ALIGN (0x4)
+                0x080000b4                        . = ALIGN (0x4)
 
-.text           0x08000040      0x654
-                0x08000040                        . = ALIGN (0x4)
+.text           0x080000b4     0x1ca0
+                0x080000b4                        . = ALIGN (0x4)
  *(.text)
+ .text          0x080000b4       0x14 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+                0x080000b4                __gnu_thumb1_case_uqi
+ .text          0x080000c8      0x114 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+                0x080000c8                __udivsi3
+                0x080000c8                __aeabi_uidiv
+                0x080001d4                __aeabi_uidivmod
+ .text          0x080001dc      0x1d4 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+                0x080001dc                __aeabi_idiv
+                0x080001dc                __divsi3
+                0x080003a8                __aeabi_idivmod
+ .text          0x080003b0        0x4 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+                0x080003b0                __aeabi_ldiv0
+                0x080003b0                __aeabi_idiv0
  *(.text*)
- .text.App_StateMachine_Init
-                0x08000040       0x1c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
-                0x08000040                App_StateMachine_Init
- .text.App_StateMachine_Step
-                0x0800005c       0xb4 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
-                0x0800005c                App_StateMachine_Step
- .text.startup.main
-                0x08000110       0x10 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
-                0x08000110                main
  .text.Default_Handler
-                0x08000120        0x2 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
-                0x08000120                Default_Handler
- *fill*         0x08000122        0x2 
+                0x080003b4        0x2 build/Core/startup_minimal.o
+                0x080003b4                SVC_Handler
+                0x080003b4                PendSV_Handler
+                0x080003b4                NMI_Handler
+                0x080003b4                I2C1_IRQHandler
+                0x080003b4                EXTI2_3_IRQHandler
+                0x080003b4                ADC1_IRQHandler
+                0x080003b4                Default_Handler
+                0x080003b4                HardFault_Handler
+ *fill*         0x080003b6        0x2 
  .text.Reset_Handler
-                0x08000124       0x3c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
-                0x08000124                Reset_Handler
+                0x080003b8       0x3c build/Core/startup_minimal.o
+                0x080003b8                Reset_Handler
+ .text.memset   0x080003f4       0x10 build/Core/startup_minimal.o
+                0x080003f4                memset
+ .text.prv_gpio_config
+                0x08000404       0x5c build/Drivers/bsp_hal.o
  .text.SysTick_Handler
-                0x08000160       0x10 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x08000160                SysTick_Handler
+                0x08000460       0x10 build/Drivers/bsp_hal.o
+                0x08000460                SysTick_Handler
+ .text.EXTI0_1_IRQHandler
+                0x08000470       0x1c build/Drivers/bsp_hal.o
+                0x08000470                EXTI0_1_IRQHandler
+ .text.EXTI4_15_IRQHandler
+                0x0800048c       0x20 build/Drivers/bsp_hal.o
+                0x0800048c                EXTI4_15_IRQHandler
+ .text.TIM14_IRQHandler
+                0x080004ac       0x4c build/Drivers/bsp_hal.o
+                0x080004ac                TIM14_IRQHandler
+ .text.BSP_AuditPinoutTable
+                0x080004f8       0x24 build/Drivers/bsp_hal.o
+                0x080004f8                BSP_AuditPinoutTable
  .text.BSP_System_Init
-                0x08000170       0x4c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x08000170                BSP_System_Init
+                0x0800051c      0x23c build/Drivers/bsp_hal.o
+                0x0800051c                BSP_System_Init
  .text.BSP_GetTickMs
-                0x080001bc        0xc /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x080001bc                BSP_GetTickMs
+                0x08000758        0xc build/Drivers/bsp_hal.o
+                0x08000758                BSP_GetTickMs
  .text.BSP_GPIO_WritePin
-                0x080001c8       0x24 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x080001c8                BSP_GPIO_WritePin
+                0x08000764       0x38 build/Drivers/bsp_hal.o
+                0x08000764                BSP_GPIO_WritePin
  .text.BSP_GPIO_ReadPin
-                0x080001ec       0x18 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x080001ec                BSP_GPIO_ReadPin
- .text.BSP_GPIO_TogglePin
-                0x08000204       0x18 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x08000204                BSP_GPIO_TogglePin
+                0x0800079c       0x28 build/Drivers/bsp_hal.o
+                0x0800079c                BSP_GPIO_ReadPin
+ .text.BSP_EXTI_ConsumeMq2Trigger
+                0x080007c4       0x10 build/Drivers/bsp_hal.o
+                0x080007c4                BSP_EXTI_ConsumeMq2Trigger
+ .text.BSP_EXTI_ConsumeKeyWakeup
+                0x080007d4       0x10 build/Drivers/bsp_hal.o
+                0x080007d4                BSP_EXTI_ConsumeKeyWakeup
+ .text.BSP_ADC_ReadPinMillivolts
+                0x080007e4       0x48 build/Drivers/bsp_hal.o
+                0x080007e4                BSP_ADC_ReadPinMillivolts
  .text.BSP_ADC_ReadMillivolts
-                0x0800021c       0x30 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x0800021c                BSP_ADC_ReadMillivolts
+                0x0800082c       0x10 build/Drivers/bsp_hal.o
+                0x0800082c                BSP_ADC_ReadMillivolts
  .text.BSP_PWM_SetDutyPermille
-                0x0800024c       0x1c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x0800024c                BSP_PWM_SetDutyPermille
+                0x0800083c       0x58 build/Drivers/bsp_hal.o
+                0x0800083c                BSP_PWM_SetDutyPermille
+ .text.BSP_I2C_BusRecover
+                0x08000894       0x88 build/Drivers/bsp_hal.o
+                0x08000894                BSP_I2C_BusRecover
+ .text.BSP_I2C_WriteBytes
+                0x0800091c       0x94 build/Drivers/bsp_hal.o
+                0x0800091c                BSP_I2C_WriteBytes
+ .text.BSP_I2C_ReadBytes
+                0x080009b0       0x94 build/Drivers/bsp_hal.o
+                0x080009b0                BSP_I2C_ReadBytes
  .text.BSP_EnterLowPowerSleep
-                0x08000268        0x4 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x08000268                BSP_EnterLowPowerSleep
+                0x08000a44       0x14 build/Drivers/bsp_hal.o
+                0x08000a44                BSP_EnterLowPowerSleep
+ .text.SHT30_CalcCrc8
+                0x08000a58       0x2e build/Drivers/drv_sht30.o
+                0x08000a58                SHT30_CalcCrc8
+ *fill*         0x08000a86        0x2 
+ .text.SHT30_Init
+                0x08000a88       0x34 build/Drivers/drv_sht30.o
+                0x08000a88                SHT30_Init
+ .text.SHT30_TriggerSingleShot
+                0x08000abc       0x32 build/Drivers/drv_sht30.o
+                0x08000abc                SHT30_TriggerSingleShot
+ *fill*         0x08000aee        0x2 
+ .text.SHT30_PollResult
+                0x08000af0       0xb8 build/Drivers/drv_sht30.o
+                0x08000af0                SHT30_PollResult
+ .text.MQ2_Init
+                0x08000ba8       0x54 build/Drivers/drv_mq2.o
+                0x08000ba8                MQ2_Init
+ .text.MQ2_CalibrateBaseline
+                0x08000bfc       0x4a build/Drivers/drv_mq2.o
+                0x08000bfc                MQ2_CalibrateBaseline
+ .text.MQ2_SampleAndFilter
+                0x08000c46      0x11e build/Drivers/drv_mq2.o
+                0x08000c46                MQ2_SampleAndFilter
+ .text.Key_Init
+                0x08000d64       0x34 build/Drivers/drv_key.o
+                0x08000d64                Key_Init
+ .text.Key_PollOne
+                0x08000d98       0x62 build/Drivers/drv_key.o
+                0x08000d98                Key_PollOne
+ .text.prv_append_str
+                0x08000dfa       0x20 build/Drivers/drv_ssd1306.o
+ .text.prv_append_u32
+                0x08000e1a       0x64 build/Drivers/drv_ssd1306.o
+ .text.prv_oled_cmd
+                0x08000e7e       0x14 build/Drivers/drv_ssd1306.o
+ .text.prv_pad_line21.isra.0
+                0x08000e92       0x18 build/Drivers/drv_ssd1306.o
+ *fill*         0x08000eaa        0x2 
+ .text.SSD1306_SetPowerSave
+                0x08000eac       0x38 build/Drivers/drv_ssd1306.o
+                0x08000eac                SSD1306_SetPowerSave
+ .text.SSD1306_Clear
+                0x08000ee4       0x60 build/Drivers/drv_ssd1306.o
+                0x08000ee4                SSD1306_Clear
+ .text.SSD1306_Init
+                0x08000f44       0x34 build/Drivers/drv_ssd1306.o
+                0x08000f44                SSD1306_Init
+ .text.SSD1306_DrawString
+                0x08000f78      0x120 build/Drivers/drv_ssd1306.o
+                0x08000f78                SSD1306_DrawString
+ .text.SSD1306_RenderDashboard
+                0x08001098      0x278 build/Drivers/drv_ssd1306.o
+                0x08001098                SSD1306_RenderDashboard
+ .text.prv_is_hazard_alarm
+                0x08001310       0x28 build/App/app_state_machine.o
+ .text.prv_is_hazard_warning
+                0x08001338       0x28 build/App/app_state_machine.o
+ .text.prv_enter_state
+                0x08001360       0x30 build/App/app_state_machine.o
+ .text.App_StateMachine_GetStateName
+                0x08001390       0x18 build/App/app_state_machine.o
+                0x08001390                App_StateMachine_GetStateName
+ .text.App_StateMachine_Init
+                0x080013a8       0x38 build/App/app_state_machine.o
+                0x080013a8                App_StateMachine_Init
+ .text.App_StateMachine_Step
+                0x080013e0      0x390 build/App/app_state_machine.o
+                0x080013e0                App_StateMachine_Step
+ .text.startup.main
+                0x08001770       0x10 build/App/main.o
+                0x08001770                main
  *(.rodata)
  *(.rodata*)
  .rodata.str1.1
-                0x0800026c      0x306 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
- *fill*         0x08000572        0x2 
+                0x08001780      0x3c3 build/Drivers/bsp_hal.o
+                                0x306 (size before relaxing)
+ *fill*         0x08001b43        0x1 
  .rodata.g_bsp_pinout_table
-                0x08000574      0x120 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x08000694                        . = ALIGN (0x4)
-                0x08000694                        _etext = .
-                0x08000694                        _sidata = LOADADDR (.data)
+                0x08001b44      0x120 build/Drivers/bsp_hal.o
+ .rodata.SSD1306_RenderDashboard.str1.1
+                0x08001c64        0x0 build/Drivers/drv_ssd1306.o
+                                 0x90 (size before relaxing)
+ .rodata.k_upper.0
+                0x08001c64       0x82 build/Drivers/drv_ssd1306.o
+ .rodata.k_digits.1
+                0x08001ce6       0x32 build/Drivers/drv_ssd1306.o
+ .rodata.k_init_seq.2
+                0x08001d18       0x19 build/Drivers/drv_ssd1306.o
+ .rodata.App_StateMachine_GetStateName.str1.1
+                0x08001d31        0x0 build/App/app_state_machine.o
+                                  0x5 (size before relaxing)
+ .rodata.str1.1
+                0x08001d31        0x0 build/App/app_state_machine.o
+                                 0x28 (size before relaxing)
+ *fill*         0x08001d31        0x3 
+ .rodata.CSWTCH.10
+                0x08001d34       0x20 build/App/app_state_machine.o
+                0x08001d54                        . = ALIGN (0x4)
+                0x08001d54                        _etext = .
+                0x08001d54                        _sidata = LOADADDR (.data)
 
-.glue_7         0x08000694        0x0
- .glue_7        0x08000694        0x0 linker stubs
+.glue_7         0x08001d54        0x0
+ .glue_7        0x08001d54        0x0 linker stubs
 
-.glue_7t        0x08000694        0x0
- .glue_7t       0x08000694        0x0 linker stubs
+.glue_7t        0x08001d54        0x0
+ .glue_7t       0x08001d54        0x0 linker stubs
 
-.vfp11_veneer   0x08000694        0x0
- .vfp11_veneer  0x08000694        0x0 linker stubs
+.vfp11_veneer   0x08001d54        0x0
+ .vfp11_veneer  0x08001d54        0x0 linker stubs
 
-.v4_bx          0x08000694        0x0
- .v4_bx         0x08000694        0x0 linker stubs
+.v4_bx          0x08001d54        0x0
+ .v4_bx         0x08001d54        0x0 linker stubs
 
-.iplt           0x08000694        0x0
- .iplt          0x08000694        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
+.iplt           0x08001d54        0x0
+ .iplt          0x08001d54        0x0 build/Core/startup_minimal.o
 
-.rel.dyn        0x08000694        0x0
- .rel.iplt      0x08000694        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
+.rel.dyn        0x08001d54        0x0
+ .rel.iplt      0x08001d54        0x0 build/Core/startup_minimal.o
 
-.data           0x20000000        0x8 load address 0x08000694
+.data           0x20000000        0x0 load address 0x08001d54
                 0x20000000                        . = ALIGN (0x4)
                 0x20000000                        _sdata = .
  *(.data)
  *(.data*)
- .data.s_filt_mv.0
-                0x20000000        0x2 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
- *fill*         0x20000002        0x2 
- .data.s_gpio_in_shadow
-                0x20000004        0x4 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
-                0x20000008                        . = ALIGN (0x4)
-                0x20000008                        _edata = .
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _edata = .
 
-.igot.plt       0x20000008        0x0 load address 0x0800069c
- .igot.plt      0x20000008        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
+.igot.plt       0x20000000        0x0 load address 0x08001d54
+ .igot.plt      0x20000000        0x0 build/Core/startup_minimal.o
 
-.bss            0x20000008       0x5c load address 0x0800069c
-                0x20000008                        . = ALIGN (0x4)
-                0x20000008                        _sbss = .
+.bss            0x20000000       0x84 load address 0x08001d54
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _sbss = .
  *(.bss)
  *(.bss*)
- .bss.s_app_ctx
-                0x20000008       0x14 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
- .bss.s_pwm_duty_table
-                0x2000001c       0x40 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
- .bss.s_gpio_out_shadow
-                0x2000005c        0x4 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+ .bss.s_buzzer_on_steps
+                0x20000000        0x1 build/Drivers/bsp_hal.o
+ .bss.s_buzzer_phase_idx
+                0x20000001        0x1 build/Drivers/bsp_hal.o
+ .bss.s_buzzer_duty_permille
+                0x20000002        0x2 build/Drivers/bsp_hal.o
+ .bss.s_exti_key_wakeup
+                0x20000004        0x1 build/Drivers/bsp_hal.o
+ .bss.s_exti_mq2_latched
+                0x20000005        0x1 build/Drivers/bsp_hal.o
+ *fill*         0x20000006        0x2 
  .bss.s_sys_tick_ms
-                0x20000060        0x4 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+                0x20000008        0x4 build/Drivers/bsp_hal.o
+ .bss.s_oled_online
+                0x2000000c        0x1 build/Drivers/drv_ssd1306.o
+ *fill*         0x2000000d        0x3 
+ .bss.s_app     0x20000010       0x74 build/App/app_state_machine.o
  *(COMMON)
-                0x20000064                        . = ALIGN (0x4)
-                0x20000064                        _ebss = .
-OUTPUT(/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/Smart_Env_Alarm_01.elf elf32-littlearm)
+                0x20000084                        . = ALIGN (0x4)
+                0x20000084                        _ebss = .
+OUTPUT(build/Smart_Env_Alarm_01.elf elf32-littlearm)
 LOAD linker stubs
 
 .comment        0x00000000       0x12
- .comment       0x00000000       0x12 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
+ .comment       0x00000000       0x12 build/Core/startup_minimal.o
                                  0x13 (size before relaxing)
- .comment       0x00000012        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
+ .comment       0x00000012        0x0 build/Drivers/bsp_hal.o
                                  0x13 (size before relaxing)
- .comment       0x00000012        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
+ .comment       0x00000012        0x0 build/Drivers/drv_sht30.o
                                  0x13 (size before relaxing)
- .comment       0x00000012        0x0 /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+ .comment       0x00000012        0x0 build/Drivers/drv_mq2.o
+                                 0x13 (size before relaxing)
+ .comment       0x00000012        0x0 build/Drivers/drv_key.o
+                                 0x13 (size before relaxing)
+ .comment       0x00000012        0x0 build/Drivers/drv_ssd1306.o
+                                 0x13 (size before relaxing)
+ .comment       0x00000012        0x0 build/App/app_state_machine.o
+                                 0x13 (size before relaxing)
+ .comment       0x00000012        0x0 build/App/main.o
                                  0x13 (size before relaxing)
 
 .ARM.attributes
                 0x00000000       0x2c
  .ARM.attributes
-                0x00000000       0x2c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/app_state_machine.o
+                0x00000000       0x2c build/Core/startup_minimal.o
  .ARM.attributes
-                0x0000002c       0x2c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/main.o
+                0x0000002c       0x2c build/Drivers/bsp_hal.o
  .ARM.attributes
-                0x00000058       0x2c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/startup_minimal.o
+                0x00000058       0x2c build/Drivers/drv_sht30.o
  .ARM.attributes
-                0x00000084       0x2c /Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/firmware/build/bsp_hal.o
+                0x00000084       0x2c build/Drivers/drv_mq2.o
+ .ARM.attributes
+                0x000000b0       0x2c build/Drivers/drv_key.o
+ .ARM.attributes
+                0x000000dc       0x2c build/Drivers/drv_ssd1306.o
+ .ARM.attributes
+                0x00000108       0x2c build/App/app_state_machine.o
+ .ARM.attributes
+                0x00000134       0x2c build/App/main.o
+ .ARM.attributes
+                0x00000160       0x1e /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .ARM.attributes
+                0x0000017e       0x1e /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .ARM.attributes
+                0x0000019c       0x1e /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .ARM.attributes
+                0x000001ba       0x1e /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+
+.debug_line     0x00000000      0x14f
+ .debug_line    0x00000000       0x52 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .debug_line    0x00000052       0x56 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .debug_line    0x000000a8       0x5d /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .debug_line    0x00000105       0x4a /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+
+.debug_line_str
+                0x00000000       0xad
+ .debug_line_str
+                0x00000000       0xad /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .debug_line_str
+                0x000000ad        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+                                 0xad (size before relaxing)
+ .debug_line_str
+                0x000000ad        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+                                 0xad (size before relaxing)
+ .debug_line_str
+                0x000000ad        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+                                 0xad (size before relaxing)
+
+.debug_info     0x00000000       0xe9
+ .debug_info    0x00000000       0x31 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .debug_info    0x00000031       0x3e /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .debug_info    0x0000006f       0x3e /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .debug_info    0x000000ad       0x3c /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+
+.debug_abbrev   0x00000000       0x9e
+ .debug_abbrev  0x00000000       0x28 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .debug_abbrev  0x00000028       0x28 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .debug_abbrev  0x00000050       0x28 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .debug_abbrev  0x00000078       0x26 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+
+.debug_aranges  0x00000000       0x80
+ .debug_aranges
+                0x00000000       0x20 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+ .debug_aranges
+                0x00000020       0x20 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .debug_aranges
+                0x00000040       0x20 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+ .debug_aranges
+                0x00000060       0x20 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+
+.debug_str      0x00000000      0x11f
+ .debug_str     0x00000000      0x11f /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_thumb1_case_uqi.o)
+                                 0xcf (size before relaxing)
+ .debug_str     0x0000011f        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+                                 0xd4 (size before relaxing)
+ .debug_str     0x0000011f        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)
+                                 0xd2 (size before relaxing)
+ .debug_str     0x0000011f        0x0 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_dvmd_tls.o)
+                                 0xd5 (size before relaxing)
+
+.debug_frame    0x00000000       0x40
+ .debug_frame   0x00000000       0x20 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_udivsi3.o)
+ .debug_frame   0x00000020       0x20 /opt/homebrew/Cellar/arm-none-eabi-gcc/16.2.0/lib/gcc/arm-none-eabi/16.2.0/thumb/v6-m/nofp/libgcc.a(_divsi3.o)

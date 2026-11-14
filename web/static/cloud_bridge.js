@@ -44,14 +44,23 @@
       }
 
       const headers = new Headers(options.headers || {});
+      const vulcanTok = localStorage.getItem('VULCAN_AUTH_TOKEN') || '';
+      if (vulcanTok) {
+        headers.set('X-Vulcan-Token', vulcanTok);
+      }
       if (window.XTER_CLOUD_CONFIG.licenseKey) {
-        headers.set('Authorization', 'Bearer ' + window.XTER_CLOUD_CONFIG.licenseKey);
+        if (!headers.has('Authorization')) {
+          headers.set('Authorization', 'Bearer ' + window.XTER_CLOUD_CONFIG.licenseKey);
+        }
         headers.set('X-License-Key', window.XTER_CLOUD_CONFIG.licenseKey);
       }
       if (window.XTER_CLOUD_CONFIG.cloudModeEnabled || window.XTER_CLOUD_CONFIG.licenseKey || base) {
         headers.set('X-Cloud-Mode', '1');
       }
       options.headers = headers;
+      if (!options.credentials) {
+        options.credentials = 'same-origin';
+      }
     }
 
     return _rawFetch(url, options);
@@ -78,16 +87,14 @@
     const cfg = window.XTER_CLOUD_CONFIG;
     const isCloud = Boolean(cfg.cloudModeEnabled || cfg.licenseKey || cfg.apiBase);
 
+    badgeEl.className = 'statusbar-btn hidden sm:inline-flex';
     if (isCloud && cfg.tenantInfo && cfg.tenantInfo.valid) {
-      badgeEl.className = 'px-2.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap';
       const tierTag = (cfg.tenantInfo.tier || 'PRO').toUpperCase().replace('_ADMIN', '');
-      textEl.textContent = `☁️ 云端已授权 (${tierTag})`;
+      textEl.textContent = `云端 (${tierTag})`;
     } else if (isCloud) {
-      badgeEl.className = 'px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-bold transition flex items-center gap-1.5 whitespace-nowrap';
-      textEl.textContent = '☁️ 云端模式 (待验权)';
+      textEl.textContent = '云端 (待验权)';
     } else {
-      badgeEl.className = 'px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-purple-300 border border-purple-500/30 text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap';
-      textEl.textContent = cfg.isDesktopApp ? '🖥️ 桌面端连接配置' : '☁️ 云端与商业授权';
+      textEl.textContent = cfg.isDesktopApp ? '桌面连接' : '授权设置';
     }
   }
 
@@ -266,7 +273,13 @@
     const _origOpenLocalTool = window.openLocalTool;
     window.openLocalTool = async function (action) {
       const cfg = window.XTER_CLOUD_CONFIG;
+      const isRemoteHost = (
+        window.location.hostname &&
+        window.location.hostname !== '127.0.0.1' &&
+        window.location.hostname !== 'localhost'
+      );
       const isRemoteCloud = Boolean(
+        isRemoteHost ||
         cfg.cloudModeEnabled ||
         (cfg.apiBase && !cfg.apiBase.includes('127.0.0.1') && !cfg.apiBase.includes('localhost'))
       );

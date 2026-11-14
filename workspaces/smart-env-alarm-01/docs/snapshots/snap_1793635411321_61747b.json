@@ -1,0 +1,12 @@
+{
+  "snapshot_id": "snap_1793635411321_61747b",
+  "module": "pcb",
+  "created_at": "2026-11-03 00:03:31",
+  "summary": "hello",
+  "changed_files": [
+    "firmware/Makefile"
+  ],
+  "files_before": {
+    "firmware/Makefile": "# Auto-generated Makefile for Smart_Env_Alarm_01 (STM32G030F6P6)\nTARGET = Smart_Env_Alarm_01\nBUILD_DIR = build\n\nCC = arm-none-eabi-gcc\nOBJCOPY = arm-none-eabi-objcopy\nSIZE = arm-none-eabi-size\n\nCFLAGS = -mcpu=cortex-m0plus -mthumb -DSTM32G030xx -std=c99 -ffreestanding -Os \\\n         -Wall -Wextra -fdata-sections -ffunction-sections \\\n         -IApp -IDrivers -ICore\n\nLDFLAGS = -mcpu=cortex-m0plus -mthumb -nostdlib -TCore/linker_flash.ld \\\n          -Wl,--gc-sections -Wl,-Map=$(BUILD_DIR)/$(TARGET).map\n\nSRCS = Core/startup_minimal.c Drivers/bsp_hal.c App/app_state_machine.c App/main.c\n\nall:\n\t@mkdir -p $(BUILD_DIR)\n\t$(CC) $(CFLAGS) $(SRCS) $(LDFLAGS) -o $(BUILD_DIR)/$(TARGET).elf\n\t$(OBJCOPY) -O ihex $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex\n\t$(OBJCOPY) -O binary $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).bin\n\t$(SIZE) $(BUILD_DIR)/$(TARGET).elf\n"
+  }
+}

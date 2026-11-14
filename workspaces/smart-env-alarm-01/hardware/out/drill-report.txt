@@ -1,5 +1,5 @@
 Drill report for Smart-Env-Alarm-01.kicad_pcb
-Created on 2026-11-02T11:12:28
+Created on 2026-11-15T01:08:07
 
 Copper Layer Stackup:
     =============================================================
@@ -10,9 +10,13 @@ Copper Layer Stackup:
 Drill file 'Smart-Env-Alarm-01-PTH.drl' contains
     plated through holes:
     =============================================================
-    T1  0.300mm  0.0118"  (64 holes))
+    T1  0.280mm  0.0110"  (73 holes))
+    T2  0.300mm  0.0118"  (61 holes))
+    T3  0.500mm  0.0197"  (4 holes)  (with 4 slots)
+    T4  1.000mm  0.0394"  (14 holes))
+    T5  2.500mm  0.0984"  (4 holes))
 
-    Total plated holes count 64
+    Total plated holes count 156
 
 
 Drill file 'Smart-Env-Alarm-01-NPTH.drl' contains

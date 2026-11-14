@@ -17,7 +17,7 @@
         "id": "siliconflow",
         "name": "SiliconFlow (硅基流动)",
         "base_url": "https://api.siliconflow.cn/v1",
-        "api_key": "sk-aciekitzwdjxpefliugtuaukreaultwkojahbjfthbzjvoqn",
+        "api_key": "",
         "default_model": "deepseek-ai/DeepSeek-V4-Flash",
         "models": [
           "deepseek-ai/DeepSeek-V4-Flash",
@@ -111,8 +111,8 @@
     }
   },
   "workspace": {
-    "projects_root": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces",
-    "active_project_dir": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/<script>alert(\"xss\")<_script>",
+    "projects_root": "workspaces",
+    "active_project_dir": "workspaces/smart-env-alarm-01",
     "pipeline": {
       "pcb_agent": "antigravity",
       "firmware_agent": "antigravity",

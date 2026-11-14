@@ -1,0 +1,15 @@
+{
+  "updated_at": "2026-11-15 01:48:46",
+  "sch": {
+    "exists": true,
+    "path": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/hardware/Smart-Env-Alarm-01.kicad_sch",
+    "mtime": 1793701285.78,
+    "sha1": "a372b6660621255a"
+  },
+  "pcb": {
+    "exists": true,
+    "path": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01/hardware/Smart-Env-Alarm-01.kicad_pcb",
+    "mtime": 1794678378.46,
+    "sha1": "c649a87cdbab7694"
+  }
+}

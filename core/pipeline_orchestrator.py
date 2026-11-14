@@ -109,10 +109,14 @@ def auto_heal_pcb_drc(pcb_path: str, max_iterations: int = 2) -> Dict[str, Any]:
         v_types = {v.get("type", "") for v in violations}
         heal_logs.append(f"[🔧 自愈迭代 #{it}] 检测到违规类型集合: {', '.join(sorted(v_types)) or 'unconnected_items'}")
 
-        # 若存在短路或未连接，重新通过确定性引擎重排拓扑以彻底消除未连接/短路
-        if unconnected or "shorting_items" in v_types or "solder_mask_bridge" in v_types:
-            heal_logs.append("  -> 检测到网络未闭合或焊盘桥接，调用确定性拓扑重构器重新对齐焊盘网络与走线...")
-            generate_hardware_scaffold(project_dir, overwrite=True)
+        # 若存在未连接或桥接，严格禁止重置覆盖用户手工布局！改为调用无损保留摆位的双层自动布线引擎重布飞线
+        if unconnected or "shorting_items" in v_types or "clearance" in v_types:
+            from core.autorouter import run_freerouting_autoroute
+            heal_logs.append("  -> 检测到网络飞线或间距冲突，启动无损保留摆位与锁定器件的双层避障自动布线器...")
+            ar_res = run_freerouting_autoroute(pcb_path)
+            if ar_res.get("log"):
+                for aln in ar_res["log"].splitlines():
+                    heal_logs.append(f"     {aln}")
         else:
             # 原位修复 S-Expression 中的工艺参数违规
             try:

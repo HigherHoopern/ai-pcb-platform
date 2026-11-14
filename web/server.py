@@ -484,7 +484,19 @@ def get_config(request: Request):
         effective_mask_ctx["is_cloud_mode"] = True
         effective_mask_ctx["can_configure_engine"] = False
         effective_mask_ctx["tier"] = "user"
-    return mask_cloud_settings(resp, effective_mask_ctx)
+    masked = mask_cloud_settings(resp, effective_mask_ctx)
+    if not is_admin:
+        settings_ws = (masked.get("settings") or {}).get("workspace")
+        if isinstance(settings_ws, dict):
+            for k in ("projects_root", "active_project_dir"):
+                val = settings_ws.get(k)
+                if isinstance(val, str) and val:
+                    if "workspaces" in val:
+                        idx = val.find("workspaces")
+                        settings_ws[k] = f"virtual://{val[idx:]}"
+                    elif val.startswith("/Users/") or val.startswith("/home/"):
+                        settings_ws[k] = "virtual://workspaces"
+    return masked
 
 
 @app.post("/api/config/save")
@@ -1368,14 +1380,55 @@ def api_scaffold_hardware(data: dict):
 
 @app.post("/api/scaffold/export")
 def api_scaffold_export(data: dict):
-    project_dir = _resolve_safe_pdir(data.get("project_dir"))
-    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
-    exp_res = export_production_package(project_dir, pcb_path)
-    return {
-        "success": exp_res.get("success", False),
-        "export": exp_res,
-        "detail": get_project_details(project_dir)
-    }
+    try:
+        if not isinstance(data, dict):
+            data = {}
+        project_dir = _resolve_safe_pdir(data.get("project_dir"))
+        raw_pcb = data.get("pcb_path")
+        pcb_path = sanitize_user_file_path(raw_pcb, project_dir=project_dir) if raw_pcb else None
+        if pcb_path and (os.path.isdir(pcb_path) or not os.path.isfile(pcb_path)):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": f"Invalid PCB file: {pcb_path}",
+                    "export": {"success": False, "error": f"Invalid PCB file: {pcb_path}"}
+                }
+            )
+        exp_res = export_production_package(project_dir, pcb_path)
+        if not exp_res.get("success", False):
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": exp_res.get("error", "Export failed"),
+                    "export": exp_res,
+                    "detail": get_project_details(project_dir) if project_dir and os.path.isdir(project_dir) else None
+                }
+            )
+        return {
+            "success": exp_res.get("success", False),
+            "export": exp_res,
+            "detail": get_project_details(project_dir) if project_dir and os.path.isdir(project_dir) else None
+        }
+    except (FileNotFoundError, IsADirectoryError, ValueError) as e:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "error": str(e),
+                "export": {"success": False, "error": str(e)}
+            }
+        )
+    except Exception as e:
+        return JSONResponse(
+            status_code=400,
+            content={
+                "success": False,
+                "error": str(e),
+                "export": {"success": False, "error": str(e)}
+            }
+        )
 
 
 @app.post("/api/verify/drc_heal")

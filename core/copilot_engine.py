@@ -32,6 +32,7 @@ from core.scaffold_generator import (
 )
 from core.pipeline_orchestrator import auto_heal_pcb_drc
 from core.skill_marketplace import get_active_skills_prompt_snippet
+from core.agent_runner import AGENT_DEFINITIONS, find_executable
 
 
 def _history_file_path(project_dir: str) -> str:
@@ -269,19 +270,24 @@ def _run_cli_agent_copilot_step(
     module: str,
     user_msg: str,
     target_path: str = "",
-    timeout_sec: int = 12
+    context_text: str = "",
+    timeout_sec: int = 45
 ) -> Dict[str, Any]:
-    """当用户选择 🤖 Coding CLI 引擎时，调用本地 CLI Agent (claude / codex / antigravity / pi) 并捕获真实终端执行日志"""
+    """当用户选择 🤖 Coding CLI 引擎时，调用本地 CLI Agent (antigravity / claude / codex / pi) 并捕获真实终端执行日志与回复"""
     settings = load_settings()
     agents_cfg = settings.get("agents", {})
     ag_info = agents_cfg.get(agent_id, {})
-    bin_name = ag_info.get("binary") or agent_id
-    exe_path = shutil.which(bin_name)
+    meta = AGENT_DEFINITIONS.get(agent_id, AGENT_DEFINITIONS.get("antigravity", {
+        "name": agent_id,
+        "binaries": [agent_id, "agy"],
+        "model_flag": "--model"
+    }))
+    exe_path = find_executable(meta.get("binaries", [agent_id]), ag_info.get("custom_bin", ""))
+    bin_name = os.path.basename(exe_path) if exe_path else (meta.get("binaries", [agent_id])[0])
 
-    cmd_preview = f"{exe_path or bin_name} --cwd {project_dir}"
     log_lines = [
         f"==================================================================",
-        f"[Coding CLI Copilot Runner] Agent: {ag_info.get('name', agent_id)} ({bin_name})",
+        f"[Coding CLI Copilot Runner] Agent: {meta.get('name', agent_id)} ({exe_path or bin_name})",
         f"[Working Directory]         {project_dir}",
         f"[Target Studio Module]      {module.upper()}",
         f"[Target File]               {target_path or '(Project SSOT & Board)'}",
@@ -289,40 +295,69 @@ def _run_cli_agent_copilot_step(
     ]
 
     if not exe_path:
-        log_lines.append(f"[! WARN] 未在 PATH 中检测到 `{bin_name}` 可执行文件，已自动启用内置确定性工程引擎协同执行。")
+        log_lines.append(f"[! WARN] 未在系统中检测到 `{bin_name}` 可执行文件，已自动启用内置确定性工程引擎协同执行。")
         return {"ran_binary": False, "cli_log": "\n".join(log_lines), "stdout": ""}
 
-    # 针对不同 CLI 构造非阻塞/快速指令探针与任务提示
-    prompt_compact = (
-        f"Project: {project_dir}. Module: {module}. "
-        f"Target: {os.path.basename(target_path) if target_path else 'spec.json/pinout.json'}. "
-        f"Task: {user_msg}"
-    )
-    if bin_name == "claude":
-        cmd = [exe_path, "-p", prompt_compact]
-    elif bin_name == "codex":
-        cmd = [exe_path, "exec", prompt_compact]
-    elif bin_name == "pi":
-        cmd = [exe_path, "-p", prompt_compact]
+    if context_text:
+        prompt_compact = (
+            f"你是 Vulcan Studio (伏尔甘 PCB 与固件智能平台) 的领航助手「维吉尔 (Virgil)」。"
+            f"请直接基于下方提供的工程上下文，使用简洁专业的中文 Markdown 回答或完成用户的请求（无需重复调用文件搜索工具，直接基于已知上下文回复）：\n\n"
+            f"{context_text}\n\n"
+            f"【用户请求】: {user_msg}"
+        )
     else:
-        cmd = [exe_path, "--version"]
+        prompt_compact = (
+            f"Project: {project_dir}. Module: {module}. "
+            f"Target: {os.path.basename(target_path) if target_path else 'spec.json/pinout.json'}. "
+            f"请用简洁专业的中文回答：{user_msg}"
+        )
 
-    log_lines.append(f"$ {' '.join(cmd[:4])} ...")
+    model_arg = (ag_info.get("model_arg") or "").strip()
+    extra_args_str = (ag_info.get("extra_args") or "").strip()
+    extra_tokens = extra_args_str.split() if extra_args_str else []
+    model_tokens = [meta.get("model_flag", "--model"), model_arg] if model_arg else []
+
+    if agent_id == "antigravity" or bin_name in ("agy", "antigravity"):
+        cmd = [
+            exe_path,
+            "-p", prompt_compact,
+            "--dangerously-skip-permissions",
+            "--disable-slash-commands",
+            "--effort", "low",
+            "--print-timeout", f"{timeout_sec}s"
+        ] + model_tokens + extra_tokens
+    elif agent_id == "claude" or bin_name == "claude":
+        cmd = [exe_path, "-p", prompt_compact] + model_tokens + extra_tokens
+    elif agent_id == "codex" or bin_name == "codex":
+        cmd = [exe_path, "exec", prompt_compact] + model_tokens + extra_tokens
+    elif agent_id == "pi" or bin_name == "pi":
+        cmd = [exe_path, "-p", prompt_compact] + model_tokens + extra_tokens
+    else:
+        cmd = [exe_path, "-p", prompt_compact] + model_tokens + extra_tokens
+
+    cmd_display = [exe_path, "-p" if "-p" in cmd else "exec", "<EngineeringPrompt>"] + [t for t in cmd[3:] if len(t) < 60]
+    log_lines.append(f"$ {' '.join(cmd_display)}")
     t0 = time.time()
+    env = os.environ.copy()
+    for k, v in (ag_info.get("env_vars") or {}).items():
+        if k and v:
+            env[str(k)] = str(v)
+
     try:
         proc = subprocess.run(
             cmd,
             cwd=project_dir,
             capture_output=True,
             text=True,
-            timeout=timeout_sec
+            env=env,
+            timeout=timeout_sec + 5
         )
         elapsed = round(time.time() - t0, 2)
         out_str = (proc.stdout or "").strip()
         err_str = (proc.stderr or "").strip()
         log_lines.append(f"[Exit Code: {proc.returncode} | Elapsed: {elapsed}s]")
         if out_str:
-            log_lines.append(out_str[:1500])
+            log_lines.append(out_str[:2000])
         if err_str:
             log_lines.append(err_str[:800])
         return {"ran_binary": True, "cli_log": "\n".join(log_lines), "stdout": out_str}
@@ -586,6 +621,42 @@ def _parse_and_apply_pcb_intents(
     pcb_needs_rebuild = False
     msg_low = user_msg.lower()
 
+    # 0. 支持通过 Virgil 对话“从零开始设计 / 全新立项 / 更换主控芯片与外设架构”
+    is_from_scratch = any(k in msg_low for k in ["从零", "从头", "全新设计", "新建项目", "帮我设计一个", "设计一块"])
+    m_mcu = re.search(r"(STM32[A-Z0-9]{4,10}|ESP32(?:-[A-Z0-9]+)?|GD32[A-Z0-9]{4,10}|RP2040|CH32V[0-9]{3})", user_msg, re.IGNORECASE)
+    if is_from_scratch or m_mcu:
+        from core.mcu_database import match_mcu_profile, get_project_template
+        tpl_id = ""
+        if any(k in msg_low for k in ["电机", "步进", "无刷", "foc", "pwm驱动"]):
+            tpl_id = "motor_ctrl"
+        elif any(k in msg_low for k in ["esp32", "网关", "wifi", "蓝牙", "rs485", "无线"]):
+            tpl_id = "esp32_iot"
+        elif any(k in msg_low for k in ["温湿度", "气体", "烟雾", "传感器", "报警", "环境"]):
+            tpl_id = "env_alarm"
+
+        if is_from_scratch and tpl_id:
+            tpl = get_project_template(tpl_id)
+            if tpl and tpl.get("spec"):
+                for k_sp, v_sp in tpl["spec"].items():
+                    if k_sp != "project_name":
+                        spec[k_sp] = v_sp
+                if tpl.get("pinout"):
+                    pinout.clear()
+                    pinout.extend(tpl["pinout"])
+                ssot_changed = True
+                pcb_needs_rebuild = True
+                actions.append(f"🌱 已由 🧭 维吉尔 (Virgil) 从零构建 `{tpl.get('title')}` 软硬件基准架构与 SSOT 引脚矩阵")
+
+        if m_mcu:
+            new_mcu = m_mcu.group(1).upper()
+            prof = match_mcu_profile(new_mcu)
+            pkg = prof.get("package", "LQFP-48" if "F103" in new_mcu else "TSSOP-20")
+            spec.setdefault("mcu", {})["model"] = new_mcu
+            spec["mcu"]["package"] = pkg
+            ssot_changed = True
+            pcb_needs_rebuild = True
+            actions.append(f"🧠 已将主控芯片架构设定为 `{new_mcu}` (`{pkg}`)")
+
     # 1. 板框尺寸变更 (如 "65x45mm", "65*45", "宽 80 高 50", "缩小到 50x35")
     m_size = re.search(r"(\d{2,3}(?:\.\d+)?)\s*[xX\*×]\s*(\d{2,3}(?:\.\d+)?)\s*(?:mm)?", user_msg)
     if not m_size:
@@ -762,12 +833,6 @@ def run_copilot_turn(
         "timestamp": time.strftime("%H:%M:%S")
     })
 
-    # 若用户选择了 Coding CLI 引擎，真实调度 CLI Agent 进程并采集日志
-    if engine_type == "cli":
-        cli_step = _run_cli_agent_copilot_step(agent_id, project_dir, mod, user_msg, active_file_path)
-        cli_log_text = cli_step.get("cli_log", "")
-        actions_taken.append(f"🤖 已调度 Coding CLI (`{agent_id}`) 执行工程上下文分析与指令编排")
-
     # ==========================================================================
     # 分支一：📐 PCB 硬件设计工坊对话助手 (PCB Hardware Studio Copilot)
     # ==========================================================================
@@ -783,6 +848,11 @@ def run_copilot_turn(
             actions_taken.append(
                 f"🛠️ 已根据最新 SSOT 参数重绘 `.kicad_pcb`、原理图 `.kicad_sch` 与 2D SVG 视图 (过孔环 {gen_res.get('vias_count', 0)} 个，DRC Violations: {gen_res.get('drc', {}).get('violations_count', 0)})"
             )
+            if any(k in msg_low for k in ["从零", "从头", "全新设计", "新建项目", "帮我设计一个", "设计一块"]):
+                generate_firmware_scaffold(project_dir, overwrite=True)
+                fw_c = compile_firmware_to_elf(project_dir)
+                if fw_c.get("success"):
+                    actions_taken.append("💻 已同步从零生成配套 C99 固件工程 (`bsp_pinout.h` + `app_state_machine.c`) 并通过 GCC 交叉编译验证")
 
         # 检测是否要求执行 DRC 修复 / 自愈 / 重新生成 PCB
         if any(k in msg_low for k in ["drc", "报错", "修复", "自愈", "冲突", "短路", "未连接", "unconnected", "重绘", "重新生成"]) and not pcb_regenerated:
@@ -814,37 +884,45 @@ def run_copilot_turn(
             if r3d.get("success"):
                 actions_taken.append(f"🖼️ 已同步刷新正反面 3D 渲染预览图与 2D 铜皮走线 SVG (耗时 {r3d.get('elapsed_sec', 0)}s)")
 
-        # 计算快照 Diff 并持久化快照
-        snap_after = _capture_workspace_snapshot(project_dir)
-        snapshot_id, diff_text, changed_files = _save_snapshot_and_build_diff(
-            project_dir, mod, snap_before, snap_after, summary_title=user_msg[:60]
-        )
-
         detail_after = get_project_details(project_dir)
         hw_after = detail_after.get("hardware", {})
         drc_now = hw_after.get("drc") or {"violations_count": 0, "unconnected_count": 0}
         bom_rows = hw_after.get("bom_rows", [])
         jlc_dfm = hw_after.get("jlc_dfm") or {}
 
+        sys_prompt = (
+            "你是 Vulcan Studio (伏尔甘 PCB 与固件智能平台) 的资深硬件与 PCB 布局布线领航专家「维吉尔 (Virgil)」，同时精通 KiCad 10 与嘉立创 (JLCPCB / 立创商城 LCSC / 嘉立创 EDA 专业版) 制造与 SMT 贴片规范。"
+            "请用简洁、专业的中文 Markdown 回复用户的硬件设计或修正请求，直接指出当前已自动执行的工程变更、嘉立创 DFM 体检状态、DRC 状态以及下一步建议。"
+        )
+        skills_ctx = get_active_skills_prompt_snippet("pcb")
+        ctx_prompt = (
+            f"【当前工程】: {detail_after.get('project_name')}\n"
+            f"【EDA 模式】: {'嘉立创 JLC 贴片增强模式' if eda_mode == 'jlc' else 'KiCad 原生模式'}\n"
+            f"【主控与板框】: {spec.get('mcu', {}).get('model')} ({spec.get('mcu', {}).get('package')}), "
+            f"{spec.get('mechanical', {}).get('width_mm')}x{spec.get('mechanical', {}).get('height_mm')}mm, "
+            f"{spec.get('mechanical', {}).get('layers', 2)} 层板\n"
+            f"【嘉立创 DFM 状态】: 免费打样合规={jlc_dfm.get('free_tier_eligible')}, 基础库={jlc_dfm.get('basic_count')}项, 扩展库={jlc_dfm.get('extended_count')}项\n"
+            f"【最新 DRC 状态】: Violations={drc_now.get('violations_count', 0)}, Unconnected={drc_now.get('unconnected_count', 0)}\n"
+            f"{skills_ctx}\n"
+            f"【本轮自动执行的工程动作】: {json.dumps(actions_taken, ensure_ascii=False)}\n"
+            f"【用户指令】: {user_msg}"
+        )
+
         llm_reply = ""
-        if engine_type == "llm":
-            sys_prompt = (
-                "你是 AI-PCB 平台的资深硬件与 PCB 布局布线专家，同时精通 KiCad 10 与嘉立创 (JLCPCB / 立创商城 LCSC / 嘉立创 EDA 专业版) 制造与 SMT 贴片规范。"
-                "请用简洁、专业的中文 Markdown 回复用户的硬件设计或修正请求，直接指出当前已自动执行的工程变更、嘉立创 DFM 体检状态、DRC 状态以及下一步建议。"
+        if engine_type == "cli":
+            cli_step = _run_cli_agent_copilot_step(
+                agent_id=agent_id,
+                project_dir=project_dir,
+                module=mod,
+                user_msg=user_msg,
+                target_path=active_file_path,
+                context_text=f"{sys_prompt}\n\n{ctx_prompt}"
             )
-            skills_ctx = get_active_skills_prompt_snippet("pcb")
-            ctx_prompt = (
-                f"【当前工程】: {detail_after.get('project_name')}\n"
-                f"【EDA 模式】: {'嘉立创 JLC 贴片增强模式' if eda_mode == 'jlc' else 'KiCad 原生模式'}\n"
-                f"【主控与板框】: {spec.get('mcu', {}).get('model')} ({spec.get('mcu', {}).get('package')}), "
-                f"{spec.get('mechanical', {}).get('width_mm')}x{spec.get('mechanical', {}).get('height_mm')}mm, "
-                f"{spec.get('mechanical', {}).get('layers', 2)} 层板\n"
-                f"【嘉立创 DFM 状态】: 免费打样合规={jlc_dfm.get('free_tier_eligible')}, 基础库={jlc_dfm.get('basic_count')}项, 扩展库={jlc_dfm.get('extended_count')}项\n"
-                f"【最新 DRC 状态】: Violations={drc_now.get('violations_count', 0)}, Unconnected={drc_now.get('unconnected_count', 0)}\n"
-                f"{skills_ctx}\n"
-                f"【本轮自动执行的工程动作】: {json.dumps(actions_taken, ensure_ascii=False)}\n"
-                f"【用户指令】: {user_msg}"
-            )
+            cli_log_text = cli_step.get("cli_log", "")
+            actions_taken.insert(0, f"🤖 已调度 Coding CLI (`{agent_id}`) 真实执行工程上下文分析与指令编排")
+            if cli_step.get("stdout"):
+                llm_reply = cli_step["stdout"].strip()
+        else:
             res_llm = call_llm_text(
                 system_prompt=sys_prompt,
                 user_prompt=ctx_prompt,
@@ -854,6 +932,12 @@ def run_copilot_turn(
             )
             if res_llm.get("success") and res_llm.get("text"):
                 llm_reply = res_llm["text"].strip()
+
+        # 计算快照 Diff 并持久化快照
+        snap_after = _capture_workspace_snapshot(project_dir)
+        snapshot_id, diff_text, changed_files = _save_snapshot_and_build_diff(
+            project_dir, mod, snap_before, snap_after, summary_title=user_msg[:60]
+        )
 
         if not llm_reply:
             engine_badge = f"🤖 Coding CLI (`{agent_id}`)" if engine_type == "cli" else f"⚡ LLM (`{active_model_label}`)"
@@ -945,21 +1029,47 @@ def run_copilot_turn(
     llm_reply = ""
     new_code: Optional[str] = None
 
-    if engine_type == "llm":
-        sys_prompt = (
-            "你是资深嵌入式 C99 固件架构师（精通 STM32 / ESP32 裸机与 RTOS 驱动开发及 GCC `-ffreestanding -Wall -Wextra` 零警告规范）。\n"
-            "用户正在嵌入式 C 固件工坊中与你对话。重要规则：\n"
-            "1. 如果用户要求修改代码、增加功能（如按键消抖、滤波、报警逻辑、外设驱动生成）或修复编译报错，请务必在回复中提供一个完整的、可直接替换当前目标文件的 ```c ... ``` 代码块。\n"
-            "2. 生成的代码必须严格引用 `\"bsp_pinout.h\"` 中定义的 `PIN_<NET>_PIN_INDEX` 宏，且只包含当前工程已有的头文件（`<stdint.h>`, `<stdbool.h>`, `\"app_state_machine.h\"`, `\"bsp_hal.h\"`, `\"bsp_pinout.h\"`），禁止引用未安装的外部库以确保 `arm-none-eabi-gcc -ffreestanding` 100% 零警告编译通过。\n"
-            "3. 同时用精炼的中文说明你所做的代码修改、状态机设计或内存优化点。"
+    sys_prompt = (
+        "你是资深嵌入式 C99 固件架构师（精通 STM32 / ESP32 裸机与 RTOS 驱动开发及 GCC `-ffreestanding -Wall -Wextra` 零警告规范）。\n"
+        "用户正在嵌入式 C 固件工坊中与你对话。重要规则：\n"
+        "1. 如果用户要求修改代码、增加功能（如按键消抖、滤波、报警逻辑、外设驱动生成）或修复编译报错，请务必在回复中提供一个完整的、可直接替换当前目标文件的 ```c ... ``` 代码块。\n"
+        "2. 生成的代码必须严格引用 `\"bsp_pinout.h\"` 中定义的 `PIN_<NET>_PIN_INDEX` 宏，且只包含当前工程已有的头文件（`<stdint.h>`, `<stdbool.h>`, `\"app_state_machine.h\"`, `\"bsp_hal.h\"`, `\"bsp_pinout.h\"`），禁止引用未安装的外部库以确保 `arm-none-eabi-gcc -ffreestanding` 100% 零警告编译通过。\n"
+        "3. 同时用精炼的中文说明你所做的代码修改、状态机设计或内存优化点。"
+    )
+    ctx_prompt = (
+        f"【工程名称】: {detail_before.get('project_name')} (MCU: {spec.get('mcu', {}).get('model')})\n"
+        f"【当前编辑文件】: {os.path.basename(target_path) if target_path else 'app_state_machine.c'}\n"
+        f"【SSOT bsp_pinout.h 宏定义】:\n```c\n{bsp_header_code[:1800]}\n```\n"
+        f"【当前文件内容】:\n```c\n{current_code[:2800]}\n```\n"
+        f"【用户请求】: {user_msg}"
+    )
+
+    if engine_type == "cli":
+        cli_step = _run_cli_agent_copilot_step(
+            agent_id=agent_id,
+            project_dir=project_dir,
+            module=mod,
+            user_msg=user_msg,
+            target_path=target_path,
+            context_text=f"{sys_prompt}\n\n{ctx_prompt}"
         )
-        ctx_prompt = (
-            f"【工程名称】: {detail_before.get('project_name')} (MCU: {spec.get('mcu', {}).get('model')})\n"
-            f"【当前编辑文件】: {os.path.basename(target_path) if target_path else 'app_state_machine.c'}\n"
-            f"【SSOT bsp_pinout.h 宏定义】:\n```c\n{bsp_header_code[:1800]}\n```\n"
-            f"【当前文件内容】:\n```c\n{current_code[:2800]}\n```\n"
-            f"【用户请求】: {user_msg}"
-        )
+        cli_log_text = cli_step.get("cli_log", "")
+        actions_taken.insert(0, f"🤖 已调度 Coding CLI (`{agent_id}`) 真实执行 C99 源码分析与指令编排")
+        if cli_step.get("stdout"):
+            llm_reply = cli_step["stdout"].strip()
+            extracted = _extract_c_code_block(llm_reply)
+            if extracted:
+                new_code = extracted
+        # 如果 CLI Agent 在工作区直接修改了目标文件，同步读取变更后的内容
+        if not new_code and target_path and os.path.exists(target_path):
+            try:
+                with open(target_path, "r", encoding="utf8", errors="ignore") as cf_after:
+                    disk_after = cf_after.read()
+                if disk_after and disk_after != current_code:
+                    new_code = disk_after
+            except Exception:
+                pass
+    else:
         res_llm = call_llm_text(
             system_prompt=sys_prompt,
             user_prompt=ctx_prompt,

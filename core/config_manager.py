@@ -60,7 +60,7 @@ def get_default_settings() -> Dict[str, Any]:
                     "id": "siliconflow",
                     "name": "SiliconFlow (硅基流动)",
                     "base_url": env_base,
-                    "api_key": env_key,
+                    "api_key": "",
                     "default_model": env_model,
                     "models": [
                         env_model,
@@ -154,8 +154,8 @@ def get_default_settings() -> Dict[str, Any]:
             }
         },
         "workspace": {
-            "projects_root": os.path.join(PLATFORM_ROOT, "workspaces"),
-            "active_project_dir": os.path.join(PLATFORM_ROOT, "workspaces", "smart-env-alarm-01"),
+            "projects_root": "workspaces",
+            "active_project_dir": "workspaces/smart-env-alarm-01",
             "pipeline": {
                 "pcb_agent": "antigravity",
                 "firmware_agent": "antigravity",
@@ -205,8 +205,6 @@ def load_settings() -> Dict[str, Any]:
             for pid, pcfg in defaults["llm"]["providers"].items():
                 if pid not in data["llm"].get("providers", {}):
                     data["llm"].setdefault("providers", {})[pid] = pcfg
-                elif pid == "siliconflow" and not data["llm"]["providers"][pid].get("api_key") and pcfg.get("api_key"):
-                    data["llm"]["providers"][pid]["api_key"] = pcfg["api_key"]
         return _apply_user_workspace_overlay(data)
     except Exception:
         return _apply_user_workspace_overlay(defaults)
@@ -259,11 +257,16 @@ def resolve_llm_config(task_type: str = "req_distill", override: Dict[str, Any] 
     model_name = routing.get("model") or p_info.get("default_model") or "Qwen3.8-27B"
     temp = routing.get("temperature", 0.1)
 
+    api_key = p_info.get("api_key") or ""
+    if not api_key:
+        dotenv = _load_dotenv_dict()
+        api_key = dotenv.get("LLM_API_KEY") or os.environ.get("LLM_API_KEY", "") or ("EMPTY" if target_pid == "ollama" else "")
+
     return {
         "provider_id": target_pid,
         "provider_name": p_info.get("name", target_pid),
         "base_url": (p_info.get("base_url") or "http://cloud-vllm-cluster.internal:8012/v1").rstrip("/"),
-        "api_key": p_info.get("api_key", "EMPTY"),
+        "api_key": api_key,
         "model_name": model_name,
         "temperature": float(temp)
     }

@@ -592,6 +592,20 @@ def sanitize_user_project_dir(
         return ""
 
     u = user if user is not None else get_current_user_ctx()
+    if cleaned.startswith("virtual://"):
+        v_path = cleaned[len("virtual://"):].lstrip("/")
+        if u and u.get("role") != "admin":
+            user_sub = f"workspaces/users/{u['username']}/"
+            if v_path.startswith(user_sub):
+                cleaned = v_path[len(user_sub):]
+            elif v_path == f"workspaces/users/{u['username']}":
+                cleaned = ""
+            elif v_path.startswith("workspaces/"):
+                cleaned = v_path[len("workspaces/"):]
+            else:
+                cleaned = v_path
+        else:
+            cleaned = v_path
     if u and u.get("role") != "admin":
         ws_root = ensure_user_workspace_initialized(u["username"])
         if not os.path.isabs(cleaned):
