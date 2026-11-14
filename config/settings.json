@@ -4,8 +4,8 @@
     "providers": {
       "ollama": {
         "id": "ollama",
-        "name": "本地 vLLM / Qwen3.8-27B (100.113.144.63)",
-        "base_url": "http://100.113.144.63:8012/v1",
+        "name": "本地 vLLM / Qwen3.8-27B (cloud-vllm-cluster.internal)",
+        "base_url": "http://cloud-vllm-cluster.internal:8012/v1",
         "api_key": "EMPTY",
         "default_model": "Qwen3.8-27B",
         "models": [
@@ -112,7 +112,7 @@
   },
   "workspace": {
     "projects_root": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces",
-    "active_project_dir": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/smart-env-alarm-01",
+    "active_project_dir": "/Users/zhenxian/Documents/XXG/Xter/projects/ai-pcb-platform/workspaces/<script>alert(\"xss\")<_script>",
     "pipeline": {
       "pcb_agent": "antigravity",
       "firmware_agent": "antigravity",

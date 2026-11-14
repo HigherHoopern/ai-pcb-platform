@@ -47,8 +47,8 @@ def get_default_settings() -> Dict[str, Any]:
             "providers": {
                 "ollama": {
                     "id": "ollama",
-                    "name": "本地 vLLM / Qwen3.8-27B (100.113.144.63)",
-                    "base_url": "http://100.113.144.63:8012/v1",
+                    "name": "本地 vLLM / Qwen3.8-27B (cloud-vllm-cluster.internal)",
+                    "base_url": "http://cloud-vllm-cluster.internal:8012/v1",
                     "api_key": "EMPTY",
                     "default_model": "Qwen3.8-27B",
                     "models": [
@@ -165,12 +165,34 @@ def get_default_settings() -> Dict[str, Any]:
     }
 
 
+def _apply_user_workspace_overlay(data: Dict[str, Any]) -> Dict[str, Any]:
+    """若当前请求为普通用户 (role != 'admin')，自动将其工作空间与当前激活工程隔离到个人目录，不污染全局 settings.json"""
+    try:
+        from core.user_auth import (
+            get_current_user_ctx,
+            get_effective_workspace_root,
+            get_effective_active_project_dir,
+        )
+        u = get_current_user_ctx()
+        if u and u.get("role") != "admin":
+            ws_copy = dict(data.get("workspace") or {})
+            ws_copy["projects_root"] = get_effective_workspace_root(u)
+            ws_copy["active_project_dir"] = get_effective_active_project_dir(user=u)
+            out = dict(data)
+            out["workspace"] = ws_copy
+            return out
+    except Exception:
+        pass
+    return data
+
+
 def load_settings() -> Dict[str, Any]:
     os.makedirs(CONFIG_DIR, exist_ok=True)
     defaults = get_default_settings()
     if not os.path.exists(SETTINGS_FILE):
-        save_settings(defaults)
-        return defaults
+        with open(SETTINGS_FILE, "w", encoding="utf8") as f:
+            json.dump(defaults, f, indent=2, ensure_ascii=False)
+        return _apply_user_workspace_overlay(defaults)
 
     try:
         with open(SETTINGS_FILE, "r", encoding="utf8") as f:
@@ -185,12 +207,24 @@ def load_settings() -> Dict[str, Any]:
                     data["llm"].setdefault("providers", {})[pid] = pcfg
                 elif pid == "siliconflow" and not data["llm"]["providers"][pid].get("api_key") and pcfg.get("api_key"):
                     data["llm"]["providers"][pid]["api_key"] = pcfg["api_key"]
-        return data
+        return _apply_user_workspace_overlay(data)
     except Exception:
-        return defaults
+        return _apply_user_workspace_overlay(defaults)
 
 
 def save_settings(new_settings: Dict[str, Any]) -> Dict[str, Any]:
+    try:
+        from core.user_auth import get_current_user_ctx, set_effective_active_project_dir
+        u = get_current_user_ctx()
+        if u and u.get("role") != "admin":
+            act_dir = (new_settings.get("workspace") or {}).get("active_project_dir", "")
+            set_effective_active_project_dir(act_dir, user=u)
+            return load_settings()
+    except PermissionError:
+        raise
+    except Exception:
+        pass
+
     os.makedirs(CONFIG_DIR, exist_ok=True)
     with open(SETTINGS_FILE, "w", encoding="utf8") as f:
         json.dump(new_settings, f, indent=2, ensure_ascii=False)
@@ -228,7 +262,7 @@ def resolve_llm_config(task_type: str = "req_distill", override: Dict[str, Any] 
     return {
         "provider_id": target_pid,
         "provider_name": p_info.get("name", target_pid),
-        "base_url": (p_info.get("base_url") or "http://100.113.144.63:8012/v1").rstrip("/"),
+        "base_url": (p_info.get("base_url") or "http://cloud-vllm-cluster.internal:8012/v1").rstrip("/"),
         "api_key": p_info.get("api_key", "EMPTY"),
         "model_name": model_name,
         "temperature": float(temp)

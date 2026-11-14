@@ -273,10 +273,12 @@ def _build_cli_args_and_cmd(agent_id: str, exe: str, prompt_file: str, prompt_te
 
 def generate_agent_command(agent_id, task_type="full", project_dir=None, interactive=False):
     """为指定 Agent CLI 生成启动命令与提示词文件"""
+    from core.user_auth import sanitize_user_project_dir
     settings = load_settings()
     if not project_dir:
-        project_dir = settings.get("workspace", {}).get("active_project_dir") or os.path.join(os.path.dirname(PLATFORM_ROOT), "night-verson-goggle")
+        project_dir = settings.get("workspace", {}).get("active_project_dir") or os.path.join(PLATFORM_ROOT, "workspaces", "smart-env-alarm-01")
 
+    project_dir = sanitize_user_project_dir(project_dir)
     os.makedirs(project_dir, exist_ok=True)
     prompt_file = os.path.join(project_dir, f"PROMPT_{task_type.upper()}.txt")
     prompt_text = build_task_prompt(task_type, project_dir)

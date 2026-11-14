@@ -174,12 +174,42 @@ def resolve_request_tenant(
         if not license_key:
             auth_hdr = str(headers.get("authorization", "")).strip()
             if auth_hdr.lower().startswith("bearer "):
-                license_key = auth_hdr[7:].strip()
-            else:
+                cand = auth_hdr[7:].strip()
+                # Ignore session tokens (containing dot) or values not registered in licenses_map
+                if "." not in cand and cand in licenses_map:
+                    license_key = cand
+            if not license_key:
                 license_key = (
                     str(headers.get("x-license-key", "")).strip()
                     or str(qparams.get("license_key", "")).strip()
                 )
+
+    cur_user = None
+    try:
+        from core.user_auth import get_current_user_ctx, get_effective_workspace_root
+        cur_user = get_current_user_ctx()
+    except Exception:
+        cur_user = None
+
+    # 若当前请求已通过多用户认证系统登录，直接为该用户构建合法租户上下文，无需额外商业授权码
+    if cur_user:
+        uname = cur_user.get("username", "user")
+        role = cur_user.get("role", "user")
+        is_admin = role == "admin"
+        ws_root = get_effective_workspace_root(cur_user)
+        return {
+            "authenticated": True,
+            "is_cloud_mode": env_cloud or hdr_cloud,
+            "license_key": license_key or f"USER-SESSION-{uname}",
+            "tenant_id": f"user_{uname}",
+            "owner": cur_user.get("display_name") or uname,
+            "customer_name": cur_user.get("display_name") or uname,
+            "tier": "enterprise_admin" if is_admin else "user",
+            "max_projects": 999 if is_admin else int(cur_user.get("max_projects", 20)),
+            "can_view_full_skills": is_admin or not env_cloud,
+            "can_configure_engine": is_admin,
+            "workspace_root": ws_root
+        }
 
     is_cloud_mode = env_cloud or hdr_cloud or bool(license_key)
 

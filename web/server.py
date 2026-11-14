@@ -12,14 +12,15 @@
 
 import sys
 import os
+import re
 import glob
 import json
 import shutil
 import subprocess
 from typing import Optional
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 
 PLATFORM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PLATFORM_ROOT not in sys.path:
@@ -28,6 +29,26 @@ STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
 DISTILLER_PY = os.path.join(PLATFORM_ROOT, "knowledge_distiller", "distiller.py")
 
 from core.config_manager import load_settings, save_settings, resolve_llm_config
+from core.user_auth import (
+    AUTH_COOKIE_NAME,
+    DEFAULT_TOKEN_TTL_SECONDS,
+    ensure_default_admin_user,
+    extract_user_from_request,
+    authenticate_user,
+    list_all_users,
+    create_user_account,
+    admin_reset_user_password,
+    change_own_password,
+    admin_toggle_user_active,
+    admin_delete_user,
+    set_current_user_ctx,
+    reset_current_user_ctx,
+    get_current_user_ctx,
+    is_current_user_admin,
+    get_effective_workspace_root,
+    sanitize_user_project_dir,
+    sanitize_user_file_path,
+)
 from core.tenant_auth import (
     resolve_request_tenant,
     validate_tenant_project_path,
@@ -101,6 +122,192 @@ if os.path.exists(STATIC_DIR):
     from fastapi.staticfiles import StaticFiles
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+ensure_default_admin_user()
+
+PUBLIC_AUTH_PATHS = {
+    "/",
+    "/favicon.ico",
+    "/api/auth/login",
+    "/api/auth/logout",
+    "/api/auth/me",
+}
+
+ADMIN_ONLY_EXACT_PATHS = {
+    "/api/config/save",
+    "/api/config/llm/test",
+    "/api/skills/install",
+    "/api/skills/toggle",
+    "/api/skills/uninstall",
+    "/api/library/custom_dirs",
+    "/api/projects/pick_native_folder",
+    "/api/hardware/open_desktop_kicad",
+    "/api/agents/command",
+    "/api/agents/dispatch",
+}
+
+
+@app.middleware("http")
+async def vulcan_auth_middleware(request: Request, call_next):
+    path = request.url.path
+    if request.method == "OPTIONS" or path in PUBLIC_AUTH_PATHS or path.startswith("/static/"):
+        return await call_next(request)
+
+    if os.environ.get("VULCAN_DISABLE_AUTH", "0") == "1":
+        fallback_admin = {
+            "username": "admin",
+            "display_name": "系统管理员",
+            "role": "admin",
+            "active": True,
+            "max_projects": 999,
+        }
+        ctx_tok = set_current_user_ctx(fallback_admin)
+        request.state.auth_user = fallback_admin
+        try:
+            return await call_next(request)
+        finally:
+            reset_current_user_ctx(ctx_tok)
+
+    if path.startswith("/api/") or path == "/bom":
+        user = extract_user_from_request(request)
+        if not user:
+            if path == "/bom":
+                return RedirectResponse(url="/", status_code=302)
+            return JSONResponse(
+                {
+                    "success": False,
+                    "auth_required": True,
+                    "error": "请先输入用户名和密码登录系统",
+                    "detail": "请先输入用户名和密码登录系统",
+                },
+                status_code=401,
+            )
+
+        if user.get("role") != "admin" and (
+            path.startswith("/api/admin/")
+            or path.startswith("/api/agents/task/")
+            or path in ADMIN_ONLY_EXACT_PATHS
+        ):
+            return JSONResponse(
+                {
+                    "success": False,
+                    "error": "权限不足：该操作仅限系统管理员 (admin) 执行",
+                    "detail": "权限不足：该操作仅限系统管理员 (admin) 执行",
+                },
+                status_code=403,
+            )
+
+        ctx_tok = set_current_user_ctx(user)
+        request.state.auth_user = user
+        try:
+            return await call_next(request)
+        except PermissionError as pe:
+            return JSONResponse(
+                {"success": False, "error": str(pe), "detail": str(pe)},
+                status_code=403,
+            )
+        finally:
+            reset_current_user_ctx(ctx_tok)
+
+    return await call_next(request)
+
+
+# ==============================================================================
+# 0A. 用户登录认证与管理员账号管理 API (User Auth & Admin Console)
+# ==============================================================================
+@app.post("/api/auth/login")
+def api_auth_login(data: dict, response: Response):
+    username = str(data.get("username") or "").strip()
+    password = str(data.get("password") or "")
+    res = authenticate_user(username, password)
+    if not res.get("success"):
+        return JSONResponse(res, status_code=401)
+
+    token = res["token"]
+    response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=token,
+        max_age=DEFAULT_TOKEN_TTL_SECONDS,
+        path="/",
+        httponly=True,
+        samesite="lax",
+    )
+    return res
+
+
+@app.post("/api/auth/logout")
+def api_auth_logout(response: Response):
+    response.delete_cookie(key=AUTH_COOKIE_NAME, path="/")
+    return {"success": True, "message": "已安全退出登录"}
+
+
+@app.get("/api/auth/me")
+def api_auth_me(request: Request):
+    user = extract_user_from_request(request)
+    if not user:
+        return {"success": True, "authenticated": False, "user": None}
+    return {"success": True, "authenticated": True, "user": user}
+
+
+@app.post("/api/auth/change_password")
+def api_auth_change_password(data: dict, request: Request, response: Response):
+    user = getattr(request.state, "auth_user", None) or extract_user_from_request(request)
+    if not user:
+        raise HTTPException(status_code=401, detail="请先登录")
+    old_pw = str(data.get("old_password") or "")
+    new_pw = str(data.get("new_password") or "")
+    res = change_own_password(user["username"], old_pw, new_pw)
+    if res.get("success") and res.get("token"):
+        response.set_cookie(
+            key=AUTH_COOKIE_NAME,
+            value=res["token"],
+            max_age=DEFAULT_TOKEN_TTL_SECONDS,
+            path="/",
+            httponly=True,
+            samesite="lax",
+        )
+    return res
+
+
+@app.get("/api/admin/users")
+def api_admin_list_users():
+    return {"success": True, "users": list_all_users()}
+
+
+@app.post("/api/admin/users/create")
+def api_admin_create_user(data: dict):
+    return create_user_account(
+        username=str(data.get("username") or ""),
+        password=str(data.get("password") or ""),
+        display_name=str(data.get("display_name") or ""),
+        role=str(data.get("role") or "user"),
+        max_projects=int(data.get("max_projects") or 20),
+    )
+
+
+@app.post("/api/admin/users/reset_password")
+def api_admin_reset_password(data: dict):
+    return admin_reset_user_password(
+        target_username=str(data.get("username") or ""),
+        new_password=str(data.get("new_password") or ""),
+    )
+
+
+@app.post("/api/admin/users/toggle_active")
+def api_admin_toggle_active(data: dict):
+    active_val = data.get("active") if "active" in data else None
+    return admin_toggle_user_active(
+        target_username=str(data.get("username") or ""),
+        active=active_val,
+    )
+
+
+@app.post("/api/admin/users/delete")
+def api_admin_delete_user_endpoint(data: dict):
+    return admin_delete_user(
+        target_username=str(data.get("username") or ""),
+        delete_workspace=bool(data.get("delete_workspace", False)),
+    )
+
 
 # ==============================================================================
 # 0. 商业化云端分离架构 & 多租户 License 鉴权 API (Phase 1 Cloud Security Hub)
@@ -110,17 +317,20 @@ def api_cloud_status(request: Request):
     """查询当前服务的云端分离模式状态、当前租户隔离信息与核心 IP 防护策略"""
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=False)
     lic_cfg = load_licenses_config()
+    cur_user = get_current_user_ctx()
+    is_admin = is_current_user_admin(cur_user)
     return {
         "success": True,
         "cloud_mode_env": os.environ.get("XTER_CLOUD_MODE", "0") == "1",
+        "current_user": cur_user,
         "tenant": {
             "authenticated": tenant_ctx.get("authenticated", True),
             "is_cloud_mode": tenant_ctx.get("is_cloud_mode", False),
-            "tenant_id": tenant_ctx.get("tenant_id", "default"),
-            "owner": tenant_ctx.get("owner", ""),
-            "tier": tenant_ctx.get("tier", "local_dev"),
+            "tenant_id": cur_user["username"] if (cur_user and not is_admin) else tenant_ctx.get("tenant_id", "default"),
+            "owner": (cur_user.get("display_name") if cur_user else "") or tenant_ctx.get("owner", ""),
+            "tier": (cur_user.get("role") if cur_user else "") or tenant_ctx.get("tier", "local_dev"),
             "features": tenant_ctx.get("features", []),
-            "workspace_root": tenant_ctx.get("workspace_root", ""),
+            "workspace_root": get_effective_workspace_root(cur_user) if cur_user else tenant_ctx.get("workspace_root", ""),
         },
         "ip_protection": {
             "core_python_hidden": True,
@@ -128,7 +338,7 @@ def api_cloud_status(request: Request):
             "vllm_internal_ip_masked": True,
             "c99_host_sandbox_enabled": True,
         },
-        "available_demo_keys": list((lic_cfg.get("licenses") or {}).keys())
+        "available_demo_keys": list((lic_cfg.get("licenses") or {}).keys()) if is_admin else []
     }
 
 
@@ -203,7 +413,10 @@ def get_preflight():
 
     kicad_ver = _get_tool_version([kicad_exe, "version"], "未安装") if kicad_exe else "未安装"
     gcc_ver = _get_tool_version([gcc_exe, "--version"], "未安装") if gcc_exe else "未安装"
-    llm_cfg = resolve_llm_config("req_distill")
+    llm_cfg = dict(resolve_llm_config("req_distill"))
+    if not is_current_user_admin():
+        llm_cfg["api_key"] = "****"
+        llm_cfg["base_url"] = "https://cloud-managed-llm.internal/v1"
 
     tools = [
         {
@@ -235,9 +448,10 @@ def get_preflight():
             "desc": "工程与版本控制"
         }
     ]
+    clean_output = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", res.stdout or "")
     return {
         "all_ready": res.returncode == 0,
-        "raw_output": res.stdout,
+        "raw_output": clean_output,
         "tools": tools,
         "agents": agents,
         "active_llm": llm_cfg
@@ -250,19 +464,27 @@ def get_preflight():
 @app.get("/api/config")
 def get_config(request: Request):
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
+    cur_user = get_current_user_ctx()
+    is_admin = is_current_user_admin(cur_user)
     resp = {
         "settings": load_settings(),
         "active_llm": resolve_llm_config("req_distill"),
         "skill_llm": resolve_llm_config("skill_distill"),
         "agents_detected": detect_installed_agents(),
+        "current_user": cur_user,
         "tenant": {
-            "is_cloud_mode": tenant_ctx.get("is_cloud_mode", False),
-            "tenant_id": tenant_ctx.get("tenant_id", "default"),
-            "owner": tenant_ctx.get("owner", ""),
-            "tier": tenant_ctx.get("tier", "local_dev"),
+            "is_cloud_mode": tenant_ctx.get("is_cloud_mode", False) or (not is_admin),
+            "tenant_id": cur_user["username"] if (cur_user and not is_admin) else tenant_ctx.get("tenant_id", "default"),
+            "owner": (cur_user.get("display_name") if cur_user else "") or tenant_ctx.get("owner", ""),
+            "tier": "enterprise_admin" if is_admin else "user",
         }
     }
-    return mask_cloud_settings(resp, tenant_ctx)
+    effective_mask_ctx = dict(tenant_ctx)
+    if not is_admin:
+        effective_mask_ctx["is_cloud_mode"] = True
+        effective_mask_ctx["can_configure_engine"] = False
+        effective_mask_ctx["tier"] = "user"
+    return mask_cloud_settings(resp, effective_mask_ctx)
 
 
 @app.post("/api/config/save")
@@ -305,9 +527,19 @@ def api_list_projects(request: Request):
 @app.post("/api/projects/select")
 def api_select_project(data: dict, request: Request):
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
-    project_dir = validate_tenant_project_path(data.get("project_dir", ""), tenant_ctx)
-    if not project_dir or not os.path.exists(project_dir):
+    raw_dir = str(data.get("project_dir", "")).strip()
+    if raw_dir.startswith("~"):
+        raw_dir = os.path.expanduser(raw_dir)
+    project_dir = sanitize_user_project_dir(raw_dir)
+    project_dir = validate_tenant_project_path(project_dir, tenant_ctx)
+    if data.get("create_if_missing") and project_dir and not os.path.exists(project_dir):
+        try:
+            os.makedirs(project_dir, exist_ok=True)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"无法创建工程目录 {project_dir}: {e}")
+    if not project_dir or not os.path.exists(project_dir) or not os.path.isdir(project_dir):
         raise HTTPException(status_code=400, detail=f"工程目录不存在: {project_dir}")
+    project_dir = os.path.abspath(project_dir)
     if not tenant_ctx.get("is_cloud_mode"):
         register_project_dir(project_dir)
         settings = load_settings()
@@ -318,6 +550,34 @@ def api_select_project(data: dict, request: Request):
         "active_project_dir": project_dir,
         "detail": get_project_details(project_dir)
     }
+
+
+@app.post("/api/projects/pick_native_folder")
+def api_pick_native_folder(request: Request):
+    tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
+    if tenant_ctx.get("is_cloud_mode") and tenant_ctx.get("tenant_id") != "tenant_admin_master":
+        return {"success": False, "error": "云端多租户模式不支持调用本机 Finder 目录选择器"}
+    try:
+        script = 'POSIX path of (choose folder with prompt "Vulcan Studio: 请选择要打开的工程目录")'
+        res = subprocess.run(["osascript", "-e", script], capture_output=True, text=True, timeout=120)
+        if res.returncode != 0:
+            return {"success": False, "cancelled": True, "error": "已取消目录选择"}
+        chosen_path = (res.stdout or "").strip().rstrip("/")
+        if not chosen_path or not os.path.isdir(chosen_path):
+            return {"success": False, "error": "未选择有效文件夹"}
+        return {"success": True, "folder_path": os.path.abspath(chosen_path)}
+    except Exception as e:
+        return {"success": False, "error": str(e)}
+
+
+@app.post("/api/projects/close")
+def api_close_project(request: Request):
+    tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
+    if not tenant_ctx.get("is_cloud_mode"):
+        settings = load_settings()
+        settings.setdefault("workspace", {})["active_project_dir"] = ""
+        save_settings(settings)
+    return {"success": True, "active_project_dir": ""}
 
 
 @app.get("/api/projects/detail")
@@ -343,13 +603,16 @@ def api_create_project(data: dict, request: Request):
         or (tpl["default_name"] if tpl else None)
         or "New-Hardware-Project"
     ).strip()
-    folder_slug = raw_name.lower().replace(" ", "_").replace("/", "_")
-    if tenant_ctx.get("is_cloud_mode") and tenant_ctx.get("tenant_id") != "tenant_admin_master":
+    folder_slug = raw_name.lower().replace(" ", "_").replace("/", "_").replace("..", "_")
+    cur_user = get_current_user_ctx()
+    if cur_user and not is_current_user_admin(cur_user):
+        parent_dir = get_effective_workspace_root(cur_user)
+    elif tenant_ctx.get("is_cloud_mode") and tenant_ctx.get("tenant_id") != "tenant_admin_master":
         parent_dir = tenant_ctx["workspace_root"]
     else:
         default_ws_root = load_settings().get("workspace", {}).get("projects_root") or os.path.join(PLATFORM_ROOT, "workspaces")
         parent_dir = data.get("parent_dir") or default_ws_root
-    out_dir = os.path.join(parent_dir, folder_slug)
+    out_dir = sanitize_user_project_dir(os.path.join(parent_dir, folder_slug), allow_create=True)
 
     os.makedirs(os.path.join(out_dir, "hardware", "scripts"), exist_ok=True)
     os.makedirs(os.path.join(out_dir, "hardware", "out"), exist_ok=True)
@@ -490,18 +753,26 @@ def get_agents():
 
 @app.post("/api/agents/command")
 def get_agent_command(data: dict):
+    if not is_current_user_admin():
+        raise HTTPException(status_code=403, detail="权限不足：该操作仅限系统管理员 (admin) 执行")
     agent_id = data.get("agent_id", "antigravity")
     task_type = data.get("task_type", "full")
     project_dir = data.get("project_dir")
+    if project_dir:
+        project_dir = sanitize_user_project_dir(project_dir, allow_create=False)
     interactive = data.get("interactive", False)
     return generate_agent_command(agent_id, task_type, project_dir, interactive)
 
 
 @app.post("/api/agents/dispatch")
 def dispatch_agent(data: dict):
+    if not is_current_user_admin():
+        raise HTTPException(status_code=403, detail="权限不足：该操作仅限系统管理员 (admin) 执行")
     agent_id = data.get("agent_id", "antigravity")
     task_type = data.get("task_type", "full")
     project_dir = data.get("project_dir")
+    if project_dir:
+        project_dir = sanitize_user_project_dir(project_dir, allow_create=False)
     try:
         res = dispatch_agent_task(agent_id, task_type, project_dir)
         return res
@@ -511,11 +782,15 @@ def dispatch_agent(data: dict):
 
 @app.get("/api/agents/task/{task_id}")
 def check_task(task_id: str):
+    if not is_current_user_admin():
+        raise HTTPException(status_code=403, detail="权限不足：该操作仅限系统管理员 (admin) 执行")
     return get_task_status(task_id)
 
 
 @app.post("/api/agents/task/{task_id}/kill")
 def stop_task(task_id: str):
+    if not is_current_user_admin():
+        raise HTTPException(status_code=403, detail="权限不足：该操作仅限系统管理员 (admin) 执行")
     return kill_agent_task(task_id)
 
 
@@ -581,13 +856,21 @@ async def upload_requirement_files(
     if files:
         for f in files:
             if f and f.filename:
-                temp_path = os.path.join(upload_dir, f.filename)
+                safe_rel = os.path.normpath(f.filename).lstrip("/\\")
+                if ".." in safe_rel.split(os.sep):
+                    safe_rel = os.path.basename(safe_rel)
+                temp_path = os.path.join(upload_dir, safe_rel)
+                os.makedirs(os.path.dirname(temp_path), exist_ok=True)
                 with open(temp_path, "wb") as out_f:
                     out_f.write(await f.read())
                 saved_paths.append(temp_path)
 
     if file and file.filename and file.filename not in [os.path.basename(p) for p in saved_paths]:
-        temp_path = os.path.join(upload_dir, file.filename)
+        safe_rel = os.path.normpath(file.filename).lstrip("/\\")
+        if ".." in safe_rel.split(os.sep):
+            safe_rel = os.path.basename(safe_rel)
+        temp_path = os.path.join(upload_dir, safe_rel)
+        os.makedirs(os.path.dirname(temp_path), exist_ok=True)
         with open(temp_path, "wb") as out_f:
             out_f.write(await file.read())
         saved_paths.append(temp_path)
@@ -609,12 +892,14 @@ async def confirm_requirements(data: dict):
     user_comments = data.get("comments") or "用户已签署通过"
     target_dir = data.get("project_dir")
 
+    if target_dir:
+        target_dir = sanitize_user_project_dir(target_dir)
     if target_dir and os.path.exists(target_dir):
         out_dir = os.path.abspath(target_dir)
     else:
-        slug = project_name.lower().replace(" ", "_").replace("/", "_")
+        slug = project_name.lower().replace(" ", "_").replace("/", "_").replace("..", "_")
         default_ws_root = load_settings().get("workspace", {}).get("projects_root") or os.path.join(PLATFORM_ROOT, "workspaces")
-        out_dir = os.path.join(default_ws_root, slug)
+        out_dir = sanitize_user_project_dir(os.path.join(default_ws_root, slug), allow_create=True)
 
     os.makedirs(os.path.join(out_dir, "hardware", "out"), exist_ok=True)
     os.makedirs(os.path.join(out_dir, "firmware", "Drivers"), exist_ok=True)
@@ -800,20 +1085,24 @@ def get_skill_detail(skill_name: str, request: Request):
 @app.get("/api/projects/file")
 @app.get("/api/projects/download")
 def serve_project_file(path: str = Query(...)):
-    if not path or not os.path.isfile(path):
+    safe_p = sanitize_user_file_path(path)
+    if not safe_p or not os.path.isfile(safe_p):
         raise HTTPException(status_code=404, detail=f"文件不存在: {path}")
-    return FileResponse(path, filename=os.path.basename(path))
+    return FileResponse(safe_p, filename=os.path.basename(safe_p))
 
 
 @app.get("/api/projects/read_source")
 def read_project_source(path: str = Query(""), file_path: str = Query("")):
     target_p = path or file_path
-    if not target_p or not os.path.isfile(target_p):
+    if not target_p:
+        raise HTTPException(status_code=404, detail="缺少文件路径")
+    safe_p = sanitize_user_file_path(target_p)
+    if not os.path.isfile(safe_p):
         raise HTTPException(status_code=404, detail=f"源文件不存在: {target_p}")
     try:
-        with open(target_p, "r", encoding="utf8", errors="ignore") as f:
+        with open(safe_p, "r", encoding="utf8", errors="ignore") as f:
             content = f.read()
-        return {"success": True, "path": target_p, "name": os.path.basename(target_p), "content": content}
+        return {"success": True, "path": safe_p, "name": os.path.basename(safe_p), "content": content}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
@@ -835,9 +1124,15 @@ def api_open_local_tool(data: dict):
     return open_local_desktop_tool(project_dir=project_dir, action=action, target_path=target_path)
 
 
+def _resolve_safe_pdir(raw_dir: Optional[str] = None) -> str:
+    if raw_dir:
+        return sanitize_user_project_dir(raw_dir)
+    return load_settings().get("workspace", {}).get("active_project_dir", "")
+
+
 @app.post("/api/projects/export_bundle")
 def api_export_all_bundle(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     res = export_all_in_one_bundle(project_dir=project_dir)
     return {
         "success": res.get("success", False),
@@ -874,9 +1169,9 @@ def api_save_project_file(data: dict):
 def api_create_project_fs_item(data: dict, request: Request):
     from core.project_manager import create_project_fs_item
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
-    project_dir = data.get("project_dir") or ""
-    if project_dir:
-        assert_tenant_owns_project_path(tenant_ctx, project_dir)
+    project_dir = sanitize_user_project_dir(data.get("project_dir") or "")
+    if project_dir and tenant_ctx.get("is_cloud_mode"):
+        project_dir = validate_tenant_project_path(project_dir, tenant_ctx)
     item_type = data.get("item_type") or "dir"
     rel_path = data.get("rel_path") or ""
     content = data.get("content")
@@ -892,9 +1187,9 @@ def api_create_project_fs_item(data: dict, request: Request):
 def api_rename_project_fs_item(data: dict, request: Request):
     from core.project_manager import rename_project_fs_item
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
-    project_dir = data.get("project_dir") or ""
-    if project_dir:
-        assert_tenant_owns_project_path(tenant_ctx, project_dir)
+    project_dir = sanitize_user_project_dir(data.get("project_dir") or "")
+    if project_dir and tenant_ctx.get("is_cloud_mode"):
+        project_dir = validate_tenant_project_path(project_dir, tenant_ctx)
     old_rel_path = data.get("old_rel_path") or ""
     new_rel_path = data.get("new_rel_path") or ""
     return rename_project_fs_item(
@@ -908,9 +1203,9 @@ def api_rename_project_fs_item(data: dict, request: Request):
 def api_delete_project_fs_item(data: dict, request: Request):
     from core.project_manager import delete_project_fs_item
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
-    project_dir = data.get("project_dir") or ""
-    if project_dir:
-        assert_tenant_owns_project_path(tenant_ctx, project_dir)
+    project_dir = sanitize_user_project_dir(data.get("project_dir") or "")
+    if project_dir and tenant_ctx.get("is_cloud_mode"):
+        project_dir = validate_tenant_project_path(project_dir, tenant_ctx)
     rel_path = data.get("rel_path") or ""
     return delete_project_fs_item(
         project_dir=project_dir or None,
@@ -921,12 +1216,9 @@ def api_delete_project_fs_item(data: dict, request: Request):
 @app.get("/api/image/default_top")
 def get_top_img():
     active_dir = load_settings().get("workspace", {}).get("active_project_dir", "")
-    candidates = [
-        os.path.join(active_dir, "hardware", "out", "render_3d_top.png") if active_dir else "",
-        os.path.join(os.path.dirname(os.path.dirname(__file__)), "workspaces", "smart-env-alarm-01", "hardware", "out", "render_3d_top.png"),
-    ]
-    for p in candidates:
-        if p and os.path.exists(p):
+    if active_dir:
+        p = os.path.join(active_dir, "hardware", "out", "render_3d_top.png")
+        if os.path.exists(p):
             return FileResponse(p)
     raise HTTPException(status_code=404)
 
@@ -934,12 +1226,9 @@ def get_top_img():
 @app.get("/api/image/default_bottom")
 def get_bot_img():
     active_dir = load_settings().get("workspace", {}).get("active_project_dir", "")
-    candidates = [
-        os.path.join(active_dir, "hardware", "out", "render_3d_bottom.png") if active_dir else "",
-        os.path.join(os.path.dirname(os.path.dirname(__file__)), "workspaces", "smart-env-alarm-01", "hardware", "out", "render_3d_bottom.png"),
-    ]
-    for p in candidates:
-        if p and os.path.exists(p):
+    if active_dir:
+        p = os.path.join(active_dir, "hardware", "out", "render_3d_bottom.png")
+        if os.path.exists(p):
             return FileResponse(p)
     raise HTTPException(status_code=404)
 
@@ -964,6 +1253,14 @@ async def run_drc(request: Request):
         except Exception:
             pass
 
+    try:
+        if project_dir:
+            project_dir = sanitize_user_project_dir(project_dir)
+        if board_path:
+            board_path = sanitize_user_file_path(board_path, project_dir=project_dir or None)
+    except (PermissionError, ValueError) as pe:
+        return {"success": False, "error": str(pe)}
+
     if not board_path:
         settings = load_settings()
         active_dir = project_dir or settings.get("workspace", {}).get("active_project_dir", "")
@@ -978,12 +1275,29 @@ async def run_drc(request: Request):
     os.makedirs(out_dir, exist_ok=True)
     drc_json_path = os.path.join(out_dir, "drc.json")
 
-    exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
-    res = subprocess.run(
-        [exe, "pcb", "drc", "--refill-zones", "--save-board", "--format", "json", "-o", drc_json_path, board_path],
-        capture_output=True,
-        text=True
-    )
+    exe = shutil.which("kicad-cli")
+
+    kicad_ok = False
+    res_stdout = ""
+    res_returncode = -1
+    if exe and os.path.exists(exe):
+        try:
+            res = subprocess.run(
+                [exe, "pcb", "drc", "--refill-zones", "--save-board", "--format", "json", "-o", drc_json_path, board_path],
+                capture_output=True,
+                text=True,
+                timeout=30
+            )
+            res_stdout = res.stdout or res.stderr
+            res_returncode = res.returncode
+            kicad_ok = os.path.exists(drc_json_path) and os.path.getsize(drc_json_path) > 10
+        except (FileNotFoundError, Exception):
+            kicad_ok = False
+
+    if not kicad_ok:
+        from core.drc_engine import run_pure_python_drc
+        return run_pure_python_drc(board_path, drc_json_path)
+
     d = json.load(open(drc_json_path, encoding="utf8")) if os.path.exists(drc_json_path) else {}
     violations = d.get("violations", [])
     unconnected = d.get("unconnected_items", [])
@@ -995,33 +1309,38 @@ async def run_drc(request: Request):
         "unconnected": unconnected[:30],
     }
     return {
-        "success": res.returncode == 0,
+        "success": res_returncode == 0,
         "board_path": board_path,
         "violations_count": len(violations),
         "unconnected_count": len(unconnected),
         "violations": violations[:30],
         "unconnected": unconnected[:30],
         "drc": drc_payload,
-        "raw": res.stdout or res.stderr
+        "raw": res_stdout
     }
 
 
 @app.post("/api/verify/render3d")
 def api_render_3d(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    pcb_path = data.get("pcb_path")
-    return render_project_3d(project_dir, pcb_path)
+    try:
+        project_dir = _resolve_safe_pdir(data.get("project_dir"))
+        pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
+        return render_project_3d(project_dir, pcb_path)
+    except (FileNotFoundError, ValueError, PermissionError) as e:
+        return {"success": False, "error": str(e)}
+    except Exception as e:
+        return {"success": False, "error": f"3D 渲染失败: {str(e)}"}
 
 
 @app.post("/api/verify/firmware")
 def api_verify_firmware(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     return verify_project_firmware(project_dir)
 
 
 @app.post("/api/scaffold/firmware")
 def api_scaffold_firmware(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     overwrite = bool(data.get("overwrite", True))
     scaf_res = generate_firmware_scaffold(project_dir, overwrite=overwrite)
     build_res = compile_firmware_to_elf(project_dir)
@@ -1035,7 +1354,7 @@ def api_scaffold_firmware(data: dict):
 
 @app.post("/api/scaffold/hardware")
 def api_scaffold_hardware(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     overwrite = bool(data.get("overwrite", True))
     hw_res = generate_hardware_scaffold(project_dir, overwrite=overwrite)
     render_res = render_project_3d(project_dir, hw_res.get("pcb_path"))
@@ -1049,8 +1368,8 @@ def api_scaffold_hardware(data: dict):
 
 @app.post("/api/scaffold/export")
 def api_scaffold_export(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    pcb_path = data.get("pcb_path")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
     exp_res = export_production_package(project_dir, pcb_path)
     return {
         "success": exp_res.get("success", False),
@@ -1061,8 +1380,8 @@ def api_scaffold_export(data: dict):
 
 @app.post("/api/verify/drc_heal")
 def api_drc_self_heal(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    pcb_path = data.get("pcb_path")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
     if not pcb_path and project_dir:
         pcbs = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
         pcbs.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
@@ -1075,9 +1394,56 @@ def api_drc_self_heal(data: dict):
     }
 
 
+@app.post("/api/verify/full_audit")
+def api_run_full_verification_audit(data: dict):
+    from core.project_manager import run_full_verification_audit
+    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    run_live = bool(data.get("run_live_tools", True))
+    selected_steps = data.get("selected_steps")
+    custom_rules = data.get("custom_rules")
+    auto_heal = bool(data.get("auto_heal", False))
+    return run_full_verification_audit(
+        project_dir=project_dir or None,
+        run_live_tools=run_live,
+        selected_steps=selected_steps if isinstance(selected_steps, list) else None,
+        custom_rules=custom_rules if isinstance(custom_rules, dict) else None,
+        auto_heal=auto_heal
+    )
+
+
+@app.post("/api/verify/custom_rules")
+def api_save_custom_verification_rules(data: dict):
+    from core.project_manager import save_project_custom_verify_rules, run_full_verification_audit
+    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    rules = data.get("custom_rules") or data.get("rules") or {}
+    save_res = save_project_custom_verify_rules(project_dir=project_dir or None, rules=rules)
+    if not save_res.get("success"):
+        return save_res
+    audit_res = run_full_verification_audit(
+        project_dir=project_dir or None,
+        run_live_tools=bool(data.get("run_live_tools", False)),
+        custom_rules=save_res.get("rules")
+    )
+    return {
+        "success": True,
+        "rules": save_res.get("rules"),
+        "audit": audit_res.get("audit"),
+        "detail": audit_res.get("detail")
+    }
+
+
+@app.post("/api/verify/auto_correct")
+def api_auto_correct_project_issues(data: dict):
+    from core.project_manager import auto_correct_project_issues
+    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    scope = data.get("scope") or "all"
+    return auto_correct_project_issues(project_dir=project_dir or None, scope=scope)
+
+
+
 @app.post("/api/pipeline/start")
 def api_start_pipeline(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     mode = data.get("mode", "fast_deterministic")
     override_agents = data.get("agents_map")
     try:
@@ -1102,9 +1468,9 @@ def api_stop_pipeline(pipeline_id: str):
 # ==============================================================================
 @app.post("/api/verify/render2d")
 def api_render_2d_svg(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    pcb_path = data.get("pcb_path")
-    sch_path = data.get("sch_path")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
+    sch_path = sanitize_user_file_path(data["sch_path"], project_dir=project_dir) if data.get("sch_path") else None
     res = render_project_2d_svg(project_dir, pcb_path=pcb_path, sch_path=sch_path)
     return {
         "success": res.get("success", False),
@@ -1115,8 +1481,8 @@ def api_render_2d_svg(data: dict):
 
 @app.post("/api/pcb/export_jlc")
 def api_export_jlcpcb_smt(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    pcb_path = data.get("pcb_path")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
     jlc_res = export_jlcpcb_smt_files(project_dir, pcb_path=pcb_path)
     prod_res = export_production_package(project_dir, pcb_path=pcb_path)
     return {
@@ -1129,8 +1495,8 @@ def api_export_jlcpcb_smt(data: dict):
 
 @app.post("/api/pcb/export_easyeda")
 def api_export_easyeda_pro(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    pcb_path = data.get("pcb_path")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
     res = export_easyeda_pro_package(project_dir, pcb_path=pcb_path)
     return {
         "success": res.get("success", False),
@@ -1141,7 +1507,7 @@ def api_export_easyeda_pro(data: dict):
 
 @app.post("/api/pcb/bom/update")
 def api_update_bom_lcsc(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     reference = data.get("reference", "")
     lcsc_code = data.get("lcsc") or data.get("lcsc_code", "")
     lib_type = data.get("lib_type") or data.get("library_type", "Basic")
@@ -1156,7 +1522,7 @@ def api_update_bom_lcsc(data: dict):
 
 @app.post("/api/pcb/bom/optimize_jlc")
 def api_optimize_bom_jlc_basic(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     res = optimize_bom_to_jlc_basic(project_dir)
     return {
         "success": res.get("success", False),
@@ -1168,7 +1534,7 @@ def api_optimize_bom_jlc_basic(data: dict):
 @app.post("/api/ssot/quick_pinout")
 def api_save_quick_pinout(data: dict):
     """在 PCB 工坊或固件工坊内直接修改共享引脚表 (pinout.json)，自动刷新 bsp_pinout.h 并可选一键重绘 PCB 或重编译固件"""
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     if not project_dir or not os.path.exists(project_dir):
         return {"success": False, "error": "工程目录不存在"}
     cur_detail = get_project_details(project_dir)
@@ -1202,7 +1568,7 @@ def api_save_quick_pinout(data: dict):
 
 @app.get("/api/copilot/history")
 def api_get_copilot_history(project_dir: Optional[str] = Query(None)):
-    pdir = project_dir or load_settings().get("workspace", {}).get("active_project_dir", "")
+    pdir = _resolve_safe_pdir(project_dir)
     return {
         "success": True,
         "project_dir": pdir,
@@ -1210,11 +1576,59 @@ def api_get_copilot_history(project_dir: Optional[str] = Query(None)):
     }
 
 
+def _ensure_user_project_for_action(project_dir: str, hint_text: str = "") -> str:
+    """当前端处于无工程的空白状态而用户直接通过对话/构建输入新需求时，自动初始化一个全新用户工程目录"""
+    if project_dir:
+        project_dir = sanitize_user_project_dir(project_dir)
+    if project_dir and os.path.exists(project_dir):
+        return project_dir
+    import re
+    import time
+    default_ws_root = load_settings().get("workspace", {}).get("projects_root") or os.path.join(PLATFORM_ROOT, "workspaces")
+    os.makedirs(default_ws_root, exist_ok=True)
+    m_name = re.search(r"([A-Za-z][A-Za-z0-9_-]{3,28})", hint_text or "")
+    slug = (m_name.group(1).lower() if m_name and m_name.group(1).lower() not in ("pinout", "drc", "gcc", "bom", "skill", "pcb", "c99") else f"user-project-{time.strftime('%m%d-%H%M')}")
+    out_dir = sanitize_user_project_dir(os.path.join(default_ws_root, slug), allow_create=True)
+    os.makedirs(os.path.join(out_dir, "hardware", "out"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "firmware", "App"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "firmware", "Drivers"), exist_ok=True)
+    os.makedirs(os.path.join(out_dir, "docs"), exist_ok=True)
+    spec_file = os.path.join(out_dir, "spec.json")
+    pinout_file = os.path.join(out_dir, "pinout.json")
+    if not os.path.exists(spec_file):
+        init_spec = {
+            "project_name": slug.upper(),
+            "project_summary": (hint_text or "用户自定义新建软硬件协同项目")[:120],
+            "mechanical": {"width_mm": 50.0, "height_mm": 35.0, "thickness_mm": 1.6, "layers": 2, "fillet_mm": 1.5},
+            "power": {"input_source": "5V / 3.3V", "operating_voltage": "3.3V", "boost_or_buck": "LDO 稳压", "protection": ["ESD 防护"]},
+            "mcu": {"model": "STM32G030F6P6", "package": "TSSOP-20", "debug_interface": "SWD"},
+            "peripherals": []
+        }
+        with open(spec_file, "w", encoding="utf8") as f:
+            json.dump(init_spec, f, indent=2, ensure_ascii=False)
+    if not os.path.exists(pinout_file):
+        init_pinout = [
+            {"pin": "PA0", "net_name": "USER_IO0", "function": "GPIO_Input", "description": "用户自定义信号输入"},
+            {"pin": "PA1", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "状态指示输出"},
+            {"pin": "PA13", "net_name": "SWDIO", "function": "SYS_SWDIO", "description": "SWD 调试数据接口"},
+            {"pin": "PA14", "net_name": "SWCLK", "function": "SYS_SWCLK", "description": "SWD 调试时钟接口"}
+        ]
+        with open(pinout_file, "w", encoding="utf8") as f:
+            json.dump(init_pinout, f, indent=2, ensure_ascii=False)
+    sync_project_bsp_header(out_dir)
+    register_project_dir(out_dir)
+    settings = load_settings()
+    settings.setdefault("workspace", {})["active_project_dir"] = out_dir
+    save_settings(settings)
+    return out_dir
+
+
 @app.post("/api/copilot/chat")
 def api_copilot_chat(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
-    module = data.get("module", "pcb")
+    raw_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
     message = data.get("message", "")
+    project_dir = _ensure_user_project_for_action(raw_dir, message)
+    module = data.get("module", "pcb")
     engine_type = data.get("engine_type") or data.get("engine", "llm")
     agent_id = data.get("agent_id", "antigravity")
     active_file_path = data.get("active_file_path", "")
@@ -1236,14 +1650,14 @@ def api_copilot_chat(data: dict):
 
 @app.post("/api/copilot/rollback")
 def api_copilot_rollback(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     snapshot_id = data.get("snapshot_id", "")
     return rollback_copilot_snapshot(project_dir=project_dir, snapshot_id=snapshot_id)
 
 
 @app.post("/api/copilot/clear")
 def api_copilot_clear(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     module = data.get("module", "all")
     return clear_copilot_history(project_dir=project_dir, module=module)
 
@@ -1252,7 +1666,7 @@ def api_copilot_clear(data: dict):
 def api_firmware_simulate(data: dict, request: Request):
     tenant_ctx = resolve_request_tenant(request, require_auth_if_cloud=True)
     from core.firmware_simulator import run_firmware_simulation
-    raw_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    raw_dir = _resolve_safe_pdir(data.get("project_dir"))
     project_dir = validate_tenant_project_path(raw_dir, tenant_ctx) if tenant_ctx.get("is_cloud_mode") else raw_dir
     adc_mv = int(data.get("adc_mv", 1200))
     temp_c = float(data.get("temp_c", 26.5))
@@ -1269,6 +1683,238 @@ def api_firmware_simulate(data: dict, request: Request):
         ticks=ticks,
         custom_c_code=custom_c_code
     )
+
+
+# ==============================================================================
+# v3.0 专业通用底座 API：双轨元器件库、验证子电路积木、原理图 ERC、自动布线、桌面 KiCad 无损同步与 PlatformIO 多架构引擎
+# ==============================================================================
+
+@app.get("/api/library/status")
+def api_library_status():
+    from core.component_library import get_library_status_summary
+    st = get_library_status_summary()
+    st["lcsc_cached_footprints_count"] = st.get("lcsc_cached_count", 0)
+    return {"success": True, **st}
+
+
+@app.post("/api/library/search")
+def api_library_search(data: dict):
+    from core.component_library import search_local_kicad_libraries
+    query = str(data.get("query") or "").strip()
+    limit = int(data.get("limit", 30))
+    return search_local_kicad_libraries(query=query, limit=limit)
+
+
+@app.post("/api/library/fetch_lcsc")
+def api_library_fetch_lcsc(data: dict):
+    from core.component_library import fetch_lcsc_component, ensure_project_lib_tables
+    lcsc_id = str(data.get("lcsc_id") or "").strip()
+    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    res = fetch_lcsc_component(lcsc_id)
+    if res.get("success") and project_dir and os.path.isdir(project_dir):
+        ensure_project_lib_tables(project_dir)
+    return res
+
+
+@app.post("/api/library/custom_dirs")
+def api_library_custom_dirs(data: dict):
+    from core.component_library import add_custom_kicad_lib_dir, get_custom_kicad_lib_dirs, ensure_project_lib_tables
+    dirs_to_add = data.get("dirs") or data.get("symbol_dirs") or data.get("footprint_dirs") or []
+    last_res = {"success": True, "custom_lib_dirs": get_custom_kicad_lib_dirs()}
+    for d in dirs_to_add:
+        if str(d).strip():
+            last_res = add_custom_kicad_lib_dir(str(d).strip())
+    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    if project_dir and os.path.isdir(project_dir):
+        ensure_project_lib_tables(project_dir)
+    return last_res
+
+
+@app.get("/api/hardware/circuit_blocks")
+def api_hardware_circuit_blocks(project_dir: Optional[str] = None):
+    from core.circuit_blocks import VERIFIED_CIRCUIT_BLOCKS, infer_active_circuit_blocks
+    pdir = _resolve_safe_pdir(project_dir)
+    spec, pinout = {}, []
+    if pdir and os.path.isdir(pdir):
+        sf = os.path.join(pdir, "spec.json")
+        pf = os.path.join(pdir, "pinout.json")
+        if os.path.isfile(sf):
+            try:
+                spec = json.load(open(sf, "r", encoding="utf8"))
+            except Exception:
+                pass
+        if os.path.isfile(pf):
+            try:
+                pinout = json.load(open(pf, "r", encoding="utf8"))
+            except Exception:
+                pass
+    active_ids = infer_active_circuit_blocks(spec, pinout)
+    return {
+        "success": True,
+        "blocks": VERIFIED_CIRCUIT_BLOCKS,
+        "active_blocks": active_ids,
+    }
+
+
+@app.post("/api/hardware/apply_blocks")
+def api_hardware_apply_blocks(data: dict):
+    from core.autorouter import synthesize_or_update_real_pcb
+    from core.scaffold_generator import render_project_2d_svg
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "未找到当前激活工程目录"}
+    block_ids = data.get("circuit_blocks") or []
+    sf = os.path.join(project_dir, "spec.json")
+    pf = os.path.join(project_dir, "pinout.json")
+    spec = json.load(open(sf, "r", encoding="utf8")) if os.path.isfile(sf) else {}
+    pinout = json.load(open(pf, "r", encoding="utf8")) if os.path.isfile(pf) else []
+    spec["circuit_blocks"] = [str(b).strip() for b in block_ids if str(b).strip()]
+    with open(sf, "w", encoding="utf8") as f:
+        json.dump(spec, f, indent=2, ensure_ascii=False)
+
+    res = synthesize_or_update_real_pcb(
+        project_dir=project_dir,
+        spec=spec,
+        pinout=pinout,
+        preserve_existing_placement=True,
+        run_autoroute=True,
+        overwrite_sch=True,
+    )
+    try:
+        render_project_2d_svg(project_dir, pcb_path=res.get("pcb_path"), sch_path=res.get("sch_path"))
+        render_project_3d(project_dir, res.get("pcb_path"))
+    except Exception:
+        pass
+    return {
+        "success": True,
+        "result": res,
+        "detail": get_project_details(project_dir),
+    }
+
+
+@app.post("/api/hardware/erc")
+def api_hardware_erc(data: dict):
+    from core.circuit_blocks import run_kicad_sch_erc
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "未找到有效工程目录"}
+    erc_res = run_kicad_sch_erc(project_dir)
+    return {
+        "success": erc_res.get("ran", False),
+        "erc": erc_res,
+        "detail": get_project_details(project_dir),
+    }
+
+
+@app.post("/api/hardware/autoroute")
+def api_hardware_autoroute(data: dict):
+    from core.autorouter import run_freerouting_autoroute, record_desktop_kicad_sync_baseline
+    from core.scaffold_generator import render_project_2d_svg
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else ""
+    if not pcb_path and project_dir:
+        cands = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
+        cands.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
+        pcb_path = cands[0] if cands else ""
+    if not pcb_path or not os.path.isfile(pcb_path):
+        return {"success": False, "error": "当前工程尚未生成 .kicad_pcb 文件"}
+
+    max_passes = int(data.get("max_passes", 15))
+    force_fallback = bool(data.get("force_fallback", False))
+    try:
+        route_res = run_freerouting_autoroute(pcb_path=pcb_path, max_passes=max_passes, force_fallback=force_fallback)
+    except Exception:
+        from core.autorouter import run_pure_python_grid_astar_autoroute
+        route_res = run_pure_python_grid_astar_autoroute(pcb_path)
+    if route_res.get("success") and project_dir:
+        try:
+            render_project_2d_svg(project_dir, pcb_path=pcb_path)
+            render_project_3d(project_dir, pcb_path)
+            record_desktop_kicad_sync_baseline(project_dir)
+        except Exception:
+            pass
+    return {
+        "success": route_res.get("success", False),
+        "autoroute": route_res,
+        "detail": get_project_details(project_dir) if project_dir else None,
+    }
+
+
+@app.post("/api/hardware/sync_kicad")
+def api_hardware_sync_kicad(data: dict):
+    from core.autorouter import sync_from_desktop_kicad
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "工程目录不存在"}
+    sync_res = sync_from_desktop_kicad(project_dir)
+    return {
+        "success": sync_res.get("success", False),
+        "sync": sync_res,
+        "detail": get_project_details(project_dir),
+    }
+
+
+@app.post("/api/hardware/open_desktop_kicad")
+def api_open_desktop_kicad(data: dict):
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "工程目录不存在"}
+    hw_dir = os.path.join(project_dir, "hardware")
+    pros = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pro")))
+    pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
+    target = pros[0] if pros else (pcbs[0] if pcbs else "")
+    if not target:
+        return {"success": False, "error": "尚未生成 KiCad 工程文件 (.kicad_pro / .kicad_pcb)"}
+    kicad_app = "/Applications/KiCad/KiCad.app"
+    if not os.path.exists(kicad_app):
+        return {"success": False, "error": "未在 /Applications/KiCad/KiCad.app 检测到桌面版 KiCad"}
+    subprocess.Popen(["open", "-a", kicad_app, target])
+    return {"success": True, "opened": target}
+
+
+@app.get("/api/firmware/pio_status")
+def api_firmware_pio_status(project_dir: Optional[str] = None):
+    from core.pio_engine import get_pio_status
+    pdir = _resolve_safe_pdir(project_dir)
+    return {"success": True, **get_pio_status(pdir)}
+
+
+@app.post("/api/firmware/pio_generate")
+def api_firmware_pio_generate(data: dict):
+    from core.pio_engine import generate_platformio_project
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    overwrite = bool(data.get("overwrite", True))
+    res = generate_platformio_project(project_dir, overwrite=overwrite)
+    return {
+        "success": res.get("success", False),
+        "pio": res,
+        "detail": get_project_details(project_dir) if project_dir else None,
+    }
+
+
+@app.post("/api/firmware/pio_build")
+def api_firmware_pio_build(data: dict):
+    from core.pio_engine import build_with_platformio_or_gcc
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    engine = str(data.get("engine") or "auto")
+    res = build_with_platformio_or_gcc(project_dir, engine=engine)
+    return {
+        "success": res.get("success", False),
+        "build": res,
+        "detail": get_project_details(project_dir) if project_dir else None,
+    }
+
+
+@app.post("/api/firmware/pio_install_lib")
+def api_firmware_pio_install_lib(data: dict):
+    from core.pio_engine import install_pio_library
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    lib_spec = str(data.get("lib_spec") or "").strip()
+    res = install_pio_library(project_dir, lib_spec)
+    return {
+        **res,
+        "detail": get_project_details(project_dir) if project_dir else None,
+    }
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
