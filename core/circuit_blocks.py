@@ -130,7 +130,44 @@ def get_mcu_physical_pin_map(mcu_model: str, mcu_pkg: str, pinout: List[Dict[str
     pkg_up = str(mcu_pkg or "").upper()
     model_up = str(mcu_model or "").upper()
 
-    if "LQFP-48" in pkg_up or "QFN-48" in pkg_up or "F103" in model_up or "F401" in model_up:
+    if "ESP32-C3" in model_up or "ESP32C3" in model_up:
+        total_pads = 41
+        std_map = {
+            "1": "GND", "2": "GND_2", "3": "+3V3", "5": "GPIO2", "6": "GPIO3",
+            "8": "EN", "11": "GPIO0", "12": "GPIO1", "13": "GND_3",
+            "15": "GPIO4", "16": "GPIO5", "17": "GPIO6", "18": "GPIO7",
+            "19": "GPIO8", "20": "GPIO9", "22": "GPIO10", "24": "GPIO18",
+            "25": "GPIO19", "27": "GPIO20", "28": "GPIO21", "33": "GND_4", "41": "GND_EP"
+        }
+        pwr_pads = {"1": "GND", "2": "GND", "3": "+3V3", "8": "NRST", "13": "GND", "33": "GND", "41": "GND"}
+    elif "RP2040" in model_up or "RP2040" in pkg_up:
+        total_pads = 56
+        std_map = {
+            "1": "IOVDD_1", "2": "GP0", "3": "GP1", "4": "GP2", "5": "GP3",
+            "6": "GP4", "7": "GP5", "8": "GP6", "9": "GP7", "10": "IOVDD_2",
+            "11": "GP8", "12": "GP9", "13": "GP10", "14": "GP11", "15": "GP12",
+            "16": "GP13", "17": "GP14", "18": "GP15", "19": "TESTEN", "20": "XIN",
+            "21": "XOUT", "22": "IOVDD_3", "23": "DVDD_1", "24": "SWCLK", "25": "SWD",
+            "26": "RUN", "27": "GP16", "28": "GP17", "29": "GP18", "30": "GP19",
+            "31": "GP20", "32": "GP21", "33": "IOVDD_4", "34": "GP22", "35": "GP23",
+            "36": "GP24", "37": "GP25", "38": "GP26", "39": "GP27", "40": "GP28",
+            "41": "GP29", "42": "IOVDD_5", "43": "ADC_AVDD", "44": "VREG_IN", "45": "VREG_VOUT",
+            "46": "USB_DM", "47": "USB_DP", "48": "USB_VDD", "49": "IOVDD_6", "50": "DVDD_2",
+            "51": "QSPI_SD3", "52": "QSPI_SCLK", "53": "QSPI_CS0", "54": "QSPI_SD0",
+            "55": "QSPI_SD2", "56": "QSPI_SD1", "57": "GND"
+        }
+        pwr_pads = {"1": "+3V3", "10": "+3V3", "22": "+3V3", "33": "+3V3", "42": "+3V3", "43": "+3V3", "49": "+3V3", "26": "NRST", "57": "GND"}
+    elif "CH32V" in model_up or "CH32V003" in model_up:
+        total_pads = 20
+        std_map = {
+            "1": "PD4", "2": "PD5", "3": "PD6", "4": "PD7",
+            "5": "PA1", "6": "PA2", "7": "VSS", "8": "VDD",
+            "9": "PC0", "10": "PC1", "11": "PC2", "12": "PC3",
+            "13": "PC4", "14": "PC5", "15": "PC6", "16": "PC7",
+            "17": "PD0", "18": "PD1", "19": "PD2", "20": "PD3"
+        }
+        pwr_pads = {"4": "NRST", "7": "GND", "8": "+3V3"}
+    elif "LQFP-48" in pkg_up or "QFN-48" in pkg_up or "F103" in model_up or "F401" in model_up:
         total_pads = 48
         # STM32 LQFP-48 权威物理引脚映射（VDD/VSS/NRST/BOOT0/GPIO）
         std_map = {
@@ -166,7 +203,16 @@ def get_mcu_physical_pin_map(mcu_model: str, mcu_pkg: str, pinout: List[Dict[str
         pwr_pads = {"4": "NRST", "5": "+3V3", "16": "GND"}
 
     # 建立名称反查表
-    label_to_pad = {lbl.upper(): pnum for pnum, lbl in std_map.items()}
+    label_to_pad = {}
+    for pnum, lbl in std_map.items():
+        lbl_u = lbl.upper()
+        label_to_pad[lbl_u] = pnum
+        if lbl_u.startswith("GPIO"):
+            label_to_pad[lbl_u.replace("GPIO", "GP")] = pnum
+            label_to_pad[lbl_u.replace("GPIO", "IO")] = pnum
+        elif lbl_u.startswith("GP"):
+            label_to_pad[lbl_u.replace("GP", "GPIO")] = pnum
+            label_to_pad[lbl_u.replace("GP", "IO")] = pnum
     result: Dict[str, Tuple[str, str]] = {}
 
     # 先填入电源与复位引脚

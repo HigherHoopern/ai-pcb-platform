@@ -947,8 +947,8 @@ def export_jlcpcb_smt_files(project_dir: str, pcb_path: Optional[str] = None) ->
     jlc_bom_rows = []
 
     for blk in fp_blocks:
-        m_fp = re.match(r'^"([^"]+)"', blk.strip())
-        fp_full = m_fp.group(1) if m_fp else "Package:0603"
+        m_fp = re.match(r'^(?:"([^"]+)"|([^\s()]+))', blk.strip())
+        fp_full = (m_fp.group(1) or m_fp.group(2)) if m_fp else "Package:0603"
         fp_short = fp_full.split(":")[-1] if ":" in fp_full else fp_full
 
         m_layer = re.search(r'\(layer\s+"([^"]+)"\)', blk[:300])

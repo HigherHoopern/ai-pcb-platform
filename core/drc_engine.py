@@ -80,20 +80,24 @@ def _extract_pcb_elements(pcb_path: str) -> Dict[str, Any]:
             "net": int(m.group(7))
         })
 
-    # 3. 提取过孔 (via (at x y) (size s) (drill d) (layers "..." "...") (net id) ...)
+    # 3. 提取过孔 (via ... (at x y) ... (size s) ... (drill d) ...)
     vias = []
-    via_regex = re.compile(
-        r'\(via\s+(?:locked\s+)?\(at\s+([\-0-9.]+)\s+([\-0-9.]+)\)\s+\(size\s+([\-0-9.]+)\)\s+\(drill\s+([\-0-9.]+)\)'
-        r'(?:\s+\(layers\s+"[^"]+"\s+"[^"]+"\))?\s+\(net\s+(\d+)\)'
-    )
-    for m in via_regex.finditer(content):
-        vias.append({
-            "pos": (float(m.group(1)), float(m.group(2))),
-            "size": float(m.group(3)),
-            "drill": float(m.group(4)),
-            "net": int(m.group(5)),
-            "uuid": str(uuid.uuid4())
-        })
+    via_blocks = re.findall(r'\(via\b[\s\S]*?\n\s*\)', content)
+    for blk in via_blocks:
+        m_at = re.search(r'\(at\s+([\-0-9.]+)\s+([\-0-9.]+)', blk)
+        m_sz = re.search(r'\(size\s+([\-0-9.]+)\)', blk)
+        m_dr = re.search(r'\(drill\s+([\-0-9.]+)\)', blk)
+        m_nt = re.search(r'\(net\s+(\d+|"[^"]+")\)', blk)
+        if m_at and m_sz and m_dr:
+            net_val = m_nt.group(1).strip('"') if m_nt else "0"
+            net_id = int(net_val) if net_val.isdigit() else 0
+            vias.append({
+                "pos": (float(m_at.group(1)), float(m_at.group(2))),
+                "size": float(m_sz.group(1)),
+                "drill": float(m_dr.group(1)),
+                "net": net_id,
+                "uuid": str(uuid.uuid4())
+            })
 
     # 4. 提取元器件焊盘
     # 逐个查找 (footprint "..." ... (at fx fy [rot]) ... (pad ...))

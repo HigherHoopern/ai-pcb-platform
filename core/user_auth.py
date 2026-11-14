@@ -512,6 +512,11 @@ def ensure_user_workspace_initialized(username: str) -> str:
                     dirs_exist_ok=True,
                     ignore=shutil.ignore_patterns(".sim_build", ".copilot_snapshots", "__pycache__", "*.pyc", ".DS_Store"),
                 )
+                try:
+                    from core.autorouter import record_desktop_kicad_sync_baseline
+                    record_desktop_kicad_sync_baseline(starter_dest)
+                except Exception:
+                    pass
             else:
                 os.makedirs(os.path.join(starter_dest, "hardware", "out"), exist_ok=True)
                 os.makedirs(os.path.join(starter_dest, "firmware", "App"), exist_ok=True)

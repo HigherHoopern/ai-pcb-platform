@@ -2133,12 +2133,8 @@
       <!-- 主工作区 -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div class="lg:col-span-8 studio-main-col space-y-3">
-          <div id="rev-drc-summary" class="px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-800"></div>
-          <div id="rev-gerber-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between text-xs"></div>
-          <div id="rev-bundle-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-indigo-500/30 flex items-center justify-between text-xs"></div>
-
           <!-- 4 合 1 硬件主画布 -->
-          <div class="glass-card rounded-xl p-4 space-y-3 border border-slate-800/90">
+          <div id="rev-canvas-container" class="glass-card rounded-xl p-4 space-y-3 border border-slate-800/90">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" id="btn-pcb-canvas-3d" onclick="switchPcbCanvasView('3d')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition">
@@ -2249,6 +2245,22 @@
               </div>
             </div>
           </div>
+
+          <div id="rev-gerber-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between text-xs"></div>
+          <div id="rev-bundle-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-indigo-500/30 flex items-center justify-between text-xs"></div>
+
+          <!-- DRC 诊断折叠抽屉 -->
+          <details id="rev-drc-drawer" class="group rounded-xl bg-slate-950/90 border border-slate-800 transition" open>
+            <summary class="px-3.5 py-2 text-xs font-semibold text-slate-300 cursor-pointer flex items-center justify-between select-none">
+              <span class="flex items-center gap-1.5">
+                <i class="fa-solid fa-triangle-exclamation text-amber-400"></i> DRC / ERC 几何规则诊断
+              </span>
+              <span class="text-slate-500 text-[10px] group-open:rotate-180 transition-transform">
+                <i class="fa-solid fa-chevron-down"></i>
+              </span>
+            </summary>
+            <div id="rev-drc-summary" class="px-3.5 pb-2.5 pt-1 border-t border-slate-800/60"></div>
+          </details>
         </div>
 
         <!-- 右 4 列 (默认由 CSS 隐藏，统一收敛至右侧可折叠维吉尔栏，保留 DOM 兼容) -->
@@ -3903,8 +3915,8 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
         <span id="sb-llm-model-text">模型: 加载中...</span>
       </button>
 
-      <!-- 4. 云端/本地授权配置 -->
-      <button type="button" id="header-cloud-mode-badge" onclick="openCloudLicenseModal()" class="statusbar-btn hidden sm:inline-flex" title="点击配置本地模式或云端授权码">
+      <!-- 4. 云端/本地授权配置 (Web 模式隐藏) -->
+      <button type="button" id="header-cloud-mode-badge" onclick="openCloudLicenseModal()" class="statusbar-btn hidden" style="display:none;" title="授权设置">
         <i class="fa-solid fa-cloud text-slate-400 text-[10px]"></i>
         <span id="header-cloud-mode-text">本地模式</span>
       </button>
@@ -4013,13 +4025,15 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
 
       <!-- 底部操作栏 -->
       <div class="flex items-center justify-between pt-2 border-t border-slate-800">
-        <button type="button" onclick="closeOpenFolderModal(); promptCreateNewProject();" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-plus text-[10px]"></i> 新建工程
-        </button>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="closeActiveWorkspaceFolder()" id="btn-close-active-folder" class="hidden px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 text-xs transition">
-            关闭当前目录
+          <button type="button" onclick="closeOpenFolderModal(); promptCreateNewProject();" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-plus text-[10px]"></i> 新建工程
           </button>
+          <button type="button" onclick="closeActiveWorkspaceFolder()" id="btn-close-active-folder" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 border border-rose-800/50 text-xs transition">
+            <i class="fa-solid fa-folder-minus mr-1"></i> 关闭当前目录
+          </button>
+        </div>
+        <div>
           <button type="button" onclick="closeOpenFolderModal()" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
             关闭
           </button>

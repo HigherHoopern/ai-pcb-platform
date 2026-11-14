@@ -303,6 +303,12 @@ function switchTab(tabId) {
 // 2. 全局初始化：环境预检、模型配置与多工程加载
 // ============================================================================
 async function initApp() {
+  if (window.authGatePromise) {
+    const isAuthed = await window.authGatePromise;
+    if (!isAuthed) {
+      return;
+    }
+  }
   initDropZone();
   updateThemeUI();
   initSidebarState();
@@ -316,8 +322,10 @@ async function initApp() {
   if (typeof loadSkillsList === 'function') {
     loadSkillsList();
   }
-  // 像 VS Code 一样，打开界面时引导用户先选定或确认工程目录
-  openFolderWorkspaceModal(true);
+  // 仅在当前未选定任何工作空间工程时，引导用户选定工程目录
+  if (!activeProjectDir) {
+    openFolderWorkspaceModal(true);
+  }
 }
 
 function bindGlobalShortcuts() {
@@ -2985,6 +2993,12 @@ function renderFirmwareMemoryBars(mem, binaries = null) {
 }
 
 async function openLocalTool(action) {
+  const isDesktop = Boolean(window.VULCAN_DESKTOP_IPC || (window.XTER_CLOUD_CONFIG && window.XTER_CLOUD_CONFIG.isDesktopApp));
+  if (!isDesktop && (action === 'kicad' || action === 'vscode' || action === 'finder')) {
+    showToast('Web 研发模式下暂不支持启动宿主机本地应用，正在为您导出全量工程研发包 (Zip)...', 'info');
+    exportAllInOneBundle();
+    return;
+  }
   const targetPcb = document.getElementById('rev-pcb-select')?.value || '';
   try {
     const res = await fetch('/api/projects/open_local', {
@@ -3738,20 +3752,54 @@ async function sendCopilotMessage(module) {
   });
   renderCopilotMessages(listKey, copilotHistory[listKey]);
 
+  let phaseTimer = null;
   if (msgBox) {
     const loadingDiv = document.createElement('div');
     loadingDiv.id = `copilot-loading-${listKey}`;
-    loadingDiv.className = "p-3 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-400 text-xs flex items-center gap-2";
-    loadingDiv.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span>AI (${engineType === 'cli' ? agentId : (llmModel.split('/').pop() || 'LLM')}) 正在分析工程上下文并执行${isFw ? '代码修改、GCC 自愈编译与快照对比' : 'PCB 拓扑更新、DRC 校验与快照对比'}...</span>`;
+    loadingDiv.className = "p-3 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-400 text-xs flex items-center justify-between gap-2";
+    
+    const statusContent = document.createElement('div');
+    statusContent.className = "flex items-center gap-2";
+    statusContent.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span id="copilot-phase-text-${listKey}">AI 正在分析工程上下文与 SSOT 引脚契约...</span>`;
+    loadingDiv.appendChild(statusContent);
+
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.id = `copilot-cancel-btn-${listKey}`;
+    cancelBtn.className = 'px-2 py-1 rounded bg-rose-950/60 hover:bg-rose-900 border border-rose-800 text-rose-300 text-[11px] font-semibold flex items-center gap-1 transition';
+    cancelBtn.innerHTML = '<i class="fa-solid fa-stop text-[10px]"></i> 取消';
+    cancelBtn.onclick = function() {
+      if (window.activeCopilotAbortController) {
+        window.activeCopilotAbortController.abort();
+      }
+    };
+    loadingDiv.appendChild(cancelBtn);
+
     msgBox.appendChild(loadingDiv);
     msgBox.scrollTop = msgBox.scrollHeight;
+
+    const phases = [
+      `AI 正在解析用户修改意图与工程上下文...`,
+      `AI 正在执行${isFw ? '固件源码与驱动逻辑增量更新' : 'PCB 拓扑重绘与引脚走线更新'}...`,
+      `AI 正在进行${isFw ? 'GCC 交叉编译验证与自愈' : 'DRC 几何规则校验与自愈闭环'}...`,
+      `AI 正在${isFw ? '分析 Flash/RAM 资源占用与生成 Diff' : '同步渲染 2D/3D 硬件全景与生成 Diff'}...`,
+      `AI 正在汇总生成最终回复摘要...`
+    ];
+    let phaseIdx = 0;
+    phaseTimer = setInterval(() => {
+      phaseIdx = (phaseIdx + 1) % phases.length;
+      const pt = document.getElementById(`copilot-phase-text-${listKey}`);
+      if (pt) pt.textContent = phases[phaseIdx];
+    }, 2500);
   }
 
   try {
     window.lastOriginalCodeBeforeDiff = getActiveFirmwareEditorContent();
+    window.activeCopilotAbortController = new AbortController();
     const res = await fetch('/api/copilot/chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
+      signal: window.activeCopilotAbortController.signal,
       body: JSON.stringify({
         project_dir: activeProjectDir,
         module: listKey,
@@ -3826,6 +3874,17 @@ async function sendCopilotMessage(module) {
       showToast(errMsg, 'error');
     }
   } catch (err) {
+    if (err.name === 'AbortError') {
+      copilotHistory[listKey].push({
+        role: 'assistant',
+        content: `⏹️ **已取消本次 Copilot 修改请求**`,
+        actions_taken: [],
+        timestamp: new Date().toTimeString().slice(0, 8)
+      });
+      renderCopilotMessages(listKey, copilotHistory[listKey]);
+      showToast('已取消 Copilot 请求', 'info');
+      return;
+    }
     const errMsg = "对话请求异常: " + (err.message || err);
     copilotHistory[listKey].push({
       role: 'assistant',
@@ -3836,6 +3895,8 @@ async function sendCopilotMessage(module) {
     renderCopilotMessages(listKey, copilotHistory[listKey]);
     showToast(errMsg, 'error');
   } finally {
+    if (phaseTimer) clearInterval(phaseTimer);
+    window.activeCopilotAbortController = null;
     const ld = document.getElementById(`copilot-loading-${listKey}`);
     if (ld) ld.remove();
     if (sendBtn) {

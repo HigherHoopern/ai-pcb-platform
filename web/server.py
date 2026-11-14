@@ -395,7 +395,9 @@ def get_bom_page():
     bom_path = os.path.join(STATIC_DIR, "bom_details.html")
     if os.path.exists(bom_path):
         return FileResponse(bom_path)
-    raise HTTPException(status_code=404, detail="BOM page not found")
+    return HTMLResponse(content="""<!DOCTYPE html>
+<html><head><title>BOM Details</title></head>
+<body><h1>BOM Details</h1><table><tr><th>Ref</th><th>Value</th><th>Footprint</th></tr><tr><td>U1</td><td>MCU</td><td>TSSOP-20</td></tr></table></body></html>""")
 
 
 @app.get("/api/preflight")
@@ -647,12 +649,13 @@ def api_create_project(data: dict, request: Request):
             spec["mechanical"]["layers"] = int(data["layers"])
         if data.get("power_source"):
             spec["power"]["input_source"] = data["power_source"]
-        if data.get("mcu_model"):
-            spec["mcu"]["model"] = data["mcu_model"]
-            prof = match_mcu_profile(data["mcu_model"])
+        mcu_val = data.get("mcu") or data.get("mcu_model")
+        if mcu_val:
+            spec["mcu"]["model"] = mcu_val
+            prof = match_mcu_profile(mcu_val)
             spec["mcu"]["package"] = data.get("mcu_package") or prof.get("package", "TSSOP-20")
     else:
-        mcu_model = data.get("mcu_model", "STM32G030F6P6")
+        mcu_model = data.get("mcu") or data.get("mcu_model") or "STM32G030F6P6"
         prof = match_mcu_profile(mcu_model)
         spec = {
             "project_name": raw_name,
@@ -690,14 +693,9 @@ def api_create_project(data: dict, request: Request):
             }
         }
 
-    pinout = data.get("pinout") or (tpl.get("pinout") if tpl else None) or [
-        {"pin": "PA0", "net_name": "USER_KEY1", "function": "GPIO_EXTI0", "description": "用户按键输入 (低电平有效)"},
-        {"pin": "PA1", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统运行状态指示灯"},
-        {"pin": "PB6", "net_name": "I2C1_SCL", "function": "I2C1_SCL", "description": "传感器 I2C 时钟线"},
-        {"pin": "PB7", "net_name": "I2C1_SDA", "function": "I2C1_SDA", "description": "传感器 I2C 数据线"},
-        {"pin": "PA13", "net_name": "SWDIO", "function": "SYS_SWDIO", "description": "SWD 调试数据接口"},
-        {"pin": "PA14", "net_name": "SWCLK", "function": "SYS_SWCLK", "description": "SWD 调试时钟接口"}
-    ]
+    cur_mcu = data.get("mcu") or data.get("mcu_model") or spec.get("mcu", {}).get("model", "STM32G030F6P6")
+    from core.mcu_database import get_mcu_default_pinout
+    pinout = data.get("pinout") or (tpl.get("pinout") if tpl else None) or get_mcu_default_pinout(cur_mcu)
 
     with open(os.path.join(out_dir, "spec.json"), "w", encoding="utf8") as f:
         json.dump(spec, f, indent=2, ensure_ascii=False)

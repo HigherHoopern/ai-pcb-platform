@@ -20,6 +20,7 @@
   const _authGatePromise = new Promise(function (resolve) {
     _resolveAuthGate = resolve;
   });
+  window.authGatePromise = _authGatePromise;
 
   function isAuthEndpoint(urlStr) {
     return (
@@ -181,6 +182,38 @@
       } else {
         dispCard.classList.remove('hidden');
       }
+    }
+
+    // 普通用户只读锁定系统设置 pane-config
+    const paneConfig = document.getElementById('pane-config');
+    if (paneConfig) {
+      const inputs = paneConfig.querySelectorAll('input, select, textarea');
+      inputs.forEach(el => {
+        el.disabled = !isAdmin;
+      });
+      const saveBtn = paneConfig.querySelector('button[onclick*="saveGlobalPlatformConfig"]');
+      if (saveBtn) {
+        saveBtn.classList.toggle('hidden', !isAdmin);
+      }
+      let roBanner = document.getElementById('pane-config-readonly-banner');
+      if (!isAdmin) {
+        if (!roBanner) {
+          roBanner = document.createElement('div');
+          roBanner.id = 'pane-config-readonly-banner';
+          roBanner.className = 'p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-center gap-2 mb-4';
+          roBanner.innerHTML = '<i class="fa-solid fa-lock text-sm"></i> <span>当前以普通研发用户登录，系统与模型配置处于只读状态。如需修改请联系管理员。</span>';
+          paneConfig.insertBefore(roBanner, paneConfig.firstChild);
+        }
+      } else if (roBanner) {
+        roBanner.remove();
+      }
+    }
+
+    // 隐藏遗留授权设置徽章
+    const cloudBadge = document.getElementById('header-cloud-mode-badge');
+    if (cloudBadge) {
+      cloudBadge.classList.add('hidden');
+      cloudBadge.style.display = 'none';
     }
   }
 

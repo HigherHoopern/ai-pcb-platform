@@ -1,15 +1,3237 @@
 {
-  "$schema": "https://schemas.kicad.org/drc.v1.json",
-  "coordinate_units": "mm",
-  "date": "2026-11-15T01:48:44.513340",
-  "drc": {
-    "engine": "vulcan_pure_python_drc",
-    "version": "1.0.0",
-    "fallback": true
-  },
-  "source": "Smart-Env-Alarm-01.kicad_pcb",
-  "violations_count": 0,
-  "unconnected_count": 0,
-  "violations": [],
-  "unconnected_items": []
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-11-15T02:32:01",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        },
+        {
+            "description": "Footprint not found in libraries",
+            "key": "lib_footprint_issues"
+        },
+        {
+            "description": "Footprint doesn't match copy in library",
+            "key": "lib_footprint_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error",
+        "warning"
+    ],
+    "kicad_version": "10.0.6",
+    "schematic_parity": [],
+    "source": "Smart-Env-Alarm-01.kicad_pcb",
+    "unconnected_items": [],
+    "violations": [
+        {
+            "description": "间距违规 ( 间距 0.1800 mm; 实际 0.1750 mm)",
+            "items": [
+                {
+                    "description": "走线 [+3V3] (F.Cu), 长度: 3.9000 mm",
+                    "pos": {
+                        "x": 122.675,
+                        "y": 104.675
+                    },
+                    "uuid": "51cabcdd-bcc0-40b0-896c-08a5d84c0daa"
+                },
+                {
+                    "description": "J_OLED 的PTH 焊盘 1 [GND]",
+                    "pos": {
+                        "x": 125.0,
+                        "y": 105.8
+                    },
+                    "uuid": "5e438305-3674-4187-bca2-00ce488bcbca"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "间距违规 ( 间距 0.1800 mm; 实际 0.1750 mm)",
+            "items": [
+                {
+                    "description": "F.Cu 上 U3 的焊盘 9 [GND]",
+                    "pos": {
+                        "x": 160.6,
+                        "y": 120.0
+                    },
+                    "uuid": "4e0c01a1-fa4d-4daa-91b1-68a662eabf0f"
+                },
+                {
+                    "description": "走线 [+3V3] (F.Cu), 长度: 0.4366 mm",
+                    "pos": {
+                        "x": 161.375,
+                        "y": 120.425
+                    },
+                    "uuid": "77d6eb1a-3013-4f2f-bf70-523cb5dd78e6"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "间距违规 ( 间距 0.1800 mm; 实际 0.1750 mm)",
+            "items": [
+                {
+                    "description": "F.Cu 上 U3 的焊盘 9 [GND]",
+                    "pos": {
+                        "x": 160.6,
+                        "y": 120.0
+                    },
+                    "uuid": "4e0c01a1-fa4d-4daa-91b1-68a662eabf0f"
+                },
+                {
+                    "description": "走线 [+3V3] (F.Cu), 长度: 0.5154 mm",
+                    "pos": {
+                        "x": 161.775,
+                        "y": 120.75
+                    },
+                    "uuid": "9de8e750-b14a-4c47-a864-28036ab0a546"
+                }
+            ],
+            "severity": "error",
+            "type": "clearance"
+        },
+        {
+            "description": "电路板边缘间距违规 (<电路板配置> 中的 \"板边\" 约束 间距 0.3500 mm; 实际 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Edge.Cuts 上的 线段",
+                    "pos": {
+                        "x": 105.0,
+                        "y": 120.4
+                    },
+                    "uuid": "39ed8c48-84bd-49ec-bc0e-db41ef0bc70c"
+                },
+                {
+                    "description": "走线 [+5V] (B.Cu), 长度: 16.3500 mm",
+                    "pos": {
+                        "x": 111.274999,
+                        "y": 123.875
+                    },
+                    "uuid": "6ff26597-89ed-49c9-a233-5a2ba0876ad2"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "电路板边缘间距违规 (<电路板配置> 中的 \"板边\" 约束 间距 0.3500 mm; 实际 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Edge.Cuts 上的 线段",
+                    "pos": {
+                        "x": 155.6,
+                        "y": 114.2
+                    },
+                    "uuid": "d3bed550-47ad-4f41-a4a1-f3771a9adefb"
+                },
+                {
+                    "description": "走线 [+3V3] (F.Cu), 长度: 14.7000 mm",
+                    "pos": {
+                        "x": 142.775,
+                        "y": 121.475
+                    },
+                    "uuid": "b42688a6-532d-4e12-8d79-b3034606c01c"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "电路板边缘间距违规 (<电路板配置> 中的 \"板边\" 约束 间距 0.3500 mm; 实际 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Edge.Cuts 上的 线段",
+                    "pos": {
+                        "x": 155.6,
+                        "y": 114.2
+                    },
+                    "uuid": "d3bed550-47ad-4f41-a4a1-f3771a9adefb"
+                },
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 19.0500 mm",
+                    "pos": {
+                        "x": 138.425,
+                        "y": 120.725
+                    },
+                    "uuid": "e068b3b6-b683-4da8-ab1a-a80ceeff54c1"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "电路板边缘间距违规 (<电路板配置> 中的 \"板边\" 约束 间距 0.3500 mm; 实际 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Edge.Cuts 上的 线段",
+                    "pos": {
+                        "x": 155.6,
+                        "y": 114.2
+                    },
+                    "uuid": "d3bed550-47ad-4f41-a4a1-f3771a9adefb"
+                },
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 14.8500 mm",
+                    "pos": {
+                        "x": 144.125,
+                        "y": 119.074999
+                    },
+                    "uuid": "bf57d0d1-a5bc-432b-944a-6e6e90078843"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "电路板边缘间距违规 (<电路板配置> 中的 \"板边\" 约束 间距 0.3500 mm; 实际 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Edge.Cuts 上的 线段",
+                    "pos": {
+                        "x": 115.0,
+                        "y": 106.0
+                    },
+                    "uuid": "da8e7cc9-8199-4e01-a9da-07c755e81aea"
+                },
+                {
+                    "description": "走线 [MQ2_AO_RAW] (F.Cu), 长度: 7.9500 mm",
+                    "pos": {
+                        "x": 118.475,
+                        "y": 117.125
+                    },
+                    "uuid": "53a6ef27-3789-499e-883e-30c4908aa91d"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "电路板边缘间距违规 (<电路板配置> 中的 \"板边\" 约束 间距 0.3500 mm; 实际 0.0000 mm)",
+            "items": [
+                {
+                    "description": "Edge.Cuts 上的 线段",
+                    "pos": {
+                        "x": 115.0,
+                        "y": 106.0
+                    },
+                    "uuid": "da8e7cc9-8199-4e01-a9da-07c755e81aea"
+                },
+                {
+                    "description": "走线 [MQ2_DO_RAW] (F.Cu), 长度: 7.9500 mm",
+                    "pos": {
+                        "x": 110.524999,
+                        "y": 112.625
+                    },
+                    "uuid": "73c67ff9-9503-4277-adba-2085a3723bd9"
+                }
+            ],
+            "severity": "error",
+            "type": "copper_edge_clearance"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 127.774999,
+                        "y": 113.675
+                    },
+                    "uuid": "023f85d7-d384-4d55-ac5b-4bf031b5ef66"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 128.225,
+                        "y": 115.024999
+                    },
+                    "uuid": "0387e8fe-b6d6-49ee-b793-6c0640976e30"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.9677 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 121.925
+                    },
+                    "uuid": "3cf2b44c-1cee-4dc5-84a9-f847ff18833d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 1.3500 mm",
+                    "pos": {
+                        "x": 127.925,
+                        "y": 113.675
+                    },
+                    "uuid": "673e92a8-b256-46cc-9ab0-5fd6d659e1f1"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 127.225,
+                        "y": 113.0
+                    },
+                    "uuid": "72b9e4d8-6bdd-4719-8ef7-05144c97bc0b"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 130.025,
+                        "y": 122.074999
+                    },
+                    "uuid": "7485c194-5e49-4438-8511-9ab67f84f04f"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.5942 mm",
+                    "pos": {
+                        "x": 128.824999,
+                        "y": 115.8
+                    },
+                    "uuid": "9f41d54b-1113-4bf1-9c40-34352ea2c71d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 127.925,
+                        "y": 115.024999
+                    },
+                    "uuid": "c2b8ae69-4219-451e-a0e2-bcf4322096be"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 128.975,
+                        "y": 116.375
+                    },
+                    "uuid": "d5326779-a5e9-47a7-b92d-2c8c084645f6"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 130.025,
+                        "y": 121.925
+                    },
+                    "uuid": "db4aa5a7-4c61-4d5c-b2e1-4b9f84319154"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 129.574999,
+                        "y": 122.074999
+                    },
+                    "uuid": "f6aa6288-96d6-4973-a54f-3923cae8a3e0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (F.Cu), 长度: 0.8664 mm",
+                    "pos": {
+                        "x": 128.225,
+                        "y": 115.175
+                    },
+                    "uuid": "f9515eb1-ef96-4700-b114-bfb69c3e1780"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (B.Cu), 长度: 5.1000 mm",
+                    "pos": {
+                        "x": 128.975,
+                        "y": 116.975
+                    },
+                    "uuid": "ace25acd-8b72-4132-8108-4a337f307760"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [NRST] (B.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 128.975,
+                        "y": 122.074999
+                    },
+                    "uuid": "ad65cb85-c3a3-4caf-8122-77a2d8894b9f"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 152.225,
+                        "y": 140.675
+                    },
+                    "uuid": "05169969-ad07-482e-8544-b7ccad371ddf"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6364 mm",
+                    "pos": {
+                        "x": 115.175,
+                        "y": 137.075
+                    },
+                    "uuid": "0533d56d-f8b7-4fa0-b617-78cea1247eee"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.9017 mm",
+                    "pos": {
+                        "x": 127.8,
+                        "y": 122.425
+                    },
+                    "uuid": "0c9e8ad4-35ac-4b61-aeba-72a52db1b8f2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.2582 mm",
+                    "pos": {
+                        "x": 153.175,
+                        "y": 132.05
+                    },
+                    "uuid": "1057800e-6c22-4396-a72f-0137dfabadf2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.7500 mm",
+                    "pos": {
+                        "x": 161.375,
+                        "y": 118.925
+                    },
+                    "uuid": "1112744b-5014-4885-87d0-ae98e8e6790a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 121.024999
+                    },
+                    "uuid": "13d17d98-6d17-4ab4-a743-0461a2a8eb04"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 128.775,
+                        "y": 113.0
+                    },
+                    "uuid": "1b29ba00-3c93-40fd-a053-a744bd109b97"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.5154 mm",
+                    "pos": {
+                        "x": 161.775,
+                        "y": 119.25
+                    },
+                    "uuid": "1baa4141-6646-49a2-a522-65538500ad4a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 144.275,
+                        "y": 140.675
+                    },
+                    "uuid": "1d222a68-add7-4b5a-a4b1-7b04611e2008"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.9115 mm",
+                    "pos": {
+                        "x": 141.5875,
+                        "y": 132.199998
+                    },
+                    "uuid": "1e0f1585-dd2f-4c79-9226-2f7beb6bc6c8"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4577 mm",
+                    "pos": {
+                        "x": 113.0,
+                        "y": 134.6375
+                    },
+                    "uuid": "1fd4685a-a9fc-473d-afe5-c832b4073e5f"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 120.425,
+                        "y": 104.825
+                    },
+                    "uuid": "2bbc1228-6da5-4323-ad8c-3763eaaa5668"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 136.625,
+                        "y": 127.6
+                    },
+                    "uuid": "2f11fca5-cb0e-4d58-8b88-db64d186fe11"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.2191 mm",
+                    "pos": {
+                        "x": 160.6,
+                        "y": 120.0
+                    },
+                    "uuid": "344e4939-4d42-47a2-aa7a-1979601a8136"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.0066 mm",
+                    "pos": {
+                        "x": 107.0625,
+                        "y": 125.25
+                    },
+                    "uuid": "362f72fe-1fa1-49de-81c9-00ef5ad331c2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.0293 mm",
+                    "pos": {
+                        "x": 134.8625,
+                        "y": 136.15
+                    },
+                    "uuid": "3d9984fe-0ab5-420a-be07-6fa1775da620"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.5408 mm",
+                    "pos": {
+                        "x": 128.225,
+                        "y": 112.325
+                    },
+                    "uuid": "3f2a770b-3dbb-44fa-bc40-229609e78862"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8401 mm",
+                    "pos": {
+                        "x": 141.5875,
+                        "y": 139.6
+                    },
+                    "uuid": "3f607a13-cfd1-42fc-a400-98beb5b35a9c"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8325 mm",
+                    "pos": {
+                        "x": 123.6,
+                        "y": 113.625
+                    },
+                    "uuid": "42245e0e-3e93-43e7-8cbc-beceb3200f60"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 160.024999,
+                        "y": 118.925
+                    },
+                    "uuid": "441ceecf-35eb-45fc-8892-ff3dfd88964b"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8664 mm",
+                    "pos": {
+                        "x": 123.6,
+                        "y": 116.975
+                    },
+                    "uuid": "4448ec94-be57-41f6-9af8-a2a34aed0fe2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 116.225,
+                        "y": 125.824999
+                    },
+                    "uuid": "44bf5231-1885-444a-b590-ddef6bf3dfb6"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.1330 mm",
+                    "pos": {
+                        "x": 110.25,
+                        "y": 138.02
+                    },
+                    "uuid": "478377b0-d0f1-4420-b071-14741ab1e20e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 127.175,
+                        "y": 121.774999
+                    },
+                    "uuid": "4d949f94-0eb8-4f2a-83e7-e58728438975"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4562 mm",
+                    "pos": {
+                        "x": 159.425,
+                        "y": 119.75
+                    },
+                    "uuid": "4efddbfb-4791-446a-8da3-01c26f8ffc3f"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.9176 mm",
+                    "pos": {
+                        "x": 117.0625,
+                        "y": 126.2
+                    },
+                    "uuid": "4f2261b5-e2c6-4765-bb37-cb0245804926"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 145.0,
+                        "y": 116.675
+                    },
+                    "uuid": "50e1d4cf-ff8f-48a0-b474-94406680068d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8664 mm",
+                    "pos": {
+                        "x": 108.0,
+                        "y": 133.175
+                    },
+                    "uuid": "53393301-a2bc-44f1-93d2-bb257255aa41"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.6500 mm",
+                    "pos": {
+                        "x": 112.625,
+                        "y": 134.375
+                    },
+                    "uuid": "5894317c-27e2-4796-b14a-27bda91e4f16"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.2260 mm",
+                    "pos": {
+                        "x": 153.175,
+                        "y": 141.45
+                    },
+                    "uuid": "612f9274-d187-4d13-953f-9f9aae15821d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 158.975,
+                        "y": 119.675
+                    },
+                    "uuid": "644bf586-bb07-420e-8cef-2f57fc8ae872"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 118.0,
+                        "y": 133.175
+                    },
+                    "uuid": "686fb365-f4fe-45a4-9b77-6c9e7a9af45a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 133.925,
+                        "y": 135.725
+                    },
+                    "uuid": "6a79399a-fe29-4a28-8583-8d94c8f48a52"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 144.275,
+                        "y": 131.225
+                    },
+                    "uuid": "7372e01c-9cd2-4b17-aa06-291954c312e3"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6185 mm",
+                    "pos": {
+                        "x": 136.025,
+                        "y": 127.024999
+                    },
+                    "uuid": "77d2976b-18ac-4f75-aa01-12f551ddc46a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 121.0,
+                        "y": 105.425
+                    },
+                    "uuid": "7869fc72-2f99-4857-a10b-7dd1e915c419"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 146.375,
+                        "y": 122.074999
+                    },
+                    "uuid": "7e99bf14-3dec-4da0-9c31-fd4691463da8"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.2582 mm",
+                    "pos": {
+                        "x": 145.225,
+                        "y": 132.05
+                    },
+                    "uuid": "815a4787-ce8a-4456-a777-1f0d715ee8b6"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 144.425,
+                        "y": 116.074999
+                    },
+                    "uuid": "81e6f49b-9db6-46aa-908b-438c47283dee"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 159.8,
+                        "y": 129.225
+                    },
+                    "uuid": "821f8d78-79be-4c8b-87e3-7cdebdc0593d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.5408 mm",
+                    "pos": {
+                        "x": 160.774999,
+                        "y": 115.175
+                    },
+                    "uuid": "86a8dbca-7c61-45c3-9842-5e1a43d53486"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4743 mm",
+                    "pos": {
+                        "x": 122.975,
+                        "y": 113.075
+                    },
+                    "uuid": "8d2bd86d-2bc3-4079-9e27-abcacb04c4a3"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 127.175,
+                        "y": 118.475
+                    },
+                    "uuid": "8e52f139-faa1-4988-acb4-16f38341b01a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.2260 mm",
+                    "pos": {
+                        "x": 145.225,
+                        "y": 141.45
+                    },
+                    "uuid": "8fea1d9b-f434-4e2e-ac4a-1323dddbc8f8"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.5408 mm",
+                    "pos": {
+                        "x": 140.975,
+                        "y": 131.525
+                    },
+                    "uuid": "91d4edfd-83f1-45a1-9118-911e1814b1f1"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4589 mm",
+                    "pos": {
+                        "x": 161.775,
+                        "y": 119.75
+                    },
+                    "uuid": "93bac04a-3ac5-44db-b990-4dd8028924f4"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 122.975,
+                        "y": 116.375
+                    },
+                    "uuid": "96a54f4f-9d99-4177-ad82-55e5a40a70b1"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 117.425,
+                        "y": 132.574999
+                    },
+                    "uuid": "9aa40282-156d-4297-b054-8b5e6ee0bd18"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.9741 mm",
+                    "pos": {
+                        "x": 131.137499,
+                        "y": 121.175
+                    },
+                    "uuid": "9ba4dcb5-cd43-4118-89f9-363157137804"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.0500 mm",
+                    "pos": {
+                        "x": 161.375,
+                        "y": 119.524999
+                    },
+                    "uuid": "9eae877f-030f-47ce-a24b-dd50e61e47eb"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 122.8,
+                        "y": 125.225
+                    },
+                    "uuid": "a1b32daa-80b5-44ec-bf47-3ef15513cf6e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8325 mm",
+                    "pos": {
+                        "x": 113.775,
+                        "y": 126.0
+                    },
+                    "uuid": "a8f072c9-d11a-40ac-b0d1-010be743e386"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 106.175,
+                        "y": 124.774999
+                    },
+                    "uuid": "b268ed8b-d98d-4c49-a840-0258caebc730"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 122.225,
+                        "y": 124.625
+                    },
+                    "uuid": "be2aa45e-1183-4275-aa6d-b3c83f8c7d92"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8325 mm",
+                    "pos": {
+                        "x": 147.0,
+                        "y": 122.625
+                    },
+                    "uuid": "cf9da007-74d0-416d-944d-a46557f9e083"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 159.125,
+                        "y": 128.675
+                    },
+                    "uuid": "d0b5b665-90cd-42e6-bf05-acb3c65ae725"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.6708 mm",
+                    "pos": {
+                        "x": 140.975,
+                        "y": 139.025
+                    },
+                    "uuid": "d1b4095b-ce2a-428d-a34d-93a969c116d4"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.5408 mm",
+                    "pos": {
+                        "x": 113.225,
+                        "y": 125.375
+                    },
+                    "uuid": "d6ab04f1-24e9-4dea-8e3b-4cff0ddb2884"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8664 mm",
+                    "pos": {
+                        "x": 161.375,
+                        "y": 115.8
+                    },
+                    "uuid": "da2d6237-6310-487a-9dd9-b0d42431c493"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 1.1062 mm",
+                    "pos": {
+                        "x": 115.75,
+                        "y": 138.02
+                    },
+                    "uuid": "e016d67c-9bc8-49cb-831b-cb43fe0b6c28"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 152.225,
+                        "y": 131.225
+                    },
+                    "uuid": "e0d64f05-cbb5-45d7-9323-d10817e3c47c"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.8325 mm",
+                    "pos": {
+                        "x": 127.8,
+                        "y": 119.025
+                    },
+                    "uuid": "e743e8c7-81b4-4451-a4f9-137b287d28b9"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 107.375,
+                        "y": 132.574999
+                    },
+                    "uuid": "f1dc7809-8cec-412b-a6f8-e03151538a92"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [GND] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 109.625,
+                        "y": 137.075
+                    },
+                    "uuid": "f7e0b7c2-c8db-4c4b-87c1-0127db2288f2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 111.575,
+                        "y": 135.425
+                    },
+                    "uuid": "24dd4b68-c147-42e7-a884-4849e2e354e6"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 112.175,
+                        "y": 139.625
+                    },
+                    "uuid": "3bb418d3-1ee0-4aff-8ad5-c9ea26bce934"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.9197 mm",
+                    "pos": {
+                        "x": 112.05,
+                        "y": 134.6375
+                    },
+                    "uuid": "3bf2fb64-3b18-4c6d-9195-638157b50bff"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 1.0562 mm",
+                    "pos": {
+                        "x": 112.175,
+                        "y": 139.025
+                    },
+                    "uuid": "3ea62d6d-dc8f-47a6-be88-b2b0a9cab5fa"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.9412 mm",
+                    "pos": {
+                        "x": 111.575,
+                        "y": 133.175
+                    },
+                    "uuid": "43980875-6b9c-473e-a400-b7c80c196015"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 111.575,
+                        "y": 133.775
+                    },
+                    "uuid": "443ab391-6be9-4ca5-b621-3be170eb6dc5"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 3.0000 mm",
+                    "pos": {
+                        "x": 111.575,
+                        "y": 134.225
+                    },
+                    "uuid": "4961da9c-0bc4-4ccf-9734-84bf0331d8fa"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 111.575,
+                        "y": 139.625
+                    },
+                    "uuid": "50756cba-7f83-45c4-83ce-05f35668c4a9"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 108.575,
+                        "y": 134.225
+                    },
+                    "uuid": "8c3d3628-2711-42e5-adb3-ec09743e8c30"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.9846 mm",
+                    "pos": {
+                        "x": 112.05,
+                        "y": 134.6375
+                    },
+                    "uuid": "b99e580b-97e3-42b3-93f9-7c8592ba5baa"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (F.Cu), 长度: 0.6291 mm",
+                    "pos": {
+                        "x": 112.05,
+                        "y": 134.6375
+                    },
+                    "uuid": "e055ed5d-21d3-4fa8-937d-8f334f7413be"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC1] (B.Cu), 长度: 3.6000 mm",
+                    "pos": {
+                        "x": 111.575,
+                        "y": 136.025
+                    },
+                    "uuid": "0b028336-c2ba-46a7-b90b-5ca7fe0d7d07"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.9053 mm",
+                    "pos": {
+                        "x": 113.95,
+                        "y": 134.6375
+                    },
+                    "uuid": "1327a7d8-74dc-434a-9bc9-c63b6d645ece"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 3.0000 mm",
+                    "pos": {
+                        "x": 114.425,
+                        "y": 134.225
+                    },
+                    "uuid": "15568afc-3cbe-4cd4-af10-55c18acee544"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 1.0201 mm",
+                    "pos": {
+                        "x": 113.675,
+                        "y": 139.025
+                    },
+                    "uuid": "3da3dead-bd47-40f4-bf27-34b5b893bc4e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.8341 mm",
+                    "pos": {
+                        "x": 113.95,
+                        "y": 134.6375
+                    },
+                    "uuid": "404498b3-208d-43dd-8ee4-7a7f8aefb0b5"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.8578 mm",
+                    "pos": {
+                        "x": 113.675,
+                        "y": 133.175
+                    },
+                    "uuid": "46a59df5-c6da-4a11-8be3-9b5d722fa39c"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 113.675,
+                        "y": 133.775
+                    },
+                    "uuid": "4f193f7d-172b-405c-b9b7-faf59b045749"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 117.425,
+                        "y": 134.225
+                    },
+                    "uuid": "55fe76dd-26a2-466c-9a5f-59df3677622c"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 113.675,
+                        "y": 139.625
+                    },
+                    "uuid": "5c92f625-88af-4114-ba13-50c08f7c5e46"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.6291 mm",
+                    "pos": {
+                        "x": 113.95,
+                        "y": 134.6375
+                    },
+                    "uuid": "79abcb3f-eb72-4731-b9a7-f439762ff542"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 113.675,
+                        "y": 135.425
+                    },
+                    "uuid": "fd746183-dc90-4190-9332-ec7bb1cb9525"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [CC2] (B.Cu), 长度: 3.6000 mm",
+                    "pos": {
+                        "x": 113.675,
+                        "y": 136.025
+                    },
+                    "uuid": "17db8593-193d-4f48-a7e8-7290e7fc75ac"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 112.925,
+                        "y": 128.675
+                    },
+                    "uuid": "2dbac9a4-6f47-4d31-be19-952d8d601592"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 113.225,
+                        "y": 128.675
+                    },
+                    "uuid": "4a2a67b1-794b-4a88-affb-67b815e5f446"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 0.8672 mm",
+                    "pos": {
+                        "x": 113.0,
+                        "y": 132.3625
+                    },
+                    "uuid": "5e4445f9-292b-4de6-a219-e7dc145c823c"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 1.0901 mm",
+                    "pos": {
+                        "x": 113.225,
+                        "y": 130.324999
+                    },
+                    "uuid": "5f2158b3-f0b9-4294-89d7-b30eee6982de"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 1.0901 mm",
+                    "pos": {
+                        "x": 113.9375,
+                        "y": 129.5
+                    },
+                    "uuid": "68f76ec1-5fb9-45f3-93d4-b0441575ba93"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 2.5500 mm",
+                    "pos": {
+                        "x": 112.925,
+                        "y": 128.525
+                    },
+                    "uuid": "6edf9ca9-913a-4b52-80f4-a4ce45ba250e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 1.2000 mm",
+                    "pos": {
+                        "x": 113.225,
+                        "y": 131.525
+                    },
+                    "uuid": "96eadc18-7b07-46c5-8395-f7d9296ec3ac"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 0.9176 mm",
+                    "pos": {
+                        "x": 109.774999,
+                        "y": 125.824999
+                    },
+                    "uuid": "c270b8ce-5d7b-41cc-b12a-006fc05420a5"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 110.375,
+                        "y": 125.824999
+                    },
+                    "uuid": "f18e2b78-f9df-43d0-961d-3470f6848c84"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [VBUS_FUSED] (B.Cu), 长度: 2.7000 mm",
+                    "pos": {
+                        "x": 110.375,
+                        "y": 128.525
+                    },
+                    "uuid": "b850aa35-cbcc-4728-a858-cb4499e0b878"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 1.0500 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 135.125
+                    },
+                    "uuid": "0e4baa2f-0e89-4aa4-a19d-6f14e9a147c7"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 135.275,
+                        "y": 133.625
+                    },
+                    "uuid": "24305b7c-113e-4c7f-8f76-708cb41d5287"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 1.7324 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 136.175
+                    },
+                    "uuid": "2c746c04-ed7c-4d8a-9c44-ad41f3170ffb"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 0.8658 mm",
+                    "pos": {
+                        "x": 136.7375,
+                        "y": 135.2
+                    },
+                    "uuid": "61ac0147-c65a-409a-828c-049b90cdc5f8"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 0.6175 mm",
+                    "pos": {
+                        "x": 134.75,
+                        "y": 131.199998
+                    },
+                    "uuid": "a7237705-3ba6-49c8-a495-b63f281abda9"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 1.0500 mm",
+                    "pos": {
+                        "x": 135.875,
+                        "y": 133.625
+                    },
+                    "uuid": "bf953d98-0769-44c4-bf2b-47a51d576259"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 1.0097 mm",
+                    "pos": {
+                        "x": 135.875,
+                        "y": 134.675
+                    },
+                    "uuid": "c8e07822-4035-4db4-938f-e7983e579d8a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 2.1000 mm",
+                    "pos": {
+                        "x": 135.275,
+                        "y": 131.525
+                    },
+                    "uuid": "d943f5a5-629b-40fe-8b6e-34f0e76110f0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [BUZZER_N] (F.Cu), 长度: 5.7000 mm",
+                    "pos": {
+                        "x": 135.875,
+                        "y": 135.125
+                    },
+                    "uuid": "ed605123-2acc-492b-837f-dd1b264639e2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 6.0000 mm",
+                    "pos": {
+                        "x": 146.225,
+                        "y": 136.175
+                    },
+                    "uuid": "213c8f2e-3eb6-4976-aeda-68d336837fb0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.5000 mm",
+                    "pos": {
+                        "x": 154.175,
+                        "y": 136.175
+                    },
+                    "uuid": "2af1e17a-31a6-430d-ae8a-3473c24c69db"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 158.975,
+                        "y": 129.725
+                    },
+                    "uuid": "3b61836f-ad7e-4950-99bd-746c45f67b8b"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.5000 mm",
+                    "pos": {
+                        "x": 144.275,
+                        "y": 136.175
+                    },
+                    "uuid": "44748462-441e-466c-a8b1-dfa8483a0335"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 6.4500 mm",
+                    "pos": {
+                        "x": 155.675,
+                        "y": 136.175
+                    },
+                    "uuid": "4a852ae3-dc49-43fc-bb19-41412a334335"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 155.675,
+                        "y": 129.725
+                    },
+                    "uuid": "59bcbae3-21b4-410c-8f04-8fba9f2c13b0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.8508 mm",
+                    "pos": {
+                        "x": 136.025,
+                        "y": 123.274999
+                    },
+                    "uuid": "5e7044b3-43c5-4d23-bfda-ff3d4678fc11"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.2260 mm",
+                    "pos": {
+                        "x": 145.225,
+                        "y": 136.95
+                    },
+                    "uuid": "7add2d99-663f-4dd0-8d5d-c3a0f0f5764b"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.2652 mm",
+                    "pos": {
+                        "x": 145.225,
+                        "y": 136.95
+                    },
+                    "uuid": "86344170-7e38-4697-a44a-ce33a6866d24"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.2260 mm",
+                    "pos": {
+                        "x": 152.225,
+                        "y": 136.175
+                    },
+                    "uuid": "92afc21f-612d-41c7-9fa0-a1ff4315e776"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 155.825,
+                        "y": 129.725
+                    },
+                    "uuid": "9bc48192-5f50-418d-a6a2-5b5c139439f4"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.8000 mm",
+                    "pos": {
+                        "x": 157.175,
+                        "y": 129.725
+                    },
+                    "uuid": "a2a1ca7b-b531-429a-a3ac-937715bebba4"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 156.5,
+                        "y": 129.175
+                    },
+                    "uuid": "a69adbfb-c282-42b8-a358-80a741a02804"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 7.0500 mm",
+                    "pos": {
+                        "x": 142.775,
+                        "y": 125.375
+                    },
+                    "uuid": "e2ec3c12-47d0-46ce-af8d-e1a56de87b13"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 158.975,
+                        "y": 130.175
+                    },
+                    "uuid": "ee682da3-8a31-4d47-9c3c-4cef0907cbfe"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 1.2652 mm",
+                    "pos": {
+                        "x": 153.175,
+                        "y": 136.95
+                    },
+                    "uuid": "f016ead2-0ea3-4dd4-80f2-5521f57bc368"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 2.1000 mm",
+                    "pos": {
+                        "x": 135.725,
+                        "y": 125.375
+                    },
+                    "uuid": "f0432207-5948-494d-a010-615b4a9d79b5"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.9031 mm",
+                    "pos": {
+                        "x": 159.125,
+                        "y": 130.175
+                    },
+                    "uuid": "f72cf8db-1466-48e1-bdb5-e1900bc74e0b"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 135.725,
+                        "y": 123.274999
+                    },
+                    "uuid": "f7ebed07-83aa-47c0-b0d5-3050525ad91e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [KEY2] (B.Cu), 长度: 10.8000 mm",
+                    "pos": {
+                        "x": 142.775,
+                        "y": 136.175
+                    },
+                    "uuid": "c9be2904-447c-4974-8874-36b1ea3ba994"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.9031 mm",
+                    "pos": {
+                        "x": 133.324999,
+                        "y": 111.5
+                    },
+                    "uuid": "28e54dd9-4e7b-493f-b7a6-4a29a503ad63"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 2.2500 mm",
+                    "pos": {
+                        "x": 130.475,
+                        "y": 112.325
+                    },
+                    "uuid": "7ad7cc33-ef82-481a-8106-55cfb30360d2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 132.425,
+                        "y": 112.175
+                    },
+                    "uuid": "7e265073-eea1-48bc-9e59-10fc2f24b204"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.4500 mm",
+                    "pos": {
+                        "x": 131.375,
+                        "y": 118.175
+                    },
+                    "uuid": "8741167a-6337-438d-a19d-2f4a6844adf0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 132.725,
+                        "y": 112.325
+                    },
+                    "uuid": "8b52b298-5156-4c28-a677-17993fcaa99d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 2.2500 mm",
+                    "pos": {
+                        "x": 132.425,
+                        "y": 112.625
+                    },
+                    "uuid": "a1583006-3d4c-4182-9c50-b6c7105ebbca"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 157.475,
+                        "y": 120.725
+                    },
+                    "uuid": "a2f5b199-1b2e-4190-ac58-4bb48a5aee28"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 5.5500 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 112.625
+                    },
+                    "uuid": "a6ccfcf3-dea9-4e1a-ba71-69a5ec3b03f2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.9031 mm",
+                    "pos": {
+                        "x": 132.725,
+                        "y": 112.175
+                    },
+                    "uuid": "ab961d46-1208-4acd-b9f2-8adf747f0862"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 1.0423 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 118.175
+                    },
+                    "uuid": "aca53748-acd3-4071-bfd7-4c0a4a95d533"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 132.725,
+                        "y": 112.175
+                    },
+                    "uuid": "b564d4c0-4374-4211-b7bd-6abe5714e184"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 158.825,
+                        "y": 120.574999
+                    },
+                    "uuid": "baf31c91-d211-4909-9654-c6cbd0991dad"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.4652 mm",
+                    "pos": {
+                        "x": 131.137499,
+                        "y": 118.575
+                    },
+                    "uuid": "cb36a177-8902-4d5f-aff9-e993808ab149"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 158.825,
+                        "y": 120.725
+                    },
+                    "uuid": "d9ab5eae-f856-4f4e-8280-4fb41307089e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 1.3500 mm",
+                    "pos": {
+                        "x": 157.475,
+                        "y": 120.574999
+                    },
+                    "uuid": "dc41cfb3-e6f9-408e-8eaf-2cfaeb9de28d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 19.0500 mm",
+                    "pos": {
+                        "x": 138.425,
+                        "y": 120.725
+                    },
+                    "uuid": "e068b3b6-b683-4da8-ab1a-a80ceeff54c1"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (F.Cu), 长度: 0.4507 mm",
+                    "pos": {
+                        "x": 158.975,
+                        "y": 120.725
+                    },
+                    "uuid": "ea80726e-5e07-40de-948b-a1454e86aba0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (B.Cu), 长度: 0.7500 mm",
+                    "pos": {
+                        "x": 138.425,
+                        "y": 119.975
+                    },
+                    "uuid": "3778d6e5-11a0-47a6-a4f3-3e05f16cc744"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (B.Cu), 长度: 1.0520 mm",
+                    "pos": {
+                        "x": 130.08,
+                        "y": 105.8
+                    },
+                    "uuid": "699d3ce2-86a7-43d6-876f-08acce82fa3a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (B.Cu), 长度: 7.0500 mm",
+                    "pos": {
+                        "x": 131.375,
+                        "y": 119.975
+                    },
+                    "uuid": "6ba38de0-e41f-482e-a039-471bc4a10a99"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (B.Cu), 长度: 2.2500 mm",
+                    "pos": {
+                        "x": 131.375,
+                        "y": 117.725
+                    },
+                    "uuid": "b16c7128-5f46-4c26-b2c6-f010909d5649"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SCL] (B.Cu), 长度: 5.5500 mm",
+                    "pos": {
+                        "x": 130.475,
+                        "y": 106.774999
+                    },
+                    "uuid": "c7ba999b-5449-404c-a613-4b774a4db13e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 1.0500 mm",
+                    "pos": {
+                        "x": 132.275,
+                        "y": 118.024999
+                    },
+                    "uuid": "12473b02-0f80-4e19-a69f-a59f1a9cb9a1"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 137.325,
+                        "y": 111.5
+                    },
+                    "uuid": "2420e8b3-c657-4964-8e53-bd1ad6c48db2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 1.0500 mm",
+                    "pos": {
+                        "x": 132.574999,
+                        "y": 119.074999
+                    },
+                    "uuid": "3817ec03-96da-4b14-bb8f-662130c349c0"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 132.275,
+                        "y": 119.074999
+                    },
+                    "uuid": "45dbce9e-f6f5-4797-9da4-350a684ea5eb"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.4828 mm",
+                    "pos": {
+                        "x": 158.975,
+                        "y": 119.074999
+                    },
+                    "uuid": "5c70dd84-3724-4bbf-b82d-bd70c0120c7e"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 2.8500 mm",
+                    "pos": {
+                        "x": 141.275,
+                        "y": 118.925
+                    },
+                    "uuid": "60310361-be8e-499f-b5ca-4c9aca948dbc"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 4.0500 mm",
+                    "pos": {
+                        "x": 136.775,
+                        "y": 106.774999
+                    },
+                    "uuid": "819532db-81ed-4c3e-8b0e-4495c0972b20"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.6000 mm",
+                    "pos": {
+                        "x": 131.975,
+                        "y": 119.074999
+                    },
+                    "uuid": "83065702-31a6-40a9-99c0-76a0fc98fa63"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 4.2000 mm",
+                    "pos": {
+                        "x": 136.475,
+                        "y": 118.024999
+                    },
+                    "uuid": "8642560e-c387-4f9d-ae4d-99e212e7ba37"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.8508 mm",
+                    "pos": {
+                        "x": 131.137499,
+                        "y": 119.225
+                    },
+                    "uuid": "886228a4-db47-49b4-9809-c961de868e47"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 5.8500 mm",
+                    "pos": {
+                        "x": 136.475,
+                        "y": 112.175
+                    },
+                    "uuid": "8d9e11f8-c814-4bec-ae52-4eeaee8d7eb1"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 1.4002 mm",
+                    "pos": {
+                        "x": 132.62,
+                        "y": 105.8
+                    },
+                    "uuid": "91df2917-2a49-48bf-bdf9-6a5979148cc2"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.8707 mm",
+                    "pos": {
+                        "x": 136.775,
+                        "y": 110.825
+                    },
+                    "uuid": "92bba74d-0392-46e0-a288-42250e5836b7"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 136.775,
+                        "y": 112.175
+                    },
+                    "uuid": "a68362ad-ff2e-4bb1-8754-642dc314514a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 6.3000 mm",
+                    "pos": {
+                        "x": 132.574999,
+                        "y": 118.024999
+                    },
+                    "uuid": "a74167af-b83b-4070-968b-e173412c0118"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 3.1500 mm",
+                    "pos": {
+                        "x": 133.625,
+                        "y": 106.774999
+                    },
+                    "uuid": "ac1023fd-9c2c-440d-9d2b-acd9a82be4eb"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.8508 mm",
+                    "pos": {
+                        "x": 131.975,
+                        "y": 119.074999
+                    },
+                    "uuid": "b412a07e-c5db-461a-a66f-8f36d6bcb388"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 14.8500 mm",
+                    "pos": {
+                        "x": 144.125,
+                        "y": 119.074999
+                    },
+                    "uuid": "bf57d0d1-a5bc-432b-944a-6e6e90078843"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (F.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 144.125,
+                        "y": 118.925
+                    },
+                    "uuid": "de40e95b-4ac5-489b-ba43-861ed163c3cd"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (B.Cu), 长度: 0.9000 mm",
+                    "pos": {
+                        "x": 138.875,
+                        "y": 118.024999
+                    },
+                    "uuid": "0d8d1843-949f-46b5-adb7-e276b572dadb"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [I2C1_SDA] (B.Cu), 长度: 2.4000 mm",
+                    "pos": {
+                        "x": 138.875,
+                        "y": 118.925
+                    },
+                    "uuid": "108d8c36-72d2-43a0-a431-ca65a3c5dd27"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.7500 mm",
+                    "pos": {
+                        "x": 131.975,
+                        "y": 122.524999
+                    },
+                    "uuid": "0ebe21a4-b517-4410-89a5-b2cc2de34f90"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 124.175,
+                        "y": 115.774999
+                    },
+                    "uuid": "38f783c6-fbfa-4bc5-b0c4-da049e853846"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.8664 mm",
+                    "pos": {
+                        "x": 123.6,
+                        "y": 118.625
+                    },
+                    "uuid": "45455aa0-fa97-482a-9527-48004a290571"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 2.2500 mm",
+                    "pos": {
+                        "x": 124.475,
+                        "y": 118.024999
+                    },
+                    "uuid": "47e426a8-eb6f-4537-852c-f8a1c540bb56"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.8390 mm",
+                    "pos": {
+                        "x": 131.137499,
+                        "y": 122.475
+                    },
+                    "uuid": "6d6cccb3-5ddd-4fbb-be2c-e726949b5ce3"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 123.6,
+                        "y": 118.625
+                    },
+                    "uuid": "a4905c63-f51a-44df-ba23-a4ce82b5c260"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 1.8000 mm",
+                    "pos": {
+                        "x": 122.975,
+                        "y": 118.024999
+                    },
+                    "uuid": "bb80cc48-6057-4d35-a488-aa91bf01238d"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 124.175,
+                        "y": 118.024999
+                    },
+                    "uuid": "c302dcfc-5c8f-4a9e-b7f4-240e93b5560a"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.8310 mm",
+                    "pos": {
+                        "x": 124.175,
+                        "y": 118.024999
+                    },
+                    "uuid": "cdfcee6f-fe91-4395-af44-9c2cb112c630"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 1.0500 mm",
+                    "pos": {
+                        "x": 125.225,
+                        "y": 118.024999
+                    },
+                    "uuid": "e0d38514-4d80-49ba-a834-5fc58a8348cf"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.3000 mm",
+                    "pos": {
+                        "x": 124.475,
+                        "y": 115.774999
+                    },
+                    "uuid": "f944e2fa-3f89-4a29-846e-ae4a354923ca"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (F.Cu), 长度: 0.5942 mm",
+                    "pos": {
+                        "x": 121.175,
+                        "y": 118.024999
+                    },
+                    "uuid": "feb30ba1-8509-4cb7-a358-dbb7f3e06738"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (B.Cu), 长度: 4.9500 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 122.675
+                    },
+                    "uuid": "34b44e5c-a2c2-4eb6-b2ee-b12b2935f5e7"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (B.Cu), 长度: 0.1500 mm",
+                    "pos": {
+                        "x": 130.175,
+                        "y": 122.524999
+                    },
+                    "uuid": "460d14f1-c6d4-4590-b831-4c2752d2b0a8"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (B.Cu), 长度: 4.6500 mm",
+                    "pos": {
+                        "x": 125.225,
+                        "y": 122.675
+                    },
+                    "uuid": "47d7808c-c60a-45e8-b58a-eeddd1501127"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        },
+        {
+            "description": "走线宽度 (电路板配置约束 最小宽度 0.1800 mm; 实际 0.1500 mm)",
+            "items": [
+                {
+                    "description": "走线 [MQ2_AO] (B.Cu), 长度: 2.5500 mm",
+                    "pos": {
+                        "x": 132.725,
+                        "y": 122.524999
+                    },
+                    "uuid": "9844b99c-a531-4784-974c-f463204ed882"
+                }
+            ],
+            "severity": "error",
+            "type": "track_width"
+        }
+    ]
 }

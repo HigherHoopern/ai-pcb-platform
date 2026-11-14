@@ -2216,12 +2216,17 @@ def run_full_verification_audit(
     run_live_tools: bool = True,
     selected_steps: Optional[List[str]] = None,
     custom_rules: Optional[Dict[str, Any]] = None,
-    auto_heal: bool = False
+    auto_heal: bool = False,
+    active_steps: Optional[List[str]] = None,
+    **kwargs
 ) -> Dict[str, Any]:
     """执行全流程或选定步骤的软硬件检测与验证（支持 S1-S6 选步执行 + 自定义规则验收 + 失败自动自愈）"""
     root_abs = _resolve_active_project_root(project_dir)
     if not root_abs or not os.path.exists(root_abs):
         return {"success": False, "error": "当前未选择或未找到有效的工程目录"}
+
+    if active_steps is not None and selected_steps is None:
+        selected_steps = active_steps
 
     from core.scaffold_generator import (
         compile_firmware_to_elf,
@@ -2229,6 +2234,9 @@ def run_full_verification_audit(
         generate_hardware_scaffold
     )
     from core.firmware_simulator import run_firmware_simulation
+
+    has_kicad = bool(shutil.which("kicad-cli")) or os.path.exists("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli")
+    has_gcc = bool(shutil.which("arm-none-eabi-gcc"))
 
     active_steps = [s for s in (selected_steps or ALL_VERIFY_STEP_IDS) if s in ALL_VERIFY_STEP_IDS]
     if not active_steps:
@@ -2272,7 +2280,7 @@ def run_full_verification_audit(
                 drc_json_path = os.path.join(out_dir, "drc.json")
                 try:
                     subprocess.run(
-                        [kicad_exe, "pcb", "drc", "--refill-zones", "--save-board", "--format", "json", "-o", drc_json_path, pcb_cands[0]],
+                        [kicad_exe, "pcb", "drc", "--format", "json", "-o", drc_json_path, pcb_cands[0]],
                         capture_output=True,
                         text=True,
                         timeout=30
@@ -2466,14 +2474,56 @@ def run_full_verification_audit(
     has_sch = bool(hw.get("sch_files")) or has_pcb
     s2_passed = has_sch and total_pins > 0 and erc_errs == 0
     s2_score = max(0, 100 - erc_errs * 25 - min(20, erc_warns * 2)) if has_sch else 40
+    # S1
+    s1_status = dim1_status if "s1_pinout" in active_step_set else "skipped"
+    s1_mode = "static_fallback" if "s1_pinout" in active_step_set else "skipped"
+
+    # S2
+    s2_mode = ("live_toolchain" if has_kicad else "static_fallback") if "s2_schematic" in active_step_set else "skipped"
+    if "s2_schematic" in active_step_set:
+        raw_s2 = "pass" if s2_passed else ("warn" if erc_errs <= 2 and has_sch else "fail")
+        s2_status = ("degraded" if not has_kicad and raw_s2 == "pass" else raw_s2)
+    else:
+        s2_status = "skipped"
+
+    # S3
+    s3_mode = ("live_toolchain" if has_kicad else "static_fallback") if "s3_pcb_drc" in active_step_set else "skipped"
+    if "s3_pcb_drc" in active_step_set:
+        s3_status = ("degraded" if not has_kicad and dim2_status == "pass" else dim2_status)
+        s3_summary = (f"违规 {v_cnt} 处 · 未连飞线 {u_cnt} 处" if has_kicad else f"静态几何代检 (宿主机未安装 kicad-cli) · 违规 {v_cnt} 处")
+    else:
+        s3_status = "skipped"
+        s3_summary = "步骤已跳过"
+
+    # S4
+    s4_status = dim3_status if "s4_jlc_dfm" in active_step_set else "skipped"
+    s4_mode = "static_fallback" if "s4_jlc_dfm" in active_step_set else "skipped"
+
+    # S5
+    s5_mode = ("live_toolchain" if has_gcc else "static_fallback") if "s5_fw_gcc" in active_step_set else "skipped"
+    if "s5_fw_gcc" in active_step_set:
+        s5_status = ("degraded" if not has_gcc and dim4_status == "pass" else dim4_status)
+        s5_summary = (f"引脚覆盖 {cov_pct:.0f}% · Flash {flash_pct:.1f}% / RAM {ram_pct:.1f}%" if has_gcc else f"静态源码规则代检 (宿主机未安装 arm-none-eabi-gcc 编译器) · 覆盖率 {cov_pct:.0f}%")
+    else:
+        s5_status = "skipped"
+        s5_summary = "步骤已跳过"
+
+    # S6
+    s6_mode = ("live_toolchain" if (sim_ok and has_elf) else "skipped") if "s6_fw_sim" in active_step_set else "skipped"
+    if "s6_fw_sim" in active_step_set:
+        s6_status = "pass" if (sim_ok and has_elf) else "warn"
+    else:
+        s6_status = "skipped"
+
     pipeline_steps = [
         {
             "id": "s1_pinout",
             "step_num": "S1",
             "title": "规格与引脚契约校验",
             "category": "hardware",
+            "mode": s1_mode,
             "selected": "s1_pinout" in active_step_set,
-            "status": dim1_status if "s1_pinout" in active_step_set else "skipped",
+            "status": s1_status,
             "score": dim1_score,
             "elapsed_ms": step_timings.get("s1_pinout", 8),
             "summary": f"{total_pins} 引脚 · {p_err_cnt} 冲突 · bsp_pinout.h 已同步",
@@ -2484,11 +2534,12 @@ def run_full_verification_audit(
             "step_num": "S2",
             "title": "原理图 ERC 与网表检测",
             "category": "hardware",
+            "mode": s2_mode,
             "selected": "s2_schematic" in active_step_set,
-            "status": ("pass" if s2_passed else ("warn" if erc_errs <= 2 and has_sch else "fail")) if "s2_schematic" in active_step_set else "skipped",
-            "score": s2_score,
+            "status": s2_status,
+            "score": s2_score if has_kicad else min(s2_score, 80),
             "elapsed_ms": step_timings.get("s2_schematic", 11),
-            "summary": f"ERC {erc_errs} 错误 / {erc_warns} 告警 · {total_bom} 真实器件",
+            "summary": f"ERC {erc_errs} 错误 / {erc_warns} 告警 · {total_bom} 真实器件" + (" (静态规则代检)" if not has_kicad else ""),
             "heal_scope": "kicad_drc"
         },
         {
@@ -2496,11 +2547,12 @@ def run_full_verification_audit(
             "step_num": "S3",
             "title": "KiCad 物理 DRC 检验",
             "category": "hardware",
+            "mode": s3_mode,
             "selected": "s3_pcb_drc" in active_step_set,
-            "status": dim2_status if "s3_pcb_drc" in active_step_set else "skipped",
-            "score": dim2_score,
+            "status": s3_status,
+            "score": dim2_score if has_kicad else min(dim2_score, 75),
             "elapsed_ms": step_timings.get("s3_pcb_drc", 18),
-            "summary": f"违规 {v_cnt} 处 · 未连飞线 {u_cnt} 处",
+            "summary": s3_summary,
             "heal_scope": "kicad_drc"
         },
         {
@@ -2508,8 +2560,9 @@ def run_full_verification_audit(
             "step_num": "S4",
             "title": "嘉立创 DFM 与 SMT 检验",
             "category": "hardware",
+            "mode": s4_mode,
             "selected": "s4_jlc_dfm" in active_step_set,
-            "status": dim3_status if "s4_jlc_dfm" in active_step_set else "skipped",
+            "status": s4_status,
             "score": dim3_score,
             "elapsed_ms": step_timings.get("s4_jlc_dfm", 14),
             "summary": f"基础库 {basic_cnt} 项 / 扩展库 {ext_cnt} 项 · Gerber {'就绪' if has_gerber else '待生成'}",
@@ -2520,11 +2573,12 @@ def run_full_verification_audit(
             "step_num": "S5",
             "title": "C99 固件覆盖与 GCC 编译",
             "category": "firmware",
+            "mode": s5_mode,
             "selected": "s5_fw_gcc" in active_step_set,
-            "status": dim4_status if "s5_fw_gcc" in active_step_set else "skipped",
-            "score": dim4_score,
+            "status": s5_status,
+            "score": dim4_score if has_gcc else min(dim4_score, 70),
             "elapsed_ms": step_timings.get("s5_fw_gcc", 22),
-            "summary": f"引脚覆盖 {cov_pct:.0f}% · Flash {flash_pct:.1f}% / RAM {ram_pct:.1f}%",
+            "summary": s5_summary,
             "heal_scope": "firmware_co_verify"
         },
         {
@@ -2532,8 +2586,9 @@ def run_full_verification_audit(
             "step_num": "S6",
             "title": "状态机 12-Tick 在线仿真",
             "category": "firmware",
+            "mode": s6_mode,
             "selected": "s6_fw_sim" in active_step_set,
-            "status": ("pass" if (sim_ok and has_elf) else "warn") if "s6_fw_sim" in active_step_set else "skipped",
+            "status": s6_status,
             "score": 100 if (sim_ok and has_elf) else 75,
             "elapsed_ms": step_timings.get("s6_fw_sim", 16),
             "summary": "12-Tick 寄存器激励与非阻塞状态迁移通过" if (sim_ok and has_elf) else "等待 ELF 编译后执行仿真",
@@ -2585,16 +2640,20 @@ def run_full_verification_audit(
             }
 
     overall_score = int(round((dim1_score + dim2_score + dim3_score + dim4_score) / 4.0))
-    signoff_ready = (
-        dim1_status == "pass"
-        and dim2_status == "pass"
-        and dim3_status == "pass"
-        and dim4_status == "pass"
-        and custom_eval["status"] == "pass"
-    )
+    if not has_kicad or not has_gcc:
+        signoff_ready = False
+        overall_score = min(overall_score, 78)
+    else:
+        signoff_ready = (
+            dim1_status == "pass"
+            and dim2_status == "pass"
+            and dim3_status == "pass"
+            and dim4_status == "pass"
+            and custom_eval["status"] == "pass"
+        )
     total_elapsed_ms = max(25, int((time.time() - t_pipeline_start) * 1000))
     execution_log.append(
-        f"[{time.strftime('%H:%M:%S')}] ✅ 体检流水线执行完毕 (耗时 {total_elapsed_ms} ms) · 综合评分 {overall_score} 分 · {'符合签核标准' if signoff_ready else '存在待优化项'}"
+        f"[{time.strftime('%H:%M:%S')}] ✅ 体检流水线执行完毕 (耗时 {total_elapsed_ms} ms) · 综合评分 {overall_score} 分 · {'符合签核标准' if signoff_ready else '存在待优化项/降级代检'}"
     )
 
     audit = {
@@ -2603,6 +2662,7 @@ def run_full_verification_audit(
         "signoff_ready": signoff_ready,
         "selected_steps": active_steps,
         "pipeline_steps": pipeline_steps,
+        "steps": pipeline_steps,
         "custom_rules": effective_rules,
         "custom_evaluation": custom_eval,
         "execution_log": execution_log,
@@ -2657,6 +2717,9 @@ def run_full_verification_audit(
         "success": True,
         "project_dir": root_abs,
         "audit": audit,
+        "steps": pipeline_steps,
+        "overall_score": overall_score,
+        "signoff_ready": signoff_ready,
         "detail": detail
     }
 

@@ -440,8 +440,8 @@ def run_freerouting_autoroute(
             "sig_width_mm": 0.15,
             "pwr_width_mm": 0.20,
             "clearance_mm": 0.132,
-            "via_size_mm": 0.52,
-            "via_drill_mm": 0.28,
+            "via_size_mm": 0.60,
+            "via_drill_mm": 0.30,
         })
         wk_proc = subprocess.run([kicad_py, worker_script, cfg_payload], capture_output=True, text=True, timeout=timeout_sec)
         router_stats = {}
@@ -536,8 +536,8 @@ def synthesize_or_update_real_pcb(
     dr = spec.get("design_rules") or {}
     sig_w = max(0.18, float(dr.get("signal_trace_mm", 0.22)))
     pwr_w = max(0.30, float(dr.get("power_trace_mm", 0.45)))
-    via_size = max(0.50, float(dr.get("via_size_mm", 0.60)))
-    via_drill = max(0.25, float(dr.get("via_drill_mm", 0.30)))
+    via_size = max(0.60, float(dr.get("via_size_mm", 0.60)))
+    via_drill = max(0.30, float(dr.get("via_drill_mm", 0.30)))
     clr_mm = max(0.15, float(dr.get("clearance_mm", 0.18)))
 
     placements = _compute_functional_zone_placements(

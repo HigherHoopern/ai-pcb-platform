@@ -75,8 +75,15 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         ],
         "adc_pins": ["PA0", "PA1", "PA2", "PA3", "PA4", "PA5", "PA6", "PA7", "PB0", "PB1", "PA11", "PA12"],
         "i2c_pins": ["PB6", "PB7", "PB8", "PB9", "PA9", "PA10"],
-        "pwm_pins": ["PA0", "PA1", "PA2", "PA3", "PA4", "PA6", "PA7", "PB0", "PB1", "PA8"],
-        "common_functions": COMMON_PIN_FUNCTIONS
+        "common_functions": COMMON_PIN_FUNCTIONS,
+        "default_pinout": [
+            {"pin": "PA0", "net_name": "USER_KEY1", "function": "GPIO_EXTI0", "description": "用户按键输入 (低电平有效)"},
+            {"pin": "PA1", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统运行状态指示灯"},
+            {"pin": "PB6", "net_name": "I2C1_SCL", "function": "I2C1_SCL", "description": "传感器 I2C 时钟线"},
+            {"pin": "PB7", "net_name": "I2C1_SDA", "function": "I2C1_SDA", "description": "传感器 I2C 数据线"},
+            {"pin": "PA13", "net_name": "SWDIO", "function": "SYS_SWDIO", "description": "SWD 调试数据接口"},
+            {"pin": "PA14", "net_name": "SWCLK", "function": "SYS_SWCLK", "description": "SWD 调试时钟接口"}
+        ]
     },
     "STM32L011F4U6TR": {
         "id": "STM32L011F4U6TR",
@@ -232,7 +239,16 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "adc_pins": ["GPIO0", "GPIO1", "GPIO2", "GPIO3", "GPIO4"],
         "i2c_pins": [f"GPIO{i}" for i in range(0, 11)],
         "pwm_pins": [f"GPIO{i}" for i in range(0, 11)],
-        "common_functions": COMMON_PIN_FUNCTIONS
+        "common_functions": COMMON_PIN_FUNCTIONS,
+        "default_pinout": [
+            {"pin": "GPIO0", "net_name": "ADC_IN", "function": "ADC1_CH0", "description": "模拟传感器采样输入"},
+            {"pin": "GPIO1", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统状态指示灯"},
+            {"pin": "GPIO4", "net_name": "I2C_SDA", "function": "I2C_SDA", "description": "I2C 总线数据"},
+            {"pin": "GPIO5", "net_name": "I2C_SCL", "function": "I2C_SCL", "description": "I2C 总线时钟"},
+            {"pin": "GPIO9", "net_name": "BOOT_KEY", "function": "GPIO_Input", "description": "Boot 按键 / 用户按键"},
+            {"pin": "GPIO20", "net_name": "UART_RX", "function": "UART0_RXD", "description": "串口调试接收"},
+            {"pin": "GPIO21", "net_name": "UART_TX", "function": "UART0_TXD", "description": "串口调试发送"}
+        ]
     },
     "GD32F103CBT6": {
         "id": "GD32F103CBT6",
@@ -292,7 +308,15 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "adc_pins": ["GPIO26", "GPIO27", "GPIO28", "GPIO29"],
         "i2c_pins": [f"GPIO{i}" for i in range(0, 28)],
         "pwm_pins": [f"GPIO{i}" for i in range(0, 30)],
-        "common_functions": COMMON_PIN_FUNCTIONS
+        "common_functions": COMMON_PIN_FUNCTIONS,
+        "default_pinout": [
+            {"pin": "GP0", "net_name": "UART0_TX", "function": "UART0_TX", "description": "调试串口输出"},
+            {"pin": "GP1", "net_name": "UART0_RX", "function": "UART0_RX", "description": "调试串口输入"},
+            {"pin": "GP4", "net_name": "I2C0_SDA", "function": "I2C0_SDA", "description": "I2C 数据线"},
+            {"pin": "GP5", "net_name": "I2C0_SCL", "function": "I2C0_SCL", "description": "I2C 时钟线"},
+            {"pin": "GP25", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "板载状态指示灯"},
+            {"pin": "GP26", "net_name": "ADC_IN", "function": "ADC0", "description": "模拟采样输入通道 0"}
+        ]
     },
     "CH32V003F4P6": {
         "id": "CH32V003F4P6",
@@ -319,7 +343,15 @@ MCU_PROFILES: Dict[str, Dict[str, Any]] = {
         "adc_pins": ["PA2", "PA1", "PC4", "PD2", "PD3", "PD5", "PD6"],
         "i2c_pins": ["PC1", "PC2"],
         "pwm_pins": ["PD2", "PC3", "PC4", "PD4"],
-        "common_functions": COMMON_PIN_FUNCTIONS
+        "common_functions": COMMON_PIN_FUNCTIONS,
+        "default_pinout": [
+            {"pin": "PD4", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统状态指示灯"},
+            {"pin": "PD6", "net_name": "UART1_RX", "function": "UART1_RX", "description": "调试串口接收"},
+            {"pin": "PD5", "net_name": "UART1_TX", "function": "UART1_TX", "description": "调试串口发送"},
+            {"pin": "PC1", "net_name": "I2C1_SDA", "function": "I2C1_SDA", "description": "I2C 总线数据线"},
+            {"pin": "PC2", "net_name": "I2C1_SCL", "function": "I2C1_SCL", "description": "I2C 总线时钟线"},
+            {"pin": "PD2", "net_name": "ADC_IN", "function": "ADC_CH0", "description": "模拟通道采样输入"}
+        ]
     }
 }
 
@@ -648,6 +680,22 @@ def match_mcu_profile(mcu_str: str) -> Dict[str, Any]:
     if "ESP32" in s:
         return MCU_PROFILES["ESP32-S3-WROOM-1"]
     return MCU_PROFILES["STM32G030F6P6"]
+
+
+def get_mcu_default_pinout(mcu_name: str) -> List[Dict[str, str]]:
+    """获取指定 MCU 架构的默认引脚分配模版（返回深拷贝列表）"""
+    prof = match_mcu_profile(mcu_name)
+    if prof and "default_pinout" in prof:
+        return [dict(p) for p in prof["default_pinout"]]
+    # Default fallback
+    return [
+        {"pin": "PA0", "net_name": "USER_KEY1", "function": "GPIO_EXTI0", "description": "用户按键输入 (低电平有效)"},
+        {"pin": "PA1", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统运行状态指示灯"},
+        {"pin": "PB6", "net_name": "I2C1_SCL", "function": "I2C1_SCL", "description": "传感器 I2C 时钟线"},
+        {"pin": "PB7", "net_name": "I2C1_SDA", "function": "I2C1_SDA", "description": "传感器 I2C 数据线"},
+        {"pin": "PA13", "net_name": "SWDIO", "function": "SYS_SWDIO", "description": "SWD 调试数据接口"},
+        {"pin": "PA14", "net_name": "SWCLK", "function": "SYS_SWCLK", "description": "SWD 调试时钟接口"}
+    ]
 
 
 def list_mcu_profiles() -> List[Dict[str, Any]]:
