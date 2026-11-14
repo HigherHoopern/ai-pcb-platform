@@ -1,9 +1,74 @@
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
+*.pyc
+
+# C / Firmware build artifacts & object files
+*.o
+*.obj
+*.so
+*.dylib
+*.a
+
+# OS & Editor files
 .DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+
+# Environment, secrets & credentials
 .env
+.env.*
 *.log
+config/auth_secret.key
+config/users.json
+config/user_state/
+*.key
+
+# Multi-tenant & Dynamic user workspaces
+workspaces/tenants/
+workspaces/users/
+workspaces/猎鹰/
+projects/tenants/
+projects/users/
+
+# KiCad lock files & local caches
+*.lck
+*.kicad_prl
+*.bak
+*~*.kicad_*
+_saved/
+workspaces/_lcsc_library/
+projects/_lcsc_library/
+_lcsc_library/
+
+# Simulator & Copilot snapshots
+.sim_build/
+**/.sim_build/
+.copilot_snapshots/
+**/.copilot_snapshots/
 projects/*/.sim_build/
 projects/*/.copilot_snapshots/
+
+# Build outputs & Gerber exports
+out/gerber/
+**/out/gerber/
+workspaces/*/hardware/out/gerber/
+workspaces/*/firmware/build/
+**/firmware/build/
+firmware/build/
+
+# Documentation & Export Artifacts
 docs/*.pdf
+
+# Teamwork & Agent Coordination Metadata
+.agents/
