@@ -4,11 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vulcan Studio — 伏尔甘 · PCB 与固件智能平台</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { darkMode: 'class' }
-  </script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/static/vendor/tailwind.min.css">
+  <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
   <script>
     (function() {
       const savedSkin = localStorage.getItem('ai_pcb_skin') || '';
@@ -314,18 +311,85 @@
       border-bottom-color: #cbd5e1 !important;
     }
 
+    /* 1. 独立锁死全屏登录门禁 (#vulcan-login-gate) 为专业深蓝暗色卡片，防止浅色主题下白字变深底或黑字黑底 */
+    #vulcan-login-gate,
+    #vulcan-login-gate .bg-slate-900 {
+      background-color: #0f172a !important;
+    }
+    #vulcan-login-gate h1,
+    #vulcan-login-gate .text-slate-100 {
+      color: #f8fafc !important; /* 15.6:1 contrast ratio against #0f172a */
+    }
+    #vulcan-login-gate .text-slate-400,
+    #vulcan-login-gate .text-slate-300,
+    #vulcan-login-gate p,
+    #vulcan-login-gate label {
+      color: #94a3b8 !important; /* 7.3:1 contrast ratio against #0f172a */
+    }
+    #vulcan-login-gate input {
+      background-color: #020617 !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+
     /* 全皮肤自适应表面、边框与文字映射 */
     .text-slate-100, .text-slate-200 { color: var(--theme-text-primary) !important; }
     .text-slate-300, .text-slate-400 { color: var(--theme-text-secondary) !important; }
     .text-slate-500 { color: var(--theme-text-muted) !important; }
 
-    html:not(.dark) .text-emerald-300, html:not(.dark) .text-emerald-400 { color: #059669 !important; }
+    html:not(.dark) .text-emerald-300, html:not(.dark) .text-emerald-400 { color: #047857 !important; }
     html:not(.dark) .text-sky-300, html:not(.dark) .text-sky-400 { color: var(--theme-accent) !important; }
     html:not(.dark) .text-amber-300, html:not(.dark) .text-amber-400 { color: #d97706 !important; }
     html:not(.dark) .text-purple-300, html:not(.dark) .text-purple-400 { color: #7c3aed !important; }
     html:not(.dark) .text-rose-300, html:not(.dark) .text-rose-400 { color: #e11d48 !important; }
 
+    /* Pipeline 任务按钮高亮态与浅色对比度修复 */
+    html:not(.dark) .task-btn.border-sky-500,
+    html:not(.dark) #btn-task-full.border-sky-500 {
+      background-color: rgba(2, 132, 199, 0.12) !important;
+      color: #0369a1 !important; /* Sky 700: 5.25:1 contrast */
+    }
+    html:not(.dark) .text-sky-200 {
+      color: #0369a1 !important;
+    }
+
+    /* Settings 默认徽章浅色对比度与防折行修复 */
+    html:not(.dark) .bg-emerald-500\/20.text-emerald-300 {
+      background-color: rgba(16, 185, 129, 0.15) !important;
+      color: #047857 !important; /* Emerald 700: 4.54:1 contrast */
+      border-color: rgba(16, 185, 129, 0.35) !important;
+    }
+
+    /* 响应式断点 (<1024px 抽屉导航栏, <1280px 维吉尔抽屉侧边栏) */
+    @media (max-width: 1023px) {
+      #app-sidebar {
+        position: fixed !important;
+        left: -260px;
+        top: 0;
+        bottom: 0;
+        z-index: 50;
+        transition: left 0.25s ease;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      }
+      #app-sidebar.sidebar-mobile-open {
+        left: 0 !important;
+      }
+    }
+    @media (max-width: 1279px) {
+      #vscode-copilot-sidebar,
+      #vscode-copilot-sidebar.copilot-drawer-mode {
+        position: fixed !important;
+        right: 0 !important;
+        top: 0 !important;
+        bottom: 28px !important;
+        z-index: 50 !important;
+        max-width: 85vw !important;
+        box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4) !important;
+      }
+    }
+
     .bg-slate-950, .bg-slate-950\/40, .bg-slate-950\/60, .bg-slate-950\/70,
+    .bg-slate-950\/75,
     .bg-slate-950\/80, .bg-slate-950\/90, .bg-slate-950\/95,
     .bg-slate-900, .bg-slate-900\/40, .bg-slate-900\/50,
     .bg-slate-900\/60, .bg-slate-900\/70, .bg-slate-900\/80,
@@ -753,10 +817,89 @@
       background-color: #f8fafc !important;
     }
   </style>
-  <!-- VS Code Monaco Editor AMD Loader (异步按需加载，离线自动回退原生带行号编辑器) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" defer></script>
+  <!-- VS Code Monaco Editor AMD Loader (按需延迟加载，零阻塞首屏渲染) -->
 </head>
 <body class="h-screen w-screen overflow-hidden flex flex-col">
+
+  <!-- ==================================================================== -->
+  <!-- 全屏安全登录门禁 (#vulcan-login-gate · 默认开启，验权通过后自动解锁)     -->
+  <!-- ==================================================================== -->
+  <div id="vulcan-login-gate" class="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/98 backdrop-blur-md p-4 select-none">
+    <div class="w-full max-w-md rounded-2xl bg-slate-900 border border-slate-700/80 shadow-2xl overflow-hidden">
+      <div class="px-7 pt-7 pb-5 border-b border-slate-800/90 bg-gradient-to-br from-slate-900 via-slate-900 to-sky-950/40">
+        <div class="flex items-center gap-3.5">
+          <div class="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center text-sky-400 text-lg shadow-inner">
+            <i class="fa-solid fa-microchip"></i>
+          </div>
+          <div>
+            <h1 class="text-lg font-bold text-slate-100 tracking-tight">Vulcan Studio</h1>
+            <p class="text-xs text-slate-400 mt-0.5">伏尔甘 · PCB 与嵌入式固件智能协同研发平台</p>
+          </div>
+        </div>
+      </div>
+
+      <form onsubmit="submitVulcanLogin(event)" class="p-7 space-y-4">
+        <div id="vulcan-login-error" class="hidden p-3 rounded-xl bg-rose-500/15 border border-rose-500/40 text-xs text-rose-300 font-medium"></div>
+
+        <div class="space-y-1.5">
+          <label for="vulcan-login-username" class="block text-xs font-semibold text-slate-300">用户名</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500 pointer-events-none">
+              <i class="fa-regular fa-user text-xs"></i>
+            </span>
+            <input
+              type="text"
+              id="vulcan-login-username"
+              name="username"
+              autocomplete="username"
+              required
+              placeholder="请输入登录用户名"
+              class="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition"
+            >
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="vulcan-login-password" class="block text-xs font-semibold text-slate-300">登录密码</label>
+          <div class="relative">
+            <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-500 pointer-events-none">
+              <i class="fa-solid fa-lock text-xs"></i>
+            </span>
+            <input
+              type="password"
+              id="vulcan-login-password"
+              name="password"
+              autocomplete="current-password"
+              required
+              placeholder="请输入登录密码"
+              class="w-full pl-9 pr-10 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 transition"
+            >
+            <button
+              type="button"
+              onclick="toggleLoginPasswordVisibility()"
+              class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-200 cursor-pointer"
+              title="显示或隐藏密码"
+            >
+              <i id="vulcan-login-pw-eye" class="fa-regular fa-eye text-xs"></i>
+            </button>
+          </div>
+        </div>
+
+        <button
+          type="submit"
+          id="btn-vulcan-login-submit"
+          class="w-full py-2.5 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 active:bg-sky-700 text-white text-sm font-semibold shadow-lg shadow-sky-900/30 transition flex items-center justify-center cursor-pointer mt-2"
+        >
+          <i class="fa-solid fa-right-to-bracket mr-1.5"></i> 登录平台
+        </button>
+
+        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-500">
+          <span><i class="fa-solid fa-shield-halved text-emerald-400/80 mr-1"></i>多用户工作空间物理隔离</span>
+          <span>需开通账号请联系系统管理员</span>
+        </div>
+      </form>
+    </div>
+  </div>
 
   <!-- ==================================================================== -->
   <!-- VS Code Workbench 主体工作区行 (Activity Bar + Sidebar + Editor/Panel) -->
@@ -936,6 +1079,11 @@
               <i class="fa-solid fa-sliders text-xs w-4 text-center text-slate-400"></i>
               <span class="sidebar-label truncate">系统设置</span>
             </button>
+
+            <button onclick="openAdminUsersModal()" id="sidebar-btn-admin-users" data-tip-title="用户权限管理" data-tip-badge="管理员" data-tip-desc="创建普通用户、重置密码与工作空间管控" class="tab-btn hidden w-full rounded-r-lg items-center gap-2.5">
+              <i class="fa-solid fa-users-gear text-xs w-4 text-center text-amber-400"></i>
+              <span class="sidebar-label truncate">用户管理</span>
+            </button>
           </div>
         </nav>
       </div>
@@ -1002,57 +1150,96 @@
   <!-- ==================================================================== -->
   <div id="app-main-wrapper" class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
 
-    <!-- 顶部状态与工具栏 -->
-    <header class="border-b border-slate-800/80 bg-slate-900/95 z-30 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2.5">
+    <!-- 顶部状态与工具栏 (紧凑单行布局，防折行) -->
+    <header class="border-b border-slate-800/80 bg-slate-900/95 z-30 px-3 py-1.5 flex items-center justify-between whitespace-nowrap h-12 gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- 移动端侧边栏切换按钮 (屏幕 < 1024px 显示) -->
+        <button type="button" id="btn-mobile-sidebar" onclick="toggleMobileSidebar()" class="lg:hidden p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs transition" title="展开/收起主导航栏">
+          <i class="fa-solid fa-bars"></i>
+        </button>
         <span id="top-view-title" class="text-xs font-semibold text-slate-100 flex items-center gap-2 whitespace-nowrap">
           项目工作台
         </span>
       </div>
 
       <!-- 居中：搜索与命令面板 (Cmd+P / Ctrl+K) -->
-      <button type="button" onclick="openCommandPalette()" class="flex-1 max-w-sm mx-2 px-3 py-1.5 rounded-lg bg-slate-950/90 hover:bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs text-slate-400 hover:text-slate-200 flex items-center justify-between gap-3 transition" title="搜索文件或运行命令 (Cmd+P)">
-        <span class="flex items-center gap-2 truncate">
-          <i class="fa-solid fa-magnifying-glass text-slate-500 text-[11px]"></i>
+      <button type="button" onclick="openCommandPalette()" class="max-w-[180px] lg:max-w-xs xl:max-w-sm flex-1 min-w-[120px] mx-1.5 px-2.5 py-1 rounded-lg bg-slate-950/90 hover:bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs text-slate-400 hover:text-slate-200 flex items-center justify-between gap-2 transition" title="搜索文件或运行命令 (Cmd+P)">
+        <span class="flex items-center gap-1.5 truncate">
+          <i class="fa-solid fa-magnifying-glass text-slate-500 text-[10px]"></i>
           <span class="truncate">搜索文件或输入 &gt; 运行命令...</span>
         </span>
-        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 shrink-0">⌘P</kbd>
+        <kbd class="px-1 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 shrink-0">⌘P</kbd>
       </button>
 
-      <!-- 右侧：工程切换器与操作按钮 -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1">
-          <span class="text-[11px] text-slate-400 whitespace-nowrap">工程:</span>
-          <select id="global-project-select" onchange="switchGlobalProject(this.value)" class="bg-transparent text-xs text-slate-100 font-medium focus:outline-none min-w-[155px]">
+      <!-- 右侧：工程切换器与操作按钮 (紧凑单行无折叠) -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 max-w-[150px] shrink-0">
+          <span class="text-[11px] text-slate-400 whitespace-nowrap hidden sm:inline">工程:</span>
+          <select id="global-project-select" onchange="switchGlobalProject(this.value)" class="bg-transparent text-xs text-slate-100 font-medium focus:outline-none w-full truncate">
             <option value="">加载中...</option>
           </select>
         </div>
 
         <!-- 窗口布局控制组 -->
-        <div class="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 gap-0.5">
-          <button type="button" id="btn-header-split" onclick="toggleCoDesignSplitView()" class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition" title="左右分屏对照">
+        <div class="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 gap-0.5 shrink-0">
+          <button type="button" id="btn-header-split" onclick="toggleCoDesignSplitView()" class="px-2 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1 transition" title="左右分屏对照">
             <i class="fa-solid fa-table-columns text-slate-400"></i>
-            <span class="hidden xl:inline">分屏</span>
+            <span class="hidden 2xl:inline">分屏</span>
           </button>
-          <button type="button" id="btn-header-panel" onclick="toggleBottomPanel('simulator'); runFirmwareOnlineSimulation();" class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition" title="显示或隐藏底部面板 (Ctrl+J)">
+          <button type="button" id="btn-header-panel" onclick="toggleBottomPanel('simulator'); runFirmwareOnlineSimulation();" class="px-2 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1 transition" title="显示或隐藏底部面板 (Ctrl+J)">
             <i class="fa-solid fa-terminal text-slate-400"></i>
-            <span class="hidden xl:inline">终端/仿真</span>
+            <span class="hidden 2xl:inline">终端</span>
           </button>
-          <button type="button" id="btn-header-copilot" onclick="toggleGlobalCopilotSidebar()" class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-200 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition" title="打开或收起右侧维吉尔面板">
+          <button type="button" id="btn-header-copilot" onclick="toggleGlobalCopilotSidebar()" class="px-2 py-1 rounded text-[11px] font-medium text-slate-200 hover:text-white hover:bg-slate-800 flex items-center gap-1 transition" title="打开或收起右侧维吉尔面板">
             <i class="fa-regular fa-compass text-sky-400"></i>
-            <span class="hidden xl:inline">维吉尔</span>
+            <span class="hidden 2xl:inline">维吉尔</span>
           </button>
         </div>
 
-        <button onclick="openFolderWorkspaceModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap" title="选择或打开本地工程目录 (⌘O)">
-          <i class="fa-regular fa-folder-open text-[11px] text-sky-400"></i> 打开目录
+        <button onclick="openFolderWorkspaceModal()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap" title="选择或打开本地工程目录 (⌘O)">
+          <i class="fa-regular fa-folder-open text-[11px] text-sky-400"></i> <span class="hidden xl:inline">打开</span>
         </button>
-        <button onclick="promptCreateNewProject()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap">
-          <i class="fa-solid fa-plus text-[10px]"></i> 新建工程
+        <button onclick="promptCreateNewProject()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap" title="新建工程">
+          <i class="fa-solid fa-plus text-[10px]"></i> <span class="hidden xl:inline">新建</span>
         </button>
-        <button onclick="switchTab('agents'); startAutonomousPipeline();" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap">
-          <i class="fa-solid fa-play text-[10px]"></i> 一键构建
+        <button onclick="switchTab('agents'); startAutonomousPipeline();" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap" title="一键全流程自主构建">
+          <i class="fa-solid fa-play text-[10px]"></i> <span>构建</span>
         </button>
+
+        <!-- 当前登录用户信息与紧凑型胶囊/下拉入口 -->
+        <div id="header-user-account-bar" class="hidden flex items-center gap-1 pl-1.5 border-l border-slate-800 shrink-0">
+          <div class="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+            <i class="fa-regular fa-circle-user text-sky-400 text-xs"></i>
+            <span id="header-user-display-name" class="font-semibold text-slate-200 max-w-[70px] truncate">-</span>
+            <span id="header-user-role-badge" class="px-1 py-0.2 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">用户</span>
+          </div>
+          <button
+            type="button"
+            id="btn-open-admin-users"
+            onclick="openAdminUsersModal()"
+            class="hidden px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-semibold transition items-center gap-1 whitespace-nowrap cursor-pointer"
+            title="管理员用户管理"
+          >
+            <i class="fa-solid fa-users-gear text-[11px]"></i>
+            <span class="hidden 2xl:inline">管理</span>
+          </button>
+          <button
+            type="button"
+            onclick="openChangePasswordModal()"
+            class="px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs transition cursor-pointer"
+            title="修改本人登录密码"
+          >
+            <i class="fa-solid fa-key text-[10px]"></i>
+          </button>
+          <button
+            type="button"
+            onclick="logoutVulcanUser()"
+            class="px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs transition cursor-pointer"
+            title="退出当前账号"
+          >
+            <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -1803,18 +1990,30 @@
             <button type="button" onclick="toggleStudioPinoutDrawer('pcb')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-700 font-medium flex items-center gap-1 transition">
               <i class="fa-solid fa-table-list text-sky-400"></i> 引脚表
             </button>
+            <button type="button" onclick="toggleProDrawer('pcb-lib-drawer')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-amber-300 border border-amber-500/30 font-medium flex items-center gap-1 transition" title="立创商城 LCSC 实时抓库 + 本地 KiCad 10 官方/私有库检索">
+              <i class="fa-solid fa-microchip text-amber-400"></i> 双轨器件库
+            </button>
+            <button type="button" onclick="toggleProDrawer('pcb-blocks-drawer')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-purple-300 border border-purple-500/30 font-medium flex items-center gap-1 transition" title="勾选标准验证子电路积木并无损合成真原理图与真实封装版图">
+              <i class="fa-solid fa-cubes text-purple-400"></i> 子电路积木
+            </button>
           </div>
 
           <!-- 右：操作按钮组 -->
           <div class="flex flex-wrap items-center gap-1.5">
+            <button id="btn-run-erc" onclick="runSchematicErcCheck()" class="px-2.5 py-1 rounded-lg bg-sky-600/90 hover:bg-sky-500 text-xs text-white font-semibold flex items-center gap-1 transition" title="运行官方 kicad-cli sch erc 原理图电气规则检查">
+              <i class="fa-solid fa-bolt"></i> 原理图 ERC
+            </button>
+            <button id="btn-run-autoroute" onclick="runProAutoroute()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs text-white font-semibold flex items-center gap-1 transition" title="严格保护现有摆位与锁定元件，执行双层避障自动布线 (DSN/A*)">
+              <i class="fa-solid fa-route"></i> 自动布线
+            </button>
             <button id="btn-run-drc" onclick="runDynamicDrc()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs text-white font-semibold flex items-center gap-1.5 transition">
               <i class="fa-solid fa-shield-halved"></i> DRC 校验
             </button>
-            <button id="btn-heal-drc" onclick="runDrcSelfHeal()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700 flex items-center gap-1 font-medium transition">
-              DRC 修复
+            <button id="btn-heal-drc" onclick="runDrcSelfHeal()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-200 border border-slate-700 flex items-center gap-1 font-medium transition" title="无损保留手工摆位并自动修复飞线与工艺规则">
+              DRC 自愈
             </button>
-            <button id="btn-scaffold-hw" onclick="runHardwareScaffold()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-700 flex items-center gap-1 font-medium transition">
-              重绘版图
+            <button id="btn-scaffold-hw" onclick="runHardwareScaffold()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-700 flex items-center gap-1 font-medium transition" title="同步真封装版图与原理图（自动保留已有手工摆位坐标）">
+              增量更新版图
             </button>
             <button id="btn-render-3d" onclick="runDynamic3dRender()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-700 flex items-center gap-1 font-medium transition">
               刷新视图
@@ -1905,17 +2104,104 @@
           </div>
           <div id="jlc-files-download-bar" class="flex flex-wrap items-center gap-2 pt-1"></div>
         </div>
+
+        <!-- 桌面 KiCad 人机混合摆位保护与无损双向同步状态条 -->
+        <div id="pcb-kicad-sync-bar" class="px-3 py-2 rounded-xl bg-slate-950/90 border border-slate-800/90 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <div class="flex flex-wrap items-center gap-2">
+            <span id="pcb-erc-status-badge" class="px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-mono">
+              原理图 ERC: 待检测
+            </span>
+            <span id="pcb-locked-fp-badge" class="px-2 py-0.5 rounded-md bg-slate-900 text-slate-300 border border-slate-800 font-mono">
+              🔒 摆位保护: 0 锁定 / 0 真实封装
+            </span>
+            <span id="pcb-external-mod-badge" class="px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-slate-800">
+              桌面 KiCad 状态: 实时一致
+            </span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="openDesktopKicadProject()" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-700 font-medium flex items-center gap-1 transition">
+              <i class="fa-solid fa-desktop text-[10px]"></i> 桌面 KiCad 精修摆位
+            </button>
+            <button type="button" onclick="syncFromDesktopKicad()" class="px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/40 font-semibold flex items-center gap-1 transition" title="无损读取桌面端 KiCad 保存后的器件摆位与走线，刷新 ERC/DRC/2D/3D/CPL">
+              <i class="fa-solid fa-arrows-rotate text-[10px]"></i> 无损回读桌面变更
+            </button>
+          </div>
+        </div>
+
+        <!-- 内嵌可折叠抽屉 A：双轨真实元器件库 (LCSC 实时抓库 + 本地 KiCad 10 官方库/私有库) -->
+        <div id="pcb-lib-drawer" class="hidden p-3.5 rounded-xl bg-slate-950/95 border border-amber-500/30 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-amber-300"><i class="fa-solid fa-microchip mr-1"></i>双轨真实元器件库引擎</span>
+              <span id="pcb-lib-status-summary" class="text-[11px] font-mono text-slate-400">正在探测本地 KiCad 10 库与 easyeda2kicad...</span>
+            </div>
+            <button type="button" onclick="toggleProDrawer('pcb-lib-drawer')" class="text-xs text-slate-400 hover:text-white px-2">收起 ✕</button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <!-- 轨 A：立创商城 LCSC 编号实时抓库 -->
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+              <div class="text-xs font-semibold text-slate-200 flex items-center justify-between">
+                <span>轨 A · 立创商城 LCSC 编号实时抓库 (<code class="text-amber-300 font-mono">easyeda2kicad</code>)</span>
+                <span class="text-[10px] text-emerald-400 font-mono">真符号 + 真封装 + 3D</span>
+              </div>
+              <div class="flex gap-2">
+                <input id="lcsc-fetch-input" type="text" placeholder="输入立创 C 编号，例如 C82942 / C2040 / C2765186" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-amber-400">
+                <button type="button" id="btn-fetch-lcsc" onclick="fetchLcscPartLive()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs whitespace-nowrap transition">
+                  实时抓库入库
+                </button>
+              </div>
+              <div id="lcsc-fetch-result" class="text-[11px] font-mono text-slate-400 bg-slate-950/80 rounded-lg p-2 border border-slate-800/80">
+                支持任意立创商城物料编号实时拉取并自动挂载至当前工程 <code class="text-sky-300">fp-lib-table / sym-lib-table</code>。
+              </div>
+            </div>
+
+            <!-- 轨 B：本地 KiCad 10 官方库 & 团队自定义库检索 -->
+            <div class="p-3 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+              <div class="text-xs font-semibold text-slate-200 flex items-center justify-between">
+                <span>轨 B · 本地 KiCad 10 官方库 & 企业私有库检索</span>
+                <button type="button" onclick="promptMountCustomKicadLib()" class="text-[10px] px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700">
+                  + 挂载本地库目录
+                </button>
+              </div>
+              <div class="flex gap-2">
+                <input id="local-lib-search-input" type="text" onkeydown="if(event.key==='Enter'){searchLocalKicadLibs();}" placeholder="检索符号或封装，如 STM32F103 / ESP32 / LQFP-48 / SOT-23-5" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-sky-400">
+                <button type="button" onclick="searchLocalKicadLibs()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs whitespace-nowrap transition">
+                  检索本地库
+                </button>
+              </div>
+              <div id="local-lib-search-results" class="max-h-28 overflow-y-auto text-[11px] font-mono text-slate-300 bg-slate-950/80 rounded-lg p-2 border border-slate-800/80 space-y-1">
+                输入关键词检索本机已安装的 223 个官方符号库与 155 个物理封装库 (.pretty)。
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 内嵌可折叠抽屉 B：标准验证子电路积木 (Verified Sub-Circuit Blocks) -->
+        <div id="pcb-blocks-drawer" class="hidden p-3.5 rounded-xl bg-slate-950/95 border border-purple-500/30 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div>
+              <span class="text-xs font-bold text-purple-300"><i class="fa-solid fa-cubes mr-1"></i>标准验证子电路积木拼接台</span>
+              <span class="text-[11px] text-slate-400 ml-2">勾选功能模块后一键生成 0-ERC 报错原理图并无损更新真实封装版图（自动保留已摆位器件坐标）</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" id="btn-apply-circuit-blocks" onclick="applySelectedCircuitBlocks()" class="px-3 py-1 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-xs transition">
+                ✨ 合成真原理图 & 增量更新 PCB
+              </button>
+              <button type="button" onclick="toggleProDrawer('pcb-blocks-drawer')" class="text-xs text-slate-400 hover:text-white px-2">收起 ✕</button>
+            </div>
+          </div>
+          <div id="pcb-circuit-blocks-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
+            <div class="text-slate-400 text-xs">正在加载验证子电路积木...</div>
+          </div>
+        </div>
       </div>
 
       <!-- 主工作区 -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
         <div class="lg:col-span-8 studio-main-col space-y-3">
-          <div id="rev-drc-summary" class="px-3.5 py-2.5 rounded-xl bg-slate-950/90 border border-slate-800"></div>
-          <div id="rev-gerber-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between text-xs"></div>
-          <div id="rev-bundle-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-indigo-500/30 flex items-center justify-between text-xs"></div>
-
           <!-- 4 合 1 硬件主画布 -->
-          <div class="glass-card rounded-xl p-4 space-y-3 border border-slate-800/90">
+          <div id="rev-canvas-container" class="glass-card rounded-xl p-4 space-y-3 border border-slate-800/90">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
               <div class="flex flex-wrap items-center gap-1.5">
                 <button type="button" id="btn-pcb-canvas-3d" onclick="switchPcbCanvasView('3d')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 transition">
@@ -2026,6 +2312,22 @@
               </div>
             </div>
           </div>
+
+          <div id="rev-gerber-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-emerald-500/30 flex items-center justify-between text-xs"></div>
+          <div id="rev-bundle-banner" class="hidden px-3.5 py-2 rounded-xl bg-slate-900 border border-indigo-500/30 flex items-center justify-between text-xs"></div>
+
+          <!-- DRC 诊断折叠抽屉 -->
+          <details id="rev-drc-drawer" class="group rounded-xl bg-slate-950/90 border border-slate-800 transition" open>
+            <summary class="px-3.5 py-2 text-xs font-semibold text-slate-300 cursor-pointer flex items-center justify-between select-none">
+              <span class="flex items-center gap-1.5">
+                <i class="fa-solid fa-triangle-exclamation text-amber-400"></i> DRC / ERC 几何规则诊断
+              </span>
+              <span class="text-slate-500 text-[10px] group-open:rotate-180 transition-transform">
+                <i class="fa-solid fa-chevron-down"></i>
+              </span>
+            </summary>
+            <div id="rev-drc-summary" class="px-3.5 pb-2.5 pt-1 border-t border-slate-800/60"></div>
+          </details>
         </div>
 
         <!-- 右 4 列 (默认由 CSS 隐藏，统一收敛至右侧可折叠维吉尔栏，保留 DOM 兼容) -->
@@ -2076,23 +2378,34 @@
       <!-- 主工具栏 -->
       <div class="glass-card rounded-xl px-4 py-2.5 space-y-2.5 border border-slate-800/90">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <!-- 左：标题 + 引脚抽屉 -->
+          <!-- 左：标题 + 引脚抽屉 + PlatformIO 多架构抽屉 -->
           <div class="flex flex-wrap items-center gap-2">
             <h2 class="text-xs font-bold text-slate-100 flex items-center gap-1.5">
               <i class="fa-solid fa-file-code text-sky-400"></i>
-              <span>C 语言固件</span>
+              <span>嵌入式固件工坊</span>
             </h2>
-            <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-800 font-mono">arm-none-eabi-gcc</span>
+            <span id="fw-arch-badge" class="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-emerald-300 border border-emerald-500/30 font-mono">ARM / RISC-V / Xtensa</span>
 
             <button type="button" onclick="toggleStudioPinoutDrawer('firmware')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-700 font-medium flex items-center gap-1 transition">
               <i class="fa-solid fa-table-list text-emerald-400"></i> 引脚表 (<code class="font-mono text-emerald-400">bsp_pinout.h</code>)
+            </button>
+            <button type="button" onclick="toggleProDrawer('fw-pio-drawer')" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-amber-300 border border-amber-500/30 font-medium flex items-center gap-1 transition" title="PlatformIO Core 多架构 SDK 编译与外设驱动包管理 (STM32/ESP32/GD32/RP2040/CH32V)">
+              <i class="fa-solid fa-boxes-stacked text-amber-400"></i> PlatformIO 引擎 & 驱动库
             </button>
           </div>
 
           <!-- 右：操作按钮组 -->
           <div class="flex flex-wrap items-center gap-1.5">
-            <button id="btn-verify-fw" onclick="runDynamicFirmwareVerify()" class="px-3 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1.5 transition">
-              <i class="fa-solid fa-hammer"></i> 编译 (GCC)
+            <select id="fw-build-engine-mode" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-mono text-slate-200 focus:outline-none">
+              <option value="auto" selected>智能双擎 (Auto)</option>
+              <option value="gcc">极速离线 GCC</option>
+              <option value="pio">PlatformIO SDK</option>
+            </select>
+            <button id="btn-pio-build" onclick="runMultiArchPioBuild()" class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 transition" title="按所选引擎执行多架构固件构建并同步 platformio.ini">
+              <i class="fa-solid fa-microchip"></i> 多架构构建
+            </button>
+            <button id="btn-verify-fw" onclick="runDynamicFirmwareVerify()" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1 transition">
+              <i class="fa-solid fa-hammer"></i> 语法验真
             </button>
             <button type="button" onclick="toggleBottomPanel('simulator'); runFirmwareOnlineSimulation();" class="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-[11px] text-slate-300 border border-slate-700 font-medium flex items-center gap-1 transition">
               <i class="fa-solid fa-wave-square text-purple-400"></i> 状态机仿真
@@ -2153,6 +2466,41 @@
               </thead>
               <tbody id="fw-quick-pinout-tbody"></tbody>
             </table>
+          </div>
+        </div>
+
+        <!-- 内嵌可折叠：PlatformIO 多架构与外设驱动包管理抽屉 -->
+        <div id="fw-pio-drawer" class="hidden p-3.5 rounded-xl bg-slate-950/95 border border-amber-500/30 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-amber-300"><i class="fa-solid fa-boxes-stacked mr-1"></i>PlatformIO 多架构固件与驱动包管理</span>
+              <span id="fw-pio-cli-ver" class="text-[11px] font-mono text-emerald-400">探测中...</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="generatePioConfigFile()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-sky-300 border border-slate-700 font-medium">
+                生成/刷新 platformio.ini
+              </button>
+              <button type="button" onclick="toggleProDrawer('fw-pio-drawer')" class="text-xs text-slate-400 hover:text-white px-2">收起 ✕</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div class="lg:col-span-7 space-y-2.5">
+              <div id="fw-pio-meta-cards" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px] font-mono"></div>
+              <div class="p-2.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
+                <div class="text-xs font-semibold text-slate-200">一键安装外设驱动包 (<code class="text-amber-300 font-mono">lib_deps</code>)</div>
+                <div class="flex gap-2">
+                  <input id="fw-pio-lib-input" type="text" placeholder="输入驱动包名，如 olikraus/U8g2@^2.35.19 或 fastled/FastLED" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-slate-100 focus:outline-none focus:border-amber-400">
+                  <button type="button" id="btn-pio-install-lib" onclick="installPioDriverLib()" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs whitespace-nowrap">
+                    安装驱动库
+                  </button>
+                </div>
+                <div id="fw-pio-rec-libs" class="flex flex-wrap gap-1.5 pt-1"></div>
+              </div>
+            </div>
+            <div class="lg:col-span-5 space-y-1.5">
+              <div class="text-[11px] font-semibold text-slate-400 font-mono">firmware/platformio.ini</div>
+              <pre id="fw-pio-ini-preview" class="h-36 overflow-y-auto p-2.5 rounded-xl bg-slate-900/90 border border-slate-800 text-[11px] font-mono text-emerald-300 whitespace-pre-wrap">; 点击「生成/刷新 platformio.ini」自动适配当前主控架构...</pre>
+            </div>
           </div>
         </div>
       </div>
@@ -2298,16 +2646,20 @@
                 </span>
               </div>
               <p id="verify-project-subtitle" class="text-xs text-slate-400 mt-1 font-mono">
-                覆盖：电气引脚合法性 (SSOT) · KiCad 官方 DRC · 嘉立创 DFM/SMT 量产合规 · C99 固件编译与状态机仿真
+                支持：一键全流程测试 (S1-S6) · 选定关键步骤定向测试 · 自定义验收规则与维吉尔 AI 深度核验
               </p>
             </div>
           </div>
 
           <!-- 右侧核心操作按钮组 -->
           <div class="flex flex-wrap items-center gap-2">
-            <button type="button" id="btn-verify-run-audit" onclick="runFullVerificationAudit(true)" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow">
-              <i class="fa-solid fa-magnifying-glass-chart"></i>
-              <span>立即全量深度体检</span>
+            <button type="button" id="btn-verify-run-audit" onclick="runSelectedPipelineTest('all')" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow">
+              <i class="fa-solid fa-rocket"></i>
+              <span>一键提交全流程测试 (S1-S6)</span>
+            </button>
+            <button type="button" id="btn-verify-run-selected" onclick="runSelectedPipelineTest('selected')" class="px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow">
+              <i class="fa-solid fa-list-check"></i>
+              <span>运行所选步骤测试</span>
             </button>
             <button type="button" id="btn-verify-heal-all" onclick="runAutoCorrectScope('all')" class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center gap-1.5 transition cursor-pointer shadow">
               <i class="fa-solid fa-wand-magic-sparkles"></i>
@@ -2326,6 +2678,159 @@
 
         <!-- 最近一次自动矫正动作与快照回滚横幅 -->
         <div id="verify-action-feedback-banner" class="hidden p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs space-y-1.5"></div>
+      </div>
+
+      <!-- 1B. 全流程测试与关键步骤编排器 (S1 规格引脚 -> S6 固件状态机仿真) -->
+      <div class="glass-card rounded-xl p-4 border border-slate-800/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <i class="fa-solid fa-diagram-project text-sky-400 text-xs"></i>
+            <h3 class="text-xs font-bold text-slate-100">从 PCB 设计到固件设计的 6 大关键步骤编排器 (Pipeline Step Selector)</h3>
+            <span id="verify-selected-steps-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-sky-500/15 text-sky-300 border border-sky-500/30">已选 6 / 6 步</span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <button type="button" onclick="selectVerifyPipelinePreset('all')" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 font-mono cursor-pointer transition">
+              全选全流程 (S1-S6)
+            </button>
+            <button type="button" onclick="selectVerifyPipelinePreset('hardware')" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-700 font-mono cursor-pointer transition">
+              仅测 PCB 硬件 (S1-S4)
+            </button>
+            <button type="button" onclick="selectVerifyPipelinePreset('firmware')" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-purple-300 border border-slate-700 font-mono cursor-pointer transition">
+              仅测 C99 固件 (S5-S6)
+            </button>
+            <label class="flex items-center gap-1.5 ml-2 px-2.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 cursor-pointer select-none" title="开启后，若所选测试步骤未通过，将自动调用自愈引擎修复并二次复核">
+              <input type="checkbox" id="verify-auto-heal-toggle" checked class="accent-emerald-500 rounded cursor-pointer">
+              <span class="text-[11px] font-medium">未通过时自动触发自愈矫正</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 6 大关键步骤卡片网格 (支持勾选任意子集或点击单步测试/单步矫正) -->
+        <div id="verify-pipeline-steps-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-6 gap-2.5">
+          <!-- 由 JS renderVerificationCenter() 动态渲染 S1 ~ S6 -->
+        </div>
+
+        <!-- 实时流水线测试执行终端日志 (可折叠) -->
+        <div class="rounded-xl bg-slate-950/90 border border-slate-800/90 overflow-hidden">
+          <div class="px-3 py-1.5 bg-slate-900/80 border-b border-slate-800 flex items-center justify-between text-[11px]">
+            <div class="flex items-center gap-2 text-slate-300 font-mono">
+              <i class="fa-solid fa-terminal text-emerald-400 text-[10px]"></i>
+              <span>测试流水线执行日志 (KiCad DRC / JLCPCB DFM / ARM-GCC / 12-Tick Simulator)</span>
+            </div>
+            <button type="button" onclick="const el=document.getElementById('verify-execution-log-pre'); if(el) el.classList.toggle('hidden');" class="text-[10px] font-mono text-slate-400 hover:text-slate-200 cursor-pointer">
+              展开 / 折叠日志
+            </button>
+          </div>
+          <pre id="verify-execution-log-pre" class="p-2.5 text-[11px] font-mono text-emerald-300/90 max-h-36 overflow-y-auto whitespace-pre-wrap leading-relaxed">等待提交全流程或分步检测...</pre>
+        </div>
+      </div>
+
+      <!-- 1C. 自定义检测内容与专项验收规则配置台 (Custom Verification Rules & Assertions) -->
+      <div class="glass-card rounded-xl p-4 border border-slate-800/90 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
+          <div class="flex flex-wrap items-center gap-2">
+            <i class="fa-solid fa-sliders text-amber-400 text-xs"></i>
+            <h3 class="text-xs font-bold text-slate-100">自定义检测内容与专项验收规则 (Custom Verification Rules & Assertions)</h3>
+            <span id="verify-custom-rules-badge" class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">全部通过</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" onclick="saveAndRunCustomVerifyRules()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer">
+              <i class="fa-solid fa-floppy-disk text-[10px]"></i>
+              <span>保存规则并立即检验</span>
+            </button>
+            <button type="button" onclick="askVirgilToVerifyCustomRules()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-[11px] font-medium flex items-center gap-1 transition cursor-pointer">
+              <i class="fa-solid fa-compass text-[10px]"></i>
+              <span>交由维吉尔 AI 逐项深度核验</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <!-- 左列：参数化硬约束断言配置 (5 cols) -->
+          <div class="lg:col-span-5 p-3 rounded-xl bg-slate-950/75 border border-slate-800/90 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                <i class="fa-solid fa-ruler-combined text-sky-400 text-[10px]"></i>
+                <span>参数化硬约束阈值 (Hard Assertions)</span>
+              </span>
+              <span class="text-[10px] font-mono text-slate-400">持久化至 verify_rules.json</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">最大板框宽度 (mm)</label>
+                <input type="number" id="verify-rule-max-w" value="100" step="1" class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">最大板框高度 (mm)</label>
+                <input type="number" id="verify-rule-max-h" value="100" step="1" class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">Flash 占用上限 (%)</label>
+                <input type="number" id="verify-rule-max-flash" value="85" step="1" class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">SRAM 占用上限 (%)</label>
+                <input type="number" id="verify-rule-max-ram" value="85" step="1" class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+              </div>
+            </div>
+
+            <div class="space-y-2 text-xs">
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">必含关键信号网络 (逗号分隔，如 SWDIO,SWCLK)</label>
+                <input type="text" id="verify-rule-req-nets" value="SWDIO,SWCLK" placeholder="如 SWDIO,SWCLK,IR_LED" class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+              </div>
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1">C99 固件禁用危险/阻塞词扫描 (逗号分隔)</label>
+                <input type="text" id="verify-rule-forbid-c" value="gets,strcpy,goto" placeholder="如 gets,strcpy,goto,delay_ms" class="w-full px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+              </div>
+              <label class="flex items-center gap-2 pt-0.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="verify-rule-zero-ext" class="accent-sky-500 rounded cursor-pointer">
+                <span>强制要求 BOM 100% 采用嘉立创 Basic 基础库 (0 扩展库换料费)</span>
+              </label>
+            </div>
+          </div>
+
+          <!-- 右列：自定义检测内容添加器 + 实时断言结果列表 (7 cols) -->
+          <div class="lg:col-span-7 p-3 rounded-xl bg-slate-950/75 border border-slate-800/90 flex flex-col justify-between space-y-2.5">
+            <div class="space-y-2">
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <span class="text-[11px] font-bold text-slate-200 flex items-center gap-1.5">
+                  <i class="fa-solid fa-clipboard-check text-amber-400 text-[10px]"></i>
+                  <span>自定义检测项与自然语言验收条件 (Custom Check Items)</span>
+                </span>
+                <!-- 快捷预设模板按钮 -->
+                <div class="flex flex-wrap items-center gap-1 text-[10px]">
+                  <span class="text-slate-400">快捷添加:</span>
+                  <button type="button" onclick="addPresetCustomVerifyItem('验证红外补光灯驱动网络已配置并在固件中初始化', 'both', 'IR_LED|LED')" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-sky-300 border border-slate-800 cursor-pointer">+红外补光检测</button>
+                  <button type="button" onclick="addPresetCustomVerifyItem('验证传感器或 ADC 采样逻辑已在 C99 状态机中周期执行', 'firmware', 'ADC|SENSOR|LUX')" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-purple-300 border border-slate-800 cursor-pointer">+传感器采样检测</button>
+                  <button type="button" onclick="addPresetCustomVerifyItem('验证 SWD 烧录接口 PA13/PA14 未被普通 GPIO 覆盖占用', 'hardware', 'SWDIO|SWCLK')" class="px-1.5 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-emerald-300 border border-slate-800 cursor-pointer">+SWD防锁死</button>
+                </div>
+              </div>
+
+              <!-- 新增自定义检测项输入行 -->
+              <div class="grid grid-cols-1 sm:grid-cols-12 gap-1.5">
+                <input type="text" id="verify-new-rule-title" placeholder="输入自定义检测内容（如：检查 OLED 显示屏 I2C 引脚是否已绑定驱动）..." class="sm:col-span-6 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100">
+                <select id="verify-new-rule-target" class="sm:col-span-2 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 font-mono">
+                  <option value="both">软硬协同</option>
+                  <option value="hardware">仅 PCB 硬件</option>
+                  <option value="firmware">仅 C99 固件</option>
+                </select>
+                <input type="text" id="verify-new-rule-pattern" placeholder="匹配特征/正则 (选填，如 I2C|OLED)" class="sm:col-span-2 px-2 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs font-mono text-slate-100">
+                <button type="button" onclick="addCustomVerifyRuleItem()" class="sm:col-span-2 px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer">
+                  <i class="fa-solid fa-plus text-[10px]"></i>
+                  <span>新增检测项</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 自定义断言与检查项实时判定结果列表 -->
+            <div id="verify-custom-assertions-box" class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+              <!-- 由 JS renderVerificationCenter() 动态渲染 -->
+            </div>
+          </div>
+        </div>
       </div>
 
       <!-- 2. 四大核心验证与矫正维度卡片网格 (2x2) -->
@@ -3436,12 +3941,12 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
   <!-- ==================================================================== -->
   <!-- 区域 ⑥：底部状态与配置栏 (VS Code Status & Config Bar)                 -->
   <!-- ==================================================================== -->
-  <footer id="vscode-status-bar" class="h-7 bg-slate-950 border-t border-slate-800/90 px-2.5 flex items-center justify-between text-[11px] font-mono select-none shrink-0 z-50 overflow-x-auto">
+  <footer id="vscode-status-bar" class="h-7 bg-slate-950 border-t border-slate-800/90 px-2.5 flex items-center justify-between text-[11px] font-mono select-none shrink-0 z-50 overflow-hidden">
     <!-- 左侧：当前工程、引脚与诊断状态 -->
     <div class="flex items-center gap-1 overflow-hidden">
       <button type="button" onclick="switchTab('dashboard')" class="statusbar-btn font-semibold" title="点击进入项目工作台切换工程">
         <i class="fa-regular fa-folder-open text-amber-400"></i>
-        <span id="sb-project-name">未选择工程</span>
+        <span id="sb-project-name" class="truncate max-w-[130px] inline-block align-middle">未选择工程</span>
       </button>
       <button type="button" onclick="switchTab('intake')" class="statusbar-btn" title="点击进入规格与引脚分配表">
         <span id="sb-ssot-status">SSOT (0 Pins)</span>
@@ -3474,11 +3979,11 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
       <!-- 3. LLM 模型快速切换 -->
       <button type="button" onclick="openStatusBarLlmPickerModal()" id="sb-llm-btn" class="statusbar-btn" title="点击快速切换 LLM 模型或配置 API">
         <i class="fa-solid fa-sliders text-sky-400 text-[10px]"></i>
-        <span id="sb-llm-model-text">模型: 加载中...</span>
+        <span id="sb-llm-model-text" class="truncate max-w-[120px] inline-block align-middle">模型: 加载中...</span>
       </button>
 
-      <!-- 4. 云端/本地授权配置 -->
-      <button type="button" id="header-cloud-mode-badge" onclick="openCloudLicenseModal()" class="statusbar-btn hidden sm:inline-flex" title="点击配置本地模式或云端授权码">
+      <!-- 4. 云端/本地授权配置 (Web 模式隐藏) -->
+      <button type="button" id="header-cloud-mode-badge" onclick="openCloudLicenseModal()" class="statusbar-btn hidden" style="display:none;" title="授权设置">
         <i class="fa-solid fa-cloud text-slate-400 text-[10px]"></i>
         <span id="header-cloud-mode-text">本地模式</span>
       </button>
@@ -3587,13 +4092,15 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
 
       <!-- 底部操作栏 -->
       <div class="flex items-center justify-between pt-2 border-t border-slate-800">
-        <button type="button" onclick="closeOpenFolderModal(); promptCreateNewProject();" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
-          <i class="fa-solid fa-plus text-[10px]"></i> 新建工程
-        </button>
         <div class="flex items-center gap-2">
-          <button type="button" onclick="closeActiveWorkspaceFolder()" id="btn-close-active-folder" class="hidden px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-rose-300 text-xs transition">
-            关闭当前目录
+          <button type="button" onclick="closeOpenFolderModal(); promptCreateNewProject();" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-400 border border-slate-700 text-xs font-medium flex items-center gap-1.5 transition">
+            <i class="fa-solid fa-plus text-[10px]"></i> 新建工程
           </button>
+          <button type="button" onclick="closeActiveWorkspaceFolder()" id="btn-close-active-folder" class="hidden px-3 py-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 text-rose-400 border border-rose-800/50 text-xs transition">
+            <i class="fa-solid fa-folder-minus mr-1"></i> 关闭当前目录
+          </button>
+        </div>
+        <div>
           <button type="button" onclick="closeOpenFolderModal()" class="px-4 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition">
             关闭
           </button>
@@ -3971,8 +4478,139 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
     </div>
   </div>
 
-  <script src="/static/cloud_bridge.js?v=20261109a"></script>
-  <script src="/static/app.js?v=20261109a"></script>
-  <script src="/static/workbench_abc.js?v=20261109a"></script>
+  <!-- ==================================================================== -->
+  <!-- 个人修改密码模态框 (#vulcan-change-pw-modal)                           -->
+  <!-- ==================================================================== -->
+  <div id="vulcan-change-pw-modal" onclick="if(event.target===this)closeChangePasswordModal()" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-md rounded-xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-800 flex items-center justify-between bg-slate-950">
+        <div class="flex items-center gap-2">
+          <i class="fa-solid fa-key text-sky-400 text-xs"></i>
+          <h3 class="text-sm font-bold text-slate-100">修改登录密码</h3>
+        </div>
+        <button type="button" onclick="closeChangePasswordModal()" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3.5 text-xs">
+        <div id="cpw-status-msg" class="hidden"></div>
+        <div class="space-y-1">
+          <label class="block text-slate-300 font-semibold">原密码</label>
+          <input type="password" id="cpw-old-password" placeholder="输入当前正在使用的密码" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500">
+        </div>
+        <div class="space-y-1">
+          <label class="block text-slate-300 font-semibold">新密码 (至少 6 位)</label>
+          <input type="password" id="cpw-new-password" placeholder="输入新密码" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500">
+        </div>
+        <div class="space-y-1">
+          <label class="block text-slate-300 font-semibold">确认新密码</label>
+          <input type="password" id="cpw-confirm-password" onkeydown="if(event.key==='Enter')submitChangeOwnPassword()" placeholder="再次输入新密码" class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500">
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-800 bg-slate-950/80 flex items-center justify-end gap-2">
+        <button type="button" onclick="closeChangePasswordModal()" class="px-3.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold">取消</button>
+        <button type="button" onclick="submitChangeOwnPassword()" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold">保存新密码</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================================================================== -->
+  <!-- 管理员专属：系统用户管理控制台 (#vulcan-admin-users-modal)               -->
+  <!-- ==================================================================== -->
+  <div id="vulcan-admin-users-modal" onclick="if(event.target===this)closeAdminUsersModal()" class="fixed inset-0 z-[90] hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4">
+    <div class="w-full max-w-4xl rounded-2xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-6 py-4 border-b border-slate-800 flex items-center justify-between bg-slate-950 shrink-0">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/35 flex items-center justify-center text-amber-400">
+            <i class="fa-solid fa-users-gear text-sm"></i>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-slate-100">系统用户与权限管理中心</h3>
+            <p class="text-[11px] text-slate-400">管理员可创建普通研发账号、分配独立工作空间、重置密码及管理账号启停状态</p>
+          </div>
+        </div>
+        <button type="button" onclick="closeAdminUsersModal()" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 overflow-y-auto flex-1">
+        <div id="admin-user-action-feedback" class="hidden"></div>
+
+        <!-- 1. 新建用户卡片 -->
+        <div class="rounded-xl bg-slate-950/90 border border-slate-800 p-4 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+              <i class="fa-solid fa-user-plus text-sky-400"></i> 创建新用户账号
+            </h4>
+            <span class="text-[11px] text-slate-500">普通用户登录后将自动分配独立工程空间</span>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            <div class="space-y-1">
+              <label class="block text-[11px] text-slate-400">登录用户名 *</label>
+              <input type="text" id="admin-new-username" placeholder="例如: zhangsan" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-slate-100 focus:outline-none focus:border-sky-500">
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[11px] text-slate-400 flex items-center justify-between">
+                <span>初始密码 (≥6位) *</span>
+                <button type="button" onclick="generateRandomUserPassword()" class="text-sky-400 hover:text-sky-300 text-[10px] cursor-pointer">随机生成</button>
+              </label>
+              <input type="text" id="admin-new-password" placeholder="设置初始登录密码" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 font-mono text-slate-100 focus:outline-none focus:border-sky-500">
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[11px] text-slate-400">姓名 / 部门备注</label>
+              <input type="text" id="admin-new-displayname" placeholder="例如: 张三 (硬件组)" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500">
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[11px] text-slate-400">账号角色</label>
+              <div class="flex items-center gap-2">
+                <select id="admin-new-role" class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 focus:outline-none focus:border-sky-500">
+                  <option value="user" selected>普通用户</option>
+                  <option value="admin">管理员</option>
+                </select>
+                <button type="button" onclick="submitAdminCreateUser()" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold whitespace-nowrap transition cursor-pointer">
+                  创建账号
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 现有用户列表表格 -->
+        <div class="rounded-xl bg-slate-950/90 border border-slate-800 overflow-hidden">
+          <div class="px-4 py-2.5 border-b border-slate-800 flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-200">平台账号列表</span>
+            <div class="flex items-center gap-2">
+              <span id="admin-users-count-badge" class="text-[11px] font-mono text-slate-400"></span>
+              <button type="button" onclick="loadAdminUsersList()" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]">
+                <i class="fa-solid fa-rotate mr-1"></i>刷新
+              </button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 bg-slate-900/70 text-[11px] text-slate-400">
+                  <th class="px-3 py-2 font-semibold">用户名 / 姓名</th>
+                  <th class="px-3 py-2 font-semibold">角色</th>
+                  <th class="px-3 py-2 font-semibold">状态</th>
+                  <th class="px-3 py-2 font-semibold">工作空间</th>
+                  <th class="px-3 py-2 font-semibold">最近登录</th>
+                  <th class="px-3 py-2 font-semibold text-right">管理操作</th>
+                </tr>
+              </thead>
+              <tbody id="admin-users-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/auth_manager.js?v=20261113a"></script>
+  <script src="/static/cloud_bridge.js?v=20261113a"></script>
+  <script src="/static/app.js?v=20261113a"></script>
+  <script src="/static/workbench_abc.js?v=20261113a"></script>
 </body>
 </html>

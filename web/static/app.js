@@ -212,6 +212,16 @@ function toggleSidebar() {
   }
 }
 
+function toggleMobileSidebar(forceState = null) {
+  const sb = document.getElementById('app-sidebar');
+  if (!sb) return;
+  if (forceState !== null) {
+    sb.classList.toggle('sidebar-mobile-open', Boolean(forceState));
+  } else {
+    sb.classList.toggle('sidebar-mobile-open');
+  }
+}
+
 function initSidebarState() {
   const sb = document.getElementById('app-sidebar');
   const icon = document.getElementById('sidebar-collapse-icon');
@@ -236,6 +246,11 @@ const VIEW_TITLE_MAP = {
 
 function switchTab(tabId) {
   if (tabId === 'review') tabId = 'pcb';
+  // 移动端切换 Tab 时自动收起抽屉导航栏
+  const sb = document.getElementById('app-sidebar');
+  if (sb && sb.classList.contains('sidebar-mobile-open')) {
+    sb.classList.remove('sidebar-mobile-open');
+  }
   // 如果当前处于软硬件分屏模式且用户主动切换到非 PCB/非 Firmware 模块，则自动退出分屏以完整显示目标模块
   if (typeof coDesignSplitActive !== 'undefined' && coDesignSplitActive && tabId !== 'pcb' && tabId !== 'firmware') {
     toggleCoDesignSplitView(false);
@@ -481,7 +496,7 @@ function renderConfigCenterUI() {
           </div>
           <div class="text-[10px] text-slate-400 font-mono mt-0.5 truncate max-w-[180px]">${p.default_model || '-'}</div>
         </div>
-        ${isActiveDefault ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">当前默认</span>' : ''}
+        ${isActiveDefault ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 whitespace-nowrap shrink-0">当前默认</span>' : ''}
       `;
       pList.appendChild(btn);
     });
@@ -5181,6 +5196,17 @@ function initOrSyncMonacoEditor(onReady) {
     return;
   }
   if (typeof window.require !== 'function') {
+    if (!document.getElementById('monaco-loader-script')) {
+      const script = document.createElement('script');
+      script.id = 'monaco-loader-script';
+      script.src = 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js';
+      script.onload = () => initOrSyncMonacoEditor(onReady);
+      script.onerror = () => {
+        showToast('当前离线环境未加载 Monaco CDN，已保持原生带行号编辑器模式', 'warn');
+      };
+      document.head.appendChild(script);
+      return;
+    }
     showToast('当前离线环境未加载 Monaco CDN，已保持原生带行号编辑器模式', 'warn');
     return;
   }

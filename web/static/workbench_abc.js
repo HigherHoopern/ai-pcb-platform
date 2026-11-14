@@ -255,10 +255,12 @@ function toggleGlobalCopilotSidebar(forceState = null) {
   if (!sidebar) return;
 
   globalCopilotOpen = (forceState !== null) ? Boolean(forceState) : !globalCopilotOpen;
-  const currentW = getRightSidebarWidthPx();
+  const isDrawer = typeof window !== 'undefined' && window.innerWidth < 1280;
+  sidebar.classList.toggle('copilot-drawer-mode', isDrawer);
+  const currentW = isDrawer ? Math.min(getRightSidebarWidthPx(), Math.floor(window.innerWidth * 0.85)) : getRightSidebarWidthPx();
   sidebar.style.width = `${currentW}px`;
   sidebar.classList.toggle('hidden', !globalCopilotOpen);
-  document.body.classList.toggle('global-copilot-open', globalCopilotOpen);
+  document.body.classList.toggle('global-copilot-open', globalCopilotOpen && !isDrawer);
 
   // 更新右侧边缘折叠/展开把手的状态与位置（自适应当前拖拽宽度）
   if (edgeHandle) {

@@ -4,11 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Vulcan Studio — 伏尔甘 · PCB 与固件智能平台</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = { darkMode: 'class' }
-  </script>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link rel="stylesheet" href="/static/vendor/tailwind.min.css">
+  <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
   <script>
     (function() {
       const savedSkin = localStorage.getItem('ai_pcb_skin') || '';
@@ -314,18 +311,85 @@
       border-bottom-color: #cbd5e1 !important;
     }
 
+    /* 1. 独立锁死全屏登录门禁 (#vulcan-login-gate) 为专业深蓝暗色卡片，防止浅色主题下白字变深底或黑字黑底 */
+    #vulcan-login-gate,
+    #vulcan-login-gate .bg-slate-900 {
+      background-color: #0f172a !important;
+    }
+    #vulcan-login-gate h1,
+    #vulcan-login-gate .text-slate-100 {
+      color: #f8fafc !important; /* 15.6:1 contrast ratio against #0f172a */
+    }
+    #vulcan-login-gate .text-slate-400,
+    #vulcan-login-gate .text-slate-300,
+    #vulcan-login-gate p,
+    #vulcan-login-gate label {
+      color: #94a3b8 !important; /* 7.3:1 contrast ratio against #0f172a */
+    }
+    #vulcan-login-gate input {
+      background-color: #020617 !important;
+      color: #f8fafc !important;
+      border-color: #334155 !important;
+    }
+
     /* 全皮肤自适应表面、边框与文字映射 */
     .text-slate-100, .text-slate-200 { color: var(--theme-text-primary) !important; }
     .text-slate-300, .text-slate-400 { color: var(--theme-text-secondary) !important; }
     .text-slate-500 { color: var(--theme-text-muted) !important; }
 
-    html:not(.dark) .text-emerald-300, html:not(.dark) .text-emerald-400 { color: #059669 !important; }
+    html:not(.dark) .text-emerald-300, html:not(.dark) .text-emerald-400 { color: #047857 !important; }
     html:not(.dark) .text-sky-300, html:not(.dark) .text-sky-400 { color: var(--theme-accent) !important; }
     html:not(.dark) .text-amber-300, html:not(.dark) .text-amber-400 { color: #d97706 !important; }
     html:not(.dark) .text-purple-300, html:not(.dark) .text-purple-400 { color: #7c3aed !important; }
     html:not(.dark) .text-rose-300, html:not(.dark) .text-rose-400 { color: #e11d48 !important; }
 
+    /* Pipeline 任务按钮高亮态与浅色对比度修复 */
+    html:not(.dark) .task-btn.border-sky-500,
+    html:not(.dark) #btn-task-full.border-sky-500 {
+      background-color: rgba(2, 132, 199, 0.12) !important;
+      color: #0369a1 !important; /* Sky 700: 5.25:1 contrast */
+    }
+    html:not(.dark) .text-sky-200 {
+      color: #0369a1 !important;
+    }
+
+    /* Settings 默认徽章浅色对比度与防折行修复 */
+    html:not(.dark) .bg-emerald-500\/20.text-emerald-300 {
+      background-color: rgba(16, 185, 129, 0.15) !important;
+      color: #047857 !important; /* Emerald 700: 4.54:1 contrast */
+      border-color: rgba(16, 185, 129, 0.35) !important;
+    }
+
+    /* 响应式断点 (<1024px 抽屉导航栏, <1280px 维吉尔抽屉侧边栏) */
+    @media (max-width: 1023px) {
+      #app-sidebar {
+        position: fixed !important;
+        left: -260px;
+        top: 0;
+        bottom: 0;
+        z-index: 50;
+        transition: left 0.25s ease;
+        box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+      }
+      #app-sidebar.sidebar-mobile-open {
+        left: 0 !important;
+      }
+    }
+    @media (max-width: 1279px) {
+      #vscode-copilot-sidebar,
+      #vscode-copilot-sidebar.copilot-drawer-mode {
+        position: fixed !important;
+        right: 0 !important;
+        top: 0 !important;
+        bottom: 28px !important;
+        z-index: 50 !important;
+        max-width: 85vw !important;
+        box-shadow: -8px 0 24px rgba(0, 0, 0, 0.4) !important;
+      }
+    }
+
     .bg-slate-950, .bg-slate-950\/40, .bg-slate-950\/60, .bg-slate-950\/70,
+    .bg-slate-950\/75,
     .bg-slate-950\/80, .bg-slate-950\/90, .bg-slate-950\/95,
     .bg-slate-900, .bg-slate-900\/40, .bg-slate-900\/50,
     .bg-slate-900\/60, .bg-slate-900\/70, .bg-slate-900\/80,
@@ -753,8 +817,7 @@
       background-color: #f8fafc !important;
     }
   </style>
-  <!-- VS Code Monaco Editor AMD Loader (异步按需加载，离线自动回退原生带行号编辑器) -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js" defer></script>
+  <!-- VS Code Monaco Editor AMD Loader (按需延迟加载，零阻塞首屏渲染) -->
 </head>
 <body class="h-screen w-screen overflow-hidden flex flex-col">
 
@@ -1087,90 +1150,94 @@
   <!-- ==================================================================== -->
   <div id="app-main-wrapper" class="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
 
-    <!-- 顶部状态与工具栏 -->
-    <header class="border-b border-slate-800/80 bg-slate-900/95 z-30 px-4 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0">
-      <div class="flex items-center gap-2.5">
+    <!-- 顶部状态与工具栏 (紧凑单行布局，防折行) -->
+    <header class="border-b border-slate-800/80 bg-slate-900/95 z-30 px-3 py-1.5 flex items-center justify-between whitespace-nowrap h-12 gap-2 shrink-0">
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- 移动端侧边栏切换按钮 (屏幕 < 1024px 显示) -->
+        <button type="button" id="btn-mobile-sidebar" onclick="toggleMobileSidebar()" class="lg:hidden p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs transition" title="展开/收起主导航栏">
+          <i class="fa-solid fa-bars"></i>
+        </button>
         <span id="top-view-title" class="text-xs font-semibold text-slate-100 flex items-center gap-2 whitespace-nowrap">
           项目工作台
         </span>
       </div>
 
       <!-- 居中：搜索与命令面板 (Cmd+P / Ctrl+K) -->
-      <button type="button" onclick="openCommandPalette()" class="flex-1 max-w-sm mx-2 px-3 py-1.5 rounded-lg bg-slate-950/90 hover:bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs text-slate-400 hover:text-slate-200 flex items-center justify-between gap-3 transition" title="搜索文件或运行命令 (Cmd+P)">
-        <span class="flex items-center gap-2 truncate">
-          <i class="fa-solid fa-magnifying-glass text-slate-500 text-[11px]"></i>
+      <button type="button" onclick="openCommandPalette()" class="max-w-[180px] lg:max-w-xs xl:max-w-sm flex-1 min-w-[120px] mx-1.5 px-2.5 py-1 rounded-lg bg-slate-950/90 hover:bg-slate-950 border border-slate-800 hover:border-slate-700 text-xs text-slate-400 hover:text-slate-200 flex items-center justify-between gap-2 transition" title="搜索文件或运行命令 (Cmd+P)">
+        <span class="flex items-center gap-1.5 truncate">
+          <i class="fa-solid fa-magnifying-glass text-slate-500 text-[10px]"></i>
           <span class="truncate">搜索文件或输入 &gt; 运行命令...</span>
         </span>
-        <kbd class="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 shrink-0">⌘P</kbd>
+        <kbd class="px-1 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-400 border border-slate-700 shrink-0">⌘P</kbd>
       </button>
 
-      <!-- 右侧：工程切换器与操作按钮 -->
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1">
-          <span class="text-[11px] text-slate-400 whitespace-nowrap">工程:</span>
-          <select id="global-project-select" onchange="switchGlobalProject(this.value)" class="bg-transparent text-xs text-slate-100 font-medium focus:outline-none min-w-[155px]">
+      <!-- 右侧：工程切换器与操作按钮 (紧凑单行无折叠) -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg px-2 py-1 max-w-[150px] shrink-0">
+          <span class="text-[11px] text-slate-400 whitespace-nowrap hidden sm:inline">工程:</span>
+          <select id="global-project-select" onchange="switchGlobalProject(this.value)" class="bg-transparent text-xs text-slate-100 font-medium focus:outline-none w-full truncate">
             <option value="">加载中...</option>
           </select>
         </div>
 
         <!-- 窗口布局控制组 -->
-        <div class="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 gap-0.5">
-          <button type="button" id="btn-header-split" onclick="toggleCoDesignSplitView()" class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition" title="左右分屏对照">
+        <div class="inline-flex items-center rounded-lg bg-slate-950 border border-slate-800 p-0.5 gap-0.5 shrink-0">
+          <button type="button" id="btn-header-split" onclick="toggleCoDesignSplitView()" class="px-2 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1 transition" title="左右分屏对照">
             <i class="fa-solid fa-table-columns text-slate-400"></i>
-            <span class="hidden xl:inline">分屏</span>
+            <span class="hidden 2xl:inline">分屏</span>
           </button>
-          <button type="button" id="btn-header-panel" onclick="toggleBottomPanel('simulator'); runFirmwareOnlineSimulation();" class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition" title="显示或隐藏底部面板 (Ctrl+J)">
+          <button type="button" id="btn-header-panel" onclick="toggleBottomPanel('simulator'); runFirmwareOnlineSimulation();" class="px-2 py-1 rounded text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 flex items-center gap-1 transition" title="显示或隐藏底部面板 (Ctrl+J)">
             <i class="fa-solid fa-terminal text-slate-400"></i>
-            <span class="hidden xl:inline">终端/仿真</span>
+            <span class="hidden 2xl:inline">终端</span>
           </button>
-          <button type="button" id="btn-header-copilot" onclick="toggleGlobalCopilotSidebar()" class="px-2.5 py-1 rounded text-[11px] font-medium text-slate-200 hover:text-white hover:bg-slate-800 flex items-center gap-1.5 transition" title="打开或收起右侧维吉尔面板">
+          <button type="button" id="btn-header-copilot" onclick="toggleGlobalCopilotSidebar()" class="px-2 py-1 rounded text-[11px] font-medium text-slate-200 hover:text-white hover:bg-slate-800 flex items-center gap-1 transition" title="打开或收起右侧维吉尔面板">
             <i class="fa-regular fa-compass text-sky-400"></i>
-            <span class="hidden xl:inline">维吉尔</span>
+            <span class="hidden 2xl:inline">维吉尔</span>
           </button>
         </div>
 
-        <button onclick="openFolderWorkspaceModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap" title="选择或打开本地工程目录 (⌘O)">
-          <i class="fa-regular fa-folder-open text-[11px] text-sky-400"></i> 打开目录
+        <button onclick="openFolderWorkspaceModal()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap" title="选择或打开本地工程目录 (⌘O)">
+          <i class="fa-regular fa-folder-open text-[11px] text-sky-400"></i> <span class="hidden xl:inline">打开</span>
         </button>
-        <button onclick="promptCreateNewProject()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1.5 whitespace-nowrap">
-          <i class="fa-solid fa-plus text-[10px]"></i> 新建工程
+        <button onclick="promptCreateNewProject()" class="px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition flex items-center gap-1 whitespace-nowrap" title="新建工程">
+          <i class="fa-solid fa-plus text-[10px]"></i> <span class="hidden xl:inline">新建</span>
         </button>
-        <button onclick="switchTab('agents'); startAutonomousPipeline();" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap">
-          <i class="fa-solid fa-play text-[10px]"></i> 一键构建
+        <button onclick="switchTab('agents'); startAutonomousPipeline();" class="px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition flex items-center gap-1.5 whitespace-nowrap" title="一键全流程自主构建">
+          <i class="fa-solid fa-play text-[10px]"></i> <span>构建</span>
         </button>
 
-        <!-- 当前登录用户信息与管理员用户管理入口 -->
-        <div id="header-user-account-bar" class="hidden flex items-center gap-1.5 pl-2 border-l border-slate-800">
-          <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+        <!-- 当前登录用户信息与紧凑型胶囊/下拉入口 -->
+        <div id="header-user-account-bar" class="hidden flex items-center gap-1 pl-1.5 border-l border-slate-800 shrink-0">
+          <div class="flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800 text-xs">
             <i class="fa-regular fa-circle-user text-sky-400 text-xs"></i>
-            <span id="header-user-display-name" class="font-semibold text-slate-200 max-w-[96px] truncate">-</span>
-            <span id="header-user-role-badge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">用户</span>
+            <span id="header-user-display-name" class="font-semibold text-slate-200 max-w-[70px] truncate">-</span>
+            <span id="header-user-role-badge" class="px-1 py-0.2 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">用户</span>
           </div>
           <button
             type="button"
             id="btn-open-admin-users"
             onclick="openAdminUsersModal()"
-            class="hidden px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-semibold transition items-center gap-1.5 whitespace-nowrap cursor-pointer"
-            title="管理员控制台：创建普通用户、分配权限与重置密码"
+            class="hidden px-2 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/35 text-xs font-semibold transition items-center gap-1 whitespace-nowrap cursor-pointer"
+            title="管理员用户管理"
           >
             <i class="fa-solid fa-users-gear text-[11px]"></i>
-            <span>用户管理</span>
+            <span class="hidden 2xl:inline">管理</span>
           </button>
           <button
             type="button"
             onclick="openChangePasswordModal()"
-            class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs transition cursor-pointer"
+            class="px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs transition cursor-pointer"
             title="修改本人登录密码"
           >
-            <i class="fa-solid fa-key text-[11px]"></i>
+            <i class="fa-solid fa-key text-[10px]"></i>
           </button>
           <button
             type="button"
             onclick="logoutVulcanUser()"
-            class="px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs transition cursor-pointer"
+            class="px-1.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-500/20 text-slate-300 hover:text-rose-300 border border-slate-700 hover:border-rose-500/40 text-xs transition cursor-pointer"
             title="退出当前账号"
           >
-            <i class="fa-solid fa-right-from-bracket text-[11px]"></i>
+            <i class="fa-solid fa-right-from-bracket text-[10px]"></i>
           </button>
         </div>
       </div>
@@ -3874,12 +3941,12 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
   <!-- ==================================================================== -->
   <!-- 区域 ⑥：底部状态与配置栏 (VS Code Status & Config Bar)                 -->
   <!-- ==================================================================== -->
-  <footer id="vscode-status-bar" class="h-7 bg-slate-950 border-t border-slate-800/90 px-2.5 flex items-center justify-between text-[11px] font-mono select-none shrink-0 z-50 overflow-x-auto">
+  <footer id="vscode-status-bar" class="h-7 bg-slate-950 border-t border-slate-800/90 px-2.5 flex items-center justify-between text-[11px] font-mono select-none shrink-0 z-50 overflow-hidden">
     <!-- 左侧：当前工程、引脚与诊断状态 -->
     <div class="flex items-center gap-1 overflow-hidden">
       <button type="button" onclick="switchTab('dashboard')" class="statusbar-btn font-semibold" title="点击进入项目工作台切换工程">
         <i class="fa-regular fa-folder-open text-amber-400"></i>
-        <span id="sb-project-name">未选择工程</span>
+        <span id="sb-project-name" class="truncate max-w-[130px] inline-block align-middle">未选择工程</span>
       </button>
       <button type="button" onclick="switchTab('intake')" class="statusbar-btn" title="点击进入规格与引脚分配表">
         <span id="sb-ssot-status">SSOT (0 Pins)</span>
@@ -3912,7 +3979,7 @@ GPIOA_ODR |= (1U &lt;&lt; 4);
       <!-- 3. LLM 模型快速切换 -->
       <button type="button" onclick="openStatusBarLlmPickerModal()" id="sb-llm-btn" class="statusbar-btn" title="点击快速切换 LLM 模型或配置 API">
         <i class="fa-solid fa-sliders text-sky-400 text-[10px]"></i>
-        <span id="sb-llm-model-text">模型: 加载中...</span>
+        <span id="sb-llm-model-text" class="truncate max-w-[120px] inline-block align-middle">模型: 加载中...</span>
       </button>
 
       <!-- 4. 云端/本地授权配置 (Web 模式隐藏) -->

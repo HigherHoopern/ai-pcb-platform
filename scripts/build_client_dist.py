@@ -74,13 +74,16 @@ def build_client_distribution(default_cloud_url: str = "") -> dict:
     for root, _dirs, files in os.walk(SRC_STATIC_DIR):
         rel_root = os.path.relpath(root, SRC_STATIC_DIR)
         target_sub = dist_static if rel_root == "." else os.path.join(dist_static, rel_root)
+        target_root_sub = DIST_CLIENT_DIR if rel_root == "." else os.path.join(DIST_CLIENT_DIR, rel_root)
         os.makedirs(target_sub, exist_ok=True)
+        os.makedirs(target_root_sub, exist_ok=True)
 
         for fname in files:
             if fname.startswith("."):
                 continue
             src_path = os.path.join(root, fname)
             dst_static_path = os.path.join(target_sub, fname)
+            dst_root_path = os.path.join(target_root_sub, fname)
 
             if fname.endswith(".js"):
                 with open(src_path, "r", encoding="utf8", errors="ignore") as f:
@@ -88,10 +91,8 @@ def build_client_distribution(default_cloud_url: str = "") -> dict:
                 protected_js = minify_and_protect_js(raw_js, fname)
                 with open(dst_static_path, "w", encoding="utf8") as f:
                     f.write(protected_js)
-                # 同时在根目录保留一份供相对路径加载
-                if rel_root == ".":
-                    with open(os.path.join(DIST_CLIENT_DIR, fname), "w", encoding="utf8") as f:
-                        f.write(protected_js)
+                with open(dst_root_path, "w", encoding="utf8") as f:
+                    f.write(protected_js)
             elif fname.endswith(".html"):
                 with open(src_path, "r", encoding="utf8", errors="ignore") as f:
                     html_txt = f.read()
@@ -104,15 +105,15 @@ def build_client_distribution(default_cloud_url: str = "") -> dict:
 
                 with open(dst_static_path, "w", encoding="utf8") as f:
                     f.write(html_txt)
-                if rel_root == ".":
-                    with open(os.path.join(DIST_CLIENT_DIR, fname), "w", encoding="utf8") as f:
-                        f.write(html_txt)
+                with open(dst_root_path, "w", encoding="utf8") as f:
+                    f.write(html_txt)
             else:
                 shutil.copy2(src_path, dst_static_path)
-                if rel_root == ".":
-                    shutil.copy2(src_path, os.path.join(DIST_CLIENT_DIR, fname))
+                shutil.copy2(src_path, dst_root_path)
 
             processed_files.append(os.path.relpath(dst_static_path, DIST_CLIENT_DIR))
+            if dst_root_path != dst_static_path:
+                processed_files.append(os.path.relpath(dst_root_path, DIST_CLIENT_DIR))
 
     # =========================================================================
     # 自动化安全审计 (Zero-Backend & Zero-Skill-Leakage Audit)

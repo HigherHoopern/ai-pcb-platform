@@ -1,21 +1,4 @@
-/**
- * XterAI-PCB IDE — VS Code 软硬件协同工作台终极扩展模块 (Scheme A + B + C)
- *
- * 方案 A (P2 收官):
- *   - 右侧全局可折叠 AI Copilot 统一侧边栏 (#vscode-copilot-sidebar)
- *   - @ 跨模态上下文挂载胶囊 (@pinout / @drc / @gcc / @bom / @skill)
- *   - VS Code Monaco Side-by-Side Diff Viewer 模态框 (#vscode-diff-modal)
- *
- * 方案 B (软硬件跨屏双向点击高亮联动 / Cross-Probing):
- *   - 硬件 -> 固件: 点击引脚表/覆盖率胶囊/仿真波形引脚，自动在 C99 编辑器中滚动并高亮全部 PIN_<NET>_* 宏引用行
- *   - 固件 -> 硬件: 在 C99 编辑器中点击或移动光标到 PIN_<NET>_* 或引脚号时，自动反向高亮硬件侧对应引脚行与横幅
- *
- * 方案 C (嵌入式 C99 状态机在线仿真与虚拟传感器调试器 🔮 SIMULATOR):
- *   - 底部面板第 5 标签页 (#btm-tab-simulator / #btm-pane-simulator)
- *   - 虚拟传感器激励推杆 (ADC mV / Temp °C / VBAT mV / KEY_MUTE)
- *   - 12-Tick SSOT 引脚逻辑分析仪时序波形 + Virtual UART (115200 8N1) 实时输出
- */
-
+/* Xter AI-PCB Commercial Client Build | File: workbench_abc.js | SHA256: 4cce77d9575aee42 | Core Python & 324p Skills Strictly Excluded */
 let globalCopilotOpen = false;
 let globalCopilotTarget = 'auto'; // 'auto' | 'pcb' | 'firmware'
 let activeCopilotPills = {
@@ -28,8 +11,6 @@ let activeCopilotPills = {
 let monacoDiffEditorInstance = null;
 let monacoCrossProbeDecorations = [];
 let simDebounceTimer = null;
-
-// 覆盖底部面板切换器，支持第 5 个标签页：simulator (🔮 SIMULATOR · C99 状态机在线仿真)
 function switchBottomPanelTab(tabName) {
   currentBottomPanelTab = tabName;
   ['problems', 'output', 'terminal', 'memory', 'simulator'].forEach(t => {
@@ -49,14 +30,8 @@ function switchBottomPanelTab(tabName) {
     }
   });
 }
-
-// ============================================================================
-// 方案 A1：右侧可自由折叠/展开的「✨ AI 设计精修」统一侧边栏 (#vscode-copilot-sidebar)
-//          + 左右双侧边栏鼠标拖拽调宽 + 维吉尔动态聚光灯交互
-// ============================================================================
 const DEFAULT_LEFT_SIDEBAR_WIDTH_PX = 240;  // 15rem
 const DEFAULT_RIGHT_SIDEBAR_WIDTH_PX = 384; // 24rem
-
 function getRightSidebarWidthPx() {
   try {
     const saved = parseInt(localStorage.getItem('ai_pcb_right_sidebar_width') || '', 10);
@@ -67,7 +42,6 @@ function getRightSidebarWidthPx() {
   } catch (e) {}
   return DEFAULT_RIGHT_SIDEBAR_WIDTH_PX;
 }
-
 function getLeftSidebarWidthPx() {
   try {
     const saved = parseInt(localStorage.getItem('ai_pcb_left_sidebar_width') || '', 10);
@@ -78,7 +52,6 @@ function getLeftSidebarWidthPx() {
   } catch (e) {}
   return DEFAULT_LEFT_SIDEBAR_WIDTH_PX;
 }
-
 function startRightSidebarResize(event) {
   if (event && event.button !== 0) return;
   if (event) event.preventDefault();
@@ -86,14 +59,11 @@ function startRightSidebarResize(event) {
   const edgeHandle = document.getElementById('right-sidebar-edge-handle');
   const resizer = document.getElementById('right-sidebar-resizer');
   if (!sidebar) return;
-
   document.body.classList.add('sidebar-resizing');
   if (resizer) resizer.classList.add('resizing-active');
-
   const onMouseMove = (e) => {
     const rawW = Math.round(window.innerWidth - e.clientX);
     if (rawW < 120) {
-      // 拖到极窄时自动收起右侧维吉尔栏
       toggleGlobalCopilotSidebar(false);
       return;
     }
@@ -110,7 +80,6 @@ function startRightSidebarResize(event) {
       localStorage.setItem('ai_pcb_right_sidebar_width', String(clampedW));
     } catch (err) {}
   };
-
   const onMouseUp = () => {
     document.body.classList.remove('sidebar-resizing');
     if (resizer) resizer.classList.remove('resizing-active');
@@ -120,12 +89,10 @@ function startRightSidebarResize(event) {
       layoutMonacoEditorIfVisible();
     }
   };
-
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
 }
 window.startRightSidebarResize = startRightSidebarResize;
-
 function resetRightSidebarWidth() {
   const sidebar = document.getElementById('vscode-copilot-sidebar');
   const edgeHandle = document.getElementById('right-sidebar-edge-handle');
@@ -141,7 +108,6 @@ function resetRightSidebarWidth() {
   }
 }
 window.resetRightSidebarWidth = resetRightSidebarWidth;
-
 function startLeftSidebarResize(event) {
   if (event && event.button !== 0) return;
   if (event) event.preventDefault();
@@ -149,14 +115,11 @@ function startLeftSidebarResize(event) {
   const icon = document.getElementById('sidebar-collapse-icon');
   const resizer = document.getElementById('left-sidebar-resizer');
   if (!sb) return;
-
   document.body.classList.add('sidebar-resizing');
   if (resizer) resizer.classList.add('resizing-active');
-
   const onMouseMove = (e) => {
     const rawW = Math.round(e.clientX);
     if (rawW < 115) {
-      // 拖到小于 115px 时自动切换为窄图标折叠态
       if (!sb.classList.contains('sidebar-collapsed')) {
         sb.classList.add('sidebar-collapsed');
         if (icon) icon.className = 'fa-solid fa-angles-right text-xs';
@@ -180,7 +143,6 @@ function startLeftSidebarResize(event) {
       localStorage.setItem('ai_pcb_left_sidebar_width', String(clampedW));
     } catch (err) {}
   };
-
   const onMouseUp = () => {
     document.body.classList.remove('sidebar-resizing');
     if (resizer) resizer.classList.remove('resizing-active');
@@ -190,12 +152,10 @@ function startLeftSidebarResize(event) {
       layoutMonacoEditorIfVisible();
     }
   };
-
   window.addEventListener('mousemove', onMouseMove);
   window.addEventListener('mouseup', onMouseUp);
 }
 window.startLeftSidebarResize = startLeftSidebarResize;
-
 function resetLeftSidebarWidth() {
   const sb = document.getElementById('app-sidebar');
   const icon = document.getElementById('sidebar-collapse-icon');
@@ -213,14 +173,12 @@ function resetLeftSidebarWidth() {
   }
 }
 window.resetLeftSidebarWidth = resetLeftSidebarWidth;
-
 function initSidebarsResizableAndSpotlight() {
   const leftSb = document.getElementById('app-sidebar');
   if (leftSb) {
     const savedLeftW = getLeftSidebarWidthPx();
     leftSb.style.width = `${savedLeftW}px`;
   }
-
   const rightSb = document.getElementById('vscode-copilot-sidebar');
   const edgeHandle = document.getElementById('right-sidebar-edge-handle');
   if (rightSb) {
@@ -229,8 +187,6 @@ function initSidebarsResizableAndSpotlight() {
     if (edgeHandle && globalCopilotOpen) {
       edgeHandle.style.right = `${savedRightW}px`;
     }
-
-    // 绑定维吉尔侧边栏鼠标移动聚光灯动态坐标
     rightSb.addEventListener('mousemove', (e) => {
       const rect = rightSb.getBoundingClientRect();
       const x = Math.round(e.clientX - rect.left);
@@ -245,7 +201,6 @@ if (document.readyState === 'loading') {
 } else {
   setTimeout(initSidebarsResizableAndSpotlight, 0);
 }
-
 function toggleGlobalCopilotSidebar(forceState = null) {
   const sidebar = document.getElementById('vscode-copilot-sidebar');
   const headerBtn = document.getElementById('btn-header-copilot');
@@ -253,14 +208,13 @@ function toggleGlobalCopilotSidebar(forceState = null) {
   const edgeHandle = document.getElementById('right-sidebar-edge-handle');
   const edgeIcon = document.getElementById('right-sidebar-edge-icon');
   if (!sidebar) return;
-
   globalCopilotOpen = (forceState !== null) ? Boolean(forceState) : !globalCopilotOpen;
-  const currentW = getRightSidebarWidthPx();
+  const isDrawer = typeof window !== 'undefined' && window.innerWidth < 1280;
+  sidebar.classList.toggle('copilot-drawer-mode', isDrawer);
+  const currentW = isDrawer ? Math.min(getRightSidebarWidthPx(), Math.floor(window.innerWidth * 0.85)) : getRightSidebarWidthPx();
   sidebar.style.width = `${currentW}px`;
   sidebar.classList.toggle('hidden', !globalCopilotOpen);
-  document.body.classList.toggle('global-copilot-open', globalCopilotOpen);
-
-  // 更新右侧边缘折叠/展开把手的状态与位置（自适应当前拖拽宽度）
+  document.body.classList.toggle('global-copilot-open', globalCopilotOpen && !isDrawer);
   if (edgeHandle) {
     edgeHandle.style.right = globalCopilotOpen ? `${currentW}px` : '0px';
     edgeHandle.title = globalCopilotOpen ? '收起维吉尔侧边栏' : '展开维吉尔侧边栏';
@@ -270,7 +224,6 @@ function toggleGlobalCopilotSidebar(forceState = null) {
       ? 'fa-solid fa-chevron-right text-[10px] text-sky-400'
       : 'fa-solid fa-chevron-left text-[10px] text-sky-400';
   }
-
   if (headerBtn) {
     headerBtn.className = globalCopilotOpen
       ? 'px-2.5 py-1 rounded text-[11px] font-medium bg-sky-600 text-white transition flex items-center gap-1.5'
@@ -280,18 +233,15 @@ function toggleGlobalCopilotSidebar(forceState = null) {
     actBtn.classList.toggle('text-sky-400', globalCopilotOpen);
     actBtn.classList.toggle('bg-slate-900/90', globalCopilotOpen);
   }
-
   try {
     localStorage.setItem('ai_pcb_refinement_sidebar_open', globalCopilotOpen ? '1' : '0');
   } catch (e) {}
-
   setTimeout(() => {
     if (typeof layoutMonacoEditorIfVisible === 'function') {
       layoutMonacoEditorIfVisible();
     }
   }, 60);
 }
-
 function setGlobalCopilotTarget(target) {
   globalCopilotTarget = target || 'auto';
   const map = {
@@ -307,15 +257,12 @@ function setGlobalCopilotTarget(target) {
       ? 'px-1.5 py-1 rounded-md bg-sky-600 text-white font-semibold text-[10px] transition text-center'
       : 'px-1.5 py-1 rounded-md text-slate-400 hover:text-white text-[10px] transition text-center';
   });
-
   renderRefinementContextualSuggestions(globalCopilotTarget);
 }
-
 function renderRefinementContextualSuggestions(target) {
   const tagsBox = document.getElementById('gcop-category-tags');
   const quickBox = document.getElementById('gcop-quick-prompts');
   const hintEl = document.getElementById('gcop-active-mode-hint');
-
   if (hintEl) {
     const labels = {
       auto: '自动识别',
@@ -325,7 +272,6 @@ function renderRefinementContextualSuggestions(target) {
     };
     hintEl.textContent = labels[target] || '自动';
   }
-
   if (tagsBox) {
     if (target === 'pcb') {
       tagsBox.innerHTML = `
@@ -354,7 +300,6 @@ function renderRefinementContextualSuggestions(target) {
       `;
     }
   }
-
   if (quickBox) {
     if (target === 'pcb') {
       quickBox.innerHTML = `
@@ -377,7 +322,6 @@ function renderRefinementContextualSuggestions(target) {
     }
   }
 }
-
 function toggleCopilotContextPill(pillName) {
   if (!(pillName in activeCopilotPills)) return;
   activeCopilotPills[pillName] = !activeCopilotPills[pillName];
@@ -391,7 +335,6 @@ function toggleCopilotContextPill(pillName) {
   const cntEl = document.getElementById('gcop-active-pills-count');
   if (cntEl) cntEl.innerText = `${cnt} 项`;
 }
-
 function buildGlobalCopilotContextSummary() {
   const tags = [];
   if (activeCopilotPills.pinout) {
@@ -416,7 +359,6 @@ function buildGlobalCopilotContextSummary() {
   }
   return tags.join(' ');
 }
-
 function resolveGlobalCopilotModule(promptText) {
   if (globalCopilotTarget === 'pcb' || globalCopilotTarget === 'firmware') {
     return globalCopilotTarget;
@@ -457,9 +399,7 @@ function resolveGlobalCopilotModule(promptText) {
   }
   return 'pcb';
 }
-
 let globalCopilotEngine = 'cli'; // 'cli' | 'llm'
-
 function getActiveVirgilEngineDisplayLabel() {
   const cliSel = document.getElementById('gcop-cli-agent-select');
   const llmSel = document.getElementById('gcop-llm-model-select');
@@ -476,14 +416,12 @@ function getActiveVirgilEngineDisplayLabel() {
   const rawModel = (llmSel && llmSel.value) ? llmSel.value.split('::').pop().split('/').pop() : 'Default-LLM';
   return `⚡ LLM (${rawModel})`;
 }
-
 function setGlobalCopilotEngine(engineType) {
   globalCopilotEngine = (engineType === 'llm') ? 'llm' : 'cli';
   const btnCli = document.getElementById('gcop-engine-btn-cli');
   const btnLlm = document.getElementById('gcop-engine-btn-llm');
   const rowCli = document.getElementById('gcop-cli-selector-row');
   const rowLlm = document.getElementById('gcop-llm-selector-row');
-
   if (btnCli) {
     btnCli.className = globalCopilotEngine === 'cli'
       ? 'px-2 py-1 rounded-md bg-amber-500/20 text-amber-300 border border-amber-500/40 font-semibold text-[10px] transition text-center flex items-center justify-center gap-1 cursor-pointer'
@@ -502,25 +440,20 @@ function setGlobalCopilotEngine(engineType) {
     rowLlm.classList.toggle('hidden', globalCopilotEngine !== 'llm');
     rowLlm.classList.toggle('flex', globalCopilotEngine === 'llm');
   }
-
   ['pcb-engine-select', 'fw-engine-select'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = globalCopilotEngine;
   });
-
   try {
     localStorage.setItem('ai_pcb_virgil_engine', globalCopilotEngine);
   } catch (e) {}
-
   onGlobalCopilotEngineOptionChange();
 }
 window.setGlobalCopilotEngine = setGlobalCopilotEngine;
-
 function onGlobalCopilotEngineOptionChange() {
   const cliSel = document.getElementById('gcop-cli-agent-select');
   const llmSel = document.getElementById('gcop-llm-model-select');
   const badgeEl = document.getElementById('gcop-active-engine-badge');
-
   if (cliSel && cliSel.value) {
     ['pcb-cli-agent-select', 'fw-cli-agent-select'].forEach(id => {
       const el = document.getElementById(id);
@@ -530,7 +463,6 @@ function onGlobalCopilotEngineOptionChange() {
       localStorage.setItem('ai_pcb_virgil_cli_agent', cliSel.value);
     } catch (e) {}
   }
-
   if (llmSel && llmSel.value) {
     ['pcb-llm-model-select', 'fw-llm-model-select'].forEach(id => {
       const el = document.getElementById(id);
@@ -540,12 +472,10 @@ function onGlobalCopilotEngineOptionChange() {
       localStorage.setItem('ai_pcb_virgil_llm_model', llmSel.value);
     } catch (e) {}
   }
-
   if (typeof onStudioEngineChange === 'function') {
     onStudioEngineChange('pcb');
     onStudioEngineChange('firmware');
   }
-
   if (badgeEl) {
     badgeEl.textContent = getActiveVirgilEngineDisplayLabel();
     badgeEl.className = globalCopilotEngine === 'cli'
@@ -554,7 +484,6 @@ function onGlobalCopilotEngineOptionChange() {
   }
 }
 window.onGlobalCopilotEngineOptionChange = onGlobalCopilotEngineOptionChange;
-
 function syncGlobalCopilotEngineUi() {
   let savedEng = 'cli';
   let savedAgent = 'antigravity';
@@ -564,7 +493,6 @@ function syncGlobalCopilotEngineUi() {
     savedAgent = localStorage.getItem('ai_pcb_virgil_cli_agent') || 'antigravity';
     savedModel = localStorage.getItem('ai_pcb_virgil_llm_model') || '';
   } catch (e) {}
-
   const cliSel = document.getElementById('gcop-cli-agent-select');
   if (cliSel && savedAgent) {
     cliSel.value = savedAgent;
@@ -577,7 +505,6 @@ function syncGlobalCopilotEngineUi() {
 }
 window.syncGlobalCopilotEngineUi = syncGlobalCopilotEngineUi;
 setTimeout(syncGlobalCopilotEngineUi, 120);
-
 async function sendGlobalCopilotQuickPrompt(promptText, targetOverride = null) {
   if (targetOverride) {
     setGlobalCopilotTarget(targetOverride);
@@ -586,7 +513,6 @@ async function sendGlobalCopilotQuickPrompt(promptText, targetOverride = null) {
   if (input) input.value = promptText;
   await sendGlobalCopilotMessage();
 }
-
 async function sendGlobalCopilotMessage() {
   const input = document.getElementById('global-copilot-input');
   const sendBtn = document.getElementById('btn-global-copilot-send');
@@ -597,11 +523,8 @@ async function sendGlobalCopilotMessage() {
     if (input) input.focus();
     return;
   }
-
-  // 确保发送前同步当前维吉尔顶部选择的驱动引擎与模型/Agent
   onGlobalCopilotEngineOptionChange();
   const engineLabel = getActiveVirgilEngineDisplayLabel();
-
   const rawText = input.value.trim();
   input.value = '';
   const modulesToRun = globalCopilotTarget === 'both'
@@ -610,7 +533,6 @@ async function sendGlobalCopilotMessage() {
   const ctxHeader = buildGlobalCopilotContextSummary();
   const activePillsArr = Object.entries(activeCopilotPills).filter(([, v]) => v).map(([k]) => `@${k}`);
   const targetBadge = modulesToRun.length > 1 ? 'PCB + C99 联动' : (modulesToRun[0] === 'firmware' ? 'C99 固件精修' : 'PCB 改板精修');
-
   let loadingDiv = null;
   if (box) {
     const userDiv = document.createElement('div');
@@ -622,7 +544,6 @@ async function sendGlobalCopilotMessage() {
       </div>
     `;
     box.appendChild(userDiv);
-
     loadingDiv = document.createElement('div');
     loadingDiv.id = 'global-copilot-loading-bubble';
     loadingDiv.className = 'p-3 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-400 text-xs flex items-center gap-2';
@@ -630,14 +551,12 @@ async function sendGlobalCopilotMessage() {
     box.appendChild(loadingDiv);
     box.scrollTop = box.scrollHeight;
   }
-
   const origSendBtnHtml = sendBtn ? sendBtn.innerHTML : '发送';
   if (sendBtn) {
     sendBtn.disabled = true;
     sendBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> 发送中...';
   }
   if (statusEl) statusEl.innerText = `正在调用 ${engineLabel} 执行 [${targetBadge}]...`;
-
   try {
     for (const targetModule of modulesToRun) {
       const moduleInput = document.getElementById(targetModule === 'firmware' ? 'fw-copilot-input' : 'pcb-copilot-input');
@@ -645,12 +564,10 @@ async function sendGlobalCopilotMessage() {
         moduleInput.value = ctxHeader ? `${rawText}\n${ctxHeader}` : rawText;
       }
       await sendCopilotMessage(targetModule);
-
       if (loadingDiv && loadingDiv.parentNode) {
         loadingDiv.remove();
         loadingDiv = null;
       }
-
       const hist = copilotHistory[targetModule] || [];
       const lastReply = hist[hist.length - 1];
       if (box && lastReply && lastReply.role !== 'user') {
@@ -698,30 +615,22 @@ async function sendGlobalCopilotMessage() {
   }
 }
 window.sendGlobalCopilotMessage = sendGlobalCopilotMessage;
-
-// ============================================================================
-// 方案 A2：VS Code Monaco Side-by-Side Diff Viewer 模态框
-// ============================================================================
 function openMonacoDiffModal(customSnapshotId = '') {
   const modal = document.getElementById('vscode-diff-modal');
   const diffContainer = document.getElementById('monaco-diff-container');
   const fallbackPre = document.getElementById('fallback-diff-pre');
   const subTitle = document.getElementById('diff-modal-subtitle');
   if (!modal) return;
-
   modal.classList.remove('hidden');
   if (customSnapshotId) {
     window.lastCopilotSnapshotId = customSnapshotId;
   }
-
   const currentCode = (typeof getActiveFirmwareEditorContent === 'function' ? getActiveFirmwareEditorContent() : '') || '// 当前编辑器内容为空';
   const originalCode = window.lastOriginalCodeBeforeDiff || activeProjectDetail?.bsp_header_code || currentCode;
   const fileName = (currentEditingFwPath || 'main.c').split('/').pop();
-
   if (subTitle) {
     subTitle.innerText = `文件: ${fileName} ${window.lastCopilotSnapshotId ? `· 快照 ID: ${window.lastCopilotSnapshotId}` : ''} · 左侧: 修改前基线 (Original) | 右侧: 当前代码 (Modified)`;
   }
-
   if (window.monaco && diffContainer) {
     diffContainer.classList.remove('hidden');
     if (fallbackPre) fallbackPre.classList.add('hidden');
@@ -748,12 +657,10 @@ function openMonacoDiffModal(customSnapshotId = '') {
     fallbackPre.innerHTML = typeof formatDiffHtml === 'function' ? formatDiffHtml(diffTxt) : escapeHtml(diffTxt);
   }
 }
-
 function closeMonacoDiffModal() {
   const modal = document.getElementById('vscode-diff-modal');
   if (modal) modal.classList.add('hidden');
 }
-
 async function rollbackFromDiffModal() {
   const snapId = window.lastCopilotSnapshotId;
   const mod = window.lastCopilotModule || 'firmware';
@@ -777,25 +684,17 @@ async function rollbackFromDiffModal() {
   closeMonacoDiffModal();
   await rollbackCopilotSnapshot(snapId, mod);
 }
-
-// ============================================================================
-// 方案 B：软硬件跨屏双向点击高亮联动 (Cross-Probing: Hardware Pin <-> C99 Macro)
-// ============================================================================
 function crossProbeFromHardwarePin(pinName, netName) {
   if (!pinName && !netName) return;
   const cleanPin = (pinName || '').trim().toUpperCase();
   const cleanNet = (netName || '').trim();
   const macroStem = cleanNet.replace(/[^A-Za-z0-9_]/g, '_').toUpperCase();
-
-  // 1. 高亮页面上所有匹配该引脚的 Pin 行与覆盖率胶囊
   document.querySelectorAll('.cross-probe-pin-row, .cross-probe-pin-chip').forEach(el => {
     const p = (el.getAttribute('data-pin') || '').toUpperCase();
     const n = (el.getAttribute('data-net') || '');
     const matched = (cleanPin && p === cleanPin) || (cleanNet && n === cleanNet);
     el.classList.toggle('cross-probe-highlight', Boolean(matched));
   });
-
-  // 2. 在 C99 源码中搜索匹配 PIN_<NET>_* 或引脚号的物理行号
   const code = (typeof getActiveFirmwareEditorContent === 'function' ? getActiveFirmwareEditorContent() : '') || '';
   const lines = code.split('\n');
   const matchedLines = [];
@@ -809,10 +708,7 @@ function crossProbeFromHardwarePin(pinName, netName) {
       matchedLines.push(idx + 1);
     }
   });
-
   const firstLine = matchedLines[0] || 1;
-
-  // 3. 更新跨屏双向联动提示横幅 (#fw-cross-probe-banner)
   const banner = document.getElementById('fw-cross-probe-banner');
   const bannerText = document.getElementById('fw-cross-probe-text');
   if (banner && bannerText) {
@@ -823,14 +719,10 @@ function crossProbeFromHardwarePin(pinName, netName) {
       bannerText.innerHTML = `硬件引脚 <strong>${escapeHtml(cleanPin)} (${escapeHtml(cleanNet)})</strong> 尚未在当前文件中引用 <code class="text-amber-300">PIN_${escapeHtml(macroStem)}_*</code>`;
     }
   }
-
-  // 4. 如果当前既不在固件页也未开启分屏，自动开启软硬件同屏分屏
   const fwPane = document.getElementById('pane-firmware');
   if (fwPane && fwPane.classList.contains('hidden') && !coDesignSplitActive) {
     toggleCoDesignSplitView();
   }
-
-  // 5. 在原生编辑器与 Monaco 编辑器中同时滚动并高亮匹配行
   const viewer = document.getElementById('rev-fw-code-viewer');
   if (viewer && matchedLines.length > 0) {
     let charStart = 0;
@@ -844,7 +736,6 @@ function crossProbeFromHardwarePin(pinName, netName) {
     viewer.scrollTop = Math.max(0, (firstLine - 4) * lineHeight);
     updateFirmwareCursorLine();
   }
-
   if (monacoEditorInstance && window.monaco && matchedLines.length > 0) {
     monacoEditorInstance.revealLineInCenter(firstLine);
     monacoEditorInstance.setPosition({ lineNumber: firstLine, column: 1 });
@@ -858,12 +749,10 @@ function crossProbeFromHardwarePin(pinName, netName) {
     monacoCrossProbeDecorations = monacoEditorInstance.deltaDecorations(monacoCrossProbeDecorations, newDecs);
   }
 }
-
 function crossProbeFromCodeCursor() {
   const viewer = document.getElementById('rev-fw-code-viewer');
   let currentLineText = '';
   let lineNo = 1;
-
   if (monacoEditorEnabled && monacoEditorInstance) {
     const pos = monacoEditorInstance.getPosition();
     if (pos) {
@@ -878,10 +767,8 @@ function crossProbeFromCodeCursor() {
     const allLines = (viewer.value || '').split('\n');
     currentLineText = allLines[lineNo - 1] || '';
   }
-
   if (!currentLineText || !activeProjectDetail?.pinout) return;
   const upperLine = currentLineText.toUpperCase();
-
   let matchedPinObj = null;
   for (const p of (activeProjectDetail.pinout || [])) {
     const pinStr = (p.pin || '').toUpperCase();
@@ -896,20 +783,16 @@ function crossProbeFromCodeCursor() {
       break;
     }
   }
-
   if (!matchedPinObj) return;
-
   const pinName = matchedPinObj.pin || '';
   const netName = matchedPinObj.net_name || '';
   const funcName = matchedPinObj.function || 'GPIO';
-
   document.querySelectorAll('.cross-probe-pin-row, .cross-probe-pin-chip').forEach(el => {
     const p = (el.getAttribute('data-pin') || '').toUpperCase();
     const n = (el.getAttribute('data-net') || '');
     const isHit = (p === pinName.toUpperCase()) || (n === netName);
     el.classList.toggle('cross-probe-highlight', Boolean(isHit));
   });
-
   const banner = document.getElementById('fw-cross-probe-banner');
   const bannerText = document.getElementById('fw-cross-probe-text');
   if (banner && bannerText) {
@@ -917,16 +800,11 @@ function crossProbeFromCodeCursor() {
     bannerText.innerHTML = `C99 光标 (Ln ${lineNo}) ⇄ 硬件引脚 <strong>${escapeHtml(pinName)}</strong> · 网络 <strong>${escapeHtml(netName)}</strong> (${escapeHtml(funcName)})`;
   }
 }
-
-// ============================================================================
-// 方案 C：嵌入式 C99 状态机在线仿真与虚拟传感器调试器 (🔮 SIMULATOR)
-// ============================================================================
 function applySimPreset(mode) {
   const adcEl = document.getElementById('sim-adc-input');
   const tempEl = document.getElementById('sim-temp-input');
   const vbatEl = document.getElementById('sim-vbat-input');
   const btnEl = document.getElementById('sim-btn-mute');
-
   if (mode === 'normal') {
     if (adcEl) adcEl.value = 850;
     if (tempEl) tempEl.value = 26;
@@ -943,17 +821,14 @@ function applySimPreset(mode) {
     if (vbatEl) vbatEl.value = 3700;
     if (btnEl) btnEl.checked = true;
   }
-
   const adcVal = document.getElementById('sim-adc-val');
   const tempVal = document.getElementById('sim-temp-val');
   const vbatVal = document.getElementById('sim-vbat-val');
   if (adcVal && adcEl) adcVal.textContent = `${adcEl.value} mV`;
   if (tempVal && tempEl) tempVal.textContent = `${tempEl.value}.0 °C`;
   if (vbatVal && vbatEl) vbatVal.textContent = `${vbatEl.value} mV`;
-
   runFirmwareOnlineSimulation();
 }
-
 async function runFirmwareOnlineSimulation() {
   if (simDebounceTimer) clearTimeout(simDebounceTimer);
   simDebounceTimer = setTimeout(async () => {
@@ -961,7 +836,6 @@ async function runFirmwareOnlineSimulation() {
     const tempC = parseFloat(document.getElementById('sim-temp-input')?.value || '26');
     const vbatMv = parseInt(document.getElementById('sim-vbat-input')?.value || '3850', 10);
     const btnPressed = Boolean(document.getElementById('sim-btn-mute')?.checked);
-
     try {
       const res = await fetch('/api/firmware/simulate', {
         method: 'POST',
@@ -984,20 +858,17 @@ async function runFirmwareOnlineSimulation() {
     }
   }, 60);
 }
-
 function renderSimulationResult(sim) {
   const badge = document.getElementById('sim-fsm-state-badge');
   const waveBox = document.getElementById('sim-waveforms-box');
   const uartPre = document.getElementById('sim-uart-pre');
   const engBadge = document.getElementById('sim-engine-badge');
-
   const isHostCompiled = Boolean(sim.host_sandbox?.compiled || sim.host_c99_verified);
   if (engBadge) {
     engBadge.textContent = isHostCompiled
       ? `⚡ Host C99 (${sim.host_sandbox?.compiler || 'cc'} · ${sim.host_sandbox?.elapsed_ms || 0}ms)`
       : '⚡ SSOT FSM Engine';
   }
-
   if (badge) {
     const st = sim.fsm?.state || sim.final_state || 'STATE_NORMAL';
     const labelCn = sim.fsm?.label || sim.final_state_cn || '';
@@ -1010,7 +881,6 @@ function renderSimulationResult(sim) {
       badge.className = 'px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[10px] font-mono font-bold';
     }
   }
-
   if (waveBox) {
     const waves = sim.pin_waveforms || [];
     waveBox.innerHTML = waves.map(w => {
@@ -1030,15 +900,12 @@ function renderSimulationResult(sim) {
     `;
     }).join('');
   }
-
   if (uartPre) {
     const uartText = sim.host_sandbox?.uart_log || (sim.uart_lines || []).join('\n');
     uartPre.textContent = uartText;
     uartPre.scrollTop = uartPre.scrollHeight;
   }
 }
-
-// 扩展命令面板目录，加入方案 A / B / C 快捷命令
 if (typeof buildCommandPaletteCatalog === 'function') {
   const _origBuildCommandPaletteCatalog = buildCommandPaletteCatalog;
   buildCommandPaletteCatalog = function () {
@@ -1051,41 +918,30 @@ if (typeof buildCommandPaletteCatalog === 'function') {
     return [...extraCmds, ...baseItems];
   };
 }
-
-// ============================================================================
-// UI/UX 重构增强：支持 PCB 4 合 1 零滚动子标签 ('3d' | '2d_pcb' | '2d_sch' | 'bom')
-// 以及按流向智能折叠底部诊断面板，释放 +45% 垂直可视空间
-// ============================================================================
 window.switchPcbCanvasView = function (viewMode = '3d') {
   currentPcbCanvasView = viewMode;
   const pane3d = document.getElementById('pcb-canvas-pane-3d');
   const pane2d = document.getElementById('pcb-canvas-pane-2d');
   const paneSch = document.getElementById('pcb-canvas-pane-sch');
   const paneBom = document.getElementById('pcb-canvas-pane-bom');
-
   const btn3d = document.getElementById('btn-pcb-canvas-3d');
   const btn2d = document.getElementById('btn-pcb-canvas-2d');
   const btnSch = document.getElementById('btn-pcb-canvas-sch');
   const btnBom = document.getElementById('btn-pcb-canvas-bom');
-
   if (pane3d) pane3d.classList.toggle('hidden', viewMode !== '3d');
   if (pane2d) pane2d.classList.toggle('hidden', viewMode !== '2d_pcb');
   if (paneSch) paneSch.classList.toggle('hidden', viewMode !== '2d_sch');
   if (paneBom) paneBom.classList.toggle('hidden', viewMode !== 'bom');
-
   const activeCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-emerald-500 text-slate-950 shadow transition flex items-center gap-1.5';
   const inactiveCls = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-slate-300 hover:text-white border border-slate-800 transition flex items-center gap-1.5';
-
   if (btn3d) btn3d.className = viewMode === '3d' ? activeCls : inactiveCls;
   if (btn2d) btn2d.className = viewMode === '2d_pcb' ? activeCls : inactiveCls;
   if (btnSch) btnSch.className = viewMode === '2d_sch' ? activeCls : inactiveCls;
   if (btnBom) btnBom.className = viewMode === 'bom' ? activeCls : inactiveCls;
-
   if ((viewMode === '2d_pcb' || viewMode === '2d_sch') && typeof refresh2dSvgViews === 'function') {
     refresh2dSvgViews();
   }
 };
-
 if (typeof switchTab === 'function') {
   const _origSwitchTab = switchTab;
   window.switchTab = function (tabId) {
@@ -1108,51 +964,37 @@ if (typeof switchTab === 'function') {
     if (tabId === 'verify' && typeof renderVerificationCenter === 'function') {
       renderVerificationCenter();
     }
-    // 在非代码/非画布模块默认收起底部诊断台，最大化首屏垂直面积
     const btmPanel = document.getElementById('vscode-bottom-panel');
     if (btmPanel && ['dashboard', 'intake', 'verify', 'distiller', 'config'].includes(tabId)) {
       btmPanel.classList.add('hidden');
       bottomPanelVisible = false;
     }
-    // 切换到固件工坊且 Monaco 已激活时自动触发 layout 自适应全宽
     if (tabId === 'firmware' && typeof monacoFwEditor !== 'undefined' && monacoFwEditor) {
       setTimeout(() => monacoFwEditor.layout(), 60);
     }
   };
 }
-
-// ============================================================================
-// 侧边栏折叠态 (Collapsed Sidebar) 鼠标悬停文字详情气泡引擎
-// ============================================================================
 function showSidebarCollapsedTooltip(btn) {
   const sb = document.getElementById('app-sidebar');
   const tip = document.getElementById('sidebar-hover-tooltip');
   if (!sb || !tip || !btn) return;
-
-  // 仅当侧边栏处于折叠态 (.sidebar-collapsed) 时弹出右侧悬浮文字详情卡片
   if (!sb.classList.contains('sidebar-collapsed')) {
     tip.classList.remove('tooltip-visible');
     return;
   }
-
-  // 缓存并移除原生 title，防止浏览器默认慢速黄底/黑底小提示遮挡高颜值详情气泡
   const rawTitle = btn.getAttribute('title');
   if (rawTitle) {
     btn.dataset.nativeTitle = rawTitle;
     btn.removeAttribute('title');
   }
-
   const labelEl = btn.querySelector('.sidebar-label');
   const badgeEl = btn.querySelector('.sidebar-step-badge');
-
   const titleText = btn.dataset.tipTitle || (labelEl ? labelEl.textContent.trim() : '') || btn.dataset.nativeTitle || '功能详情';
   const badgeText = btn.dataset.tipBadge || (badgeEl ? badgeEl.textContent.trim() : '');
   const descText = btn.dataset.tipDesc || btn.dataset.nativeTitle || '';
-
   const titleNode = document.getElementById('sidebar-tip-title');
   const badgeNode = document.getElementById('sidebar-tip-badge');
   const descNode = document.getElementById('sidebar-tip-desc');
-
   if (titleNode) titleNode.textContent = titleText;
   if (badgeNode) {
     badgeNode.textContent = badgeText;
@@ -1162,17 +1004,14 @@ function showSidebarCollapsedTooltip(btn) {
     descNode.textContent = descText;
     descNode.classList.toggle('hidden', !descText || descText === titleText);
   }
-
   const rect = btn.getBoundingClientRect();
   const leftPos = Math.round(rect.right + 12);
   const centerY = Math.min(Math.max(Math.round(rect.top + rect.height / 2), 36), window.innerHeight - 36);
-
   tip.style.left = `${leftPos}px`;
   tip.style.top = `${centerY}px`;
   tip.setAttribute('aria-hidden', 'false');
   tip.classList.add('tooltip-visible');
 }
-
 function hideSidebarCollapsedTooltip(btn) {
   const tip = document.getElementById('sidebar-hover-tooltip');
   if (tip) {
@@ -1183,11 +1022,9 @@ function hideSidebarCollapsedTooltip(btn) {
     btn.setAttribute('title', btn.dataset.nativeTitle);
   }
 }
-
 function initSidebarCollapsedTooltips() {
   const sb = document.getElementById('app-sidebar');
   if (!sb) return;
-
   const buttons = sb.querySelectorAll('button');
   buttons.forEach(btn => {
     if (btn.dataset.tipBound === '1') return;
@@ -1197,16 +1034,13 @@ function initSidebarCollapsedTooltips() {
     btn.addEventListener('focus', () => showSidebarCollapsedTooltip(btn));
     btn.addEventListener('blur', () => hideSidebarCollapsedTooltip(btn));
     btn.addEventListener('click', () => {
-      // 若点击了展开/收起按钮，延时隐藏气泡
       if (btn.id === 'sidebar-collapse-btn') {
         setTimeout(() => hideSidebarCollapsedTooltip(btn), 80);
       }
     });
   });
-
   sb.addEventListener('scroll', () => hideSidebarCollapsedTooltip(), { passive: true });
 }
-
 if (typeof toggleSidebar === 'function') {
   const _origToggleSidebar = toggleSidebar;
   window.toggleSidebar = function () {
@@ -1223,17 +1057,11 @@ if (typeof toggleSidebar === 'function') {
     }
   };
 }
-
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initSidebarCollapsedTooltips);
 } else {
   initSidebarCollapsedTooltips();
 }
-
-// ============================================================================
-// VS Code 左上角多级工程文件资源管理器 (Hierarchical Explorer Tree)
-// 与通用文件在线预览/编辑器 (Universal File Previewer)
-// ============================================================================
 let explorerCollapsedDirs = new Set();
 let explorerAllCollapsed = false;
 let lastExplorerProjectDir = '';
@@ -1241,7 +1069,6 @@ let currentPreviewFileData = null;
 let currentCsvShowSource = false;
 let treeInlineEditState = null; // { mode: 'newfile'|'mkdir'|'rename', parentRel: '', targetRel: '', itemType: 'dir'|'file', oldName: '' }
 let treeInlineSubmitting = false;
-
 function collectAllDirPaths(nodes, targetSet) {
   (nodes || []).forEach(n => {
     if (n.type === 'dir') {
@@ -1250,7 +1077,6 @@ function collectAllDirPaths(nodes, targetSet) {
     }
   });
 }
-
 function getVscodeFileIconHtml(name, kind, ext) {
   const low = (name || '').toLowerCase();
   if (low === 'spec.json') return '<i class="fa-solid fa-sliders text-amber-400 w-3.5 text-center"></i>';
@@ -1268,14 +1094,12 @@ function getVscodeFileIconHtml(name, kind, ext) {
   if (ext === '.zip') return '<i class="fa-solid fa-file-zipper text-purple-400 w-3.5 text-center"></i>';
   return '<i class="fa-regular fa-file-lines text-slate-400 w-3.5 text-center"></i>';
 }
-
 function formatCompactSize(bytes) {
   if (!bytes || bytes <= 0) return '';
   if (bytes < 1024) return `${bytes}B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}K`;
   return `${(bytes / (1024 * 1024)).toFixed(1)}M`;
 }
-
 window.toggleExplorerFolder = function (relPath, evt) {
   if (evt) evt.stopPropagation();
   const key = relPath === '' ? '__ROOT__' : relPath;
@@ -1293,7 +1117,6 @@ window.toggleExplorerFolder = function (relPath, evt) {
     window.renderWorkbenchExplorerTree(activeProjectDetail);
   }
 };
-
 window.toggleAllExplorerFolders = function () {
   const tree = document.getElementById('vscode-explorer-tree');
   const icon = document.getElementById('explorer-chevron-icon');
@@ -1313,7 +1136,6 @@ window.toggleAllExplorerFolders = function () {
     window.renderWorkbenchExplorerTree(activeProjectDetail);
   }
 };
-
 function renderInlineCreateRowHtml(indentPx) {
   if (!treeInlineEditState || (treeInlineEditState.mode !== 'newfile' && treeInlineEditState.mode !== 'mkdir')) {
     return '';
@@ -1334,12 +1156,9 @@ function renderInlineCreateRowHtml(indentPx) {
     </div>
   `;
 }
-
 window.renderWorkbenchExplorerTree = function (detail) {
   const treeBox = document.getElementById('vscode-explorer-tree');
   if (!treeBox) return;
-
-  // 同步左上角工程快速切换下拉框 (#sidebar-project-select)
   const projSel = document.getElementById('sidebar-project-select');
   if (!detail || !detail.project_dir) {
     if (projSel) {
@@ -1355,7 +1174,6 @@ window.renderWorkbenchExplorerTree = function (detail) {
     `;
     return;
   }
-
   if (projSel) {
     const projs = (typeof allProjectsList !== 'undefined' && Array.isArray(allProjectsList) && allProjectsList.length > 0)
       ? allProjectsList
@@ -1367,14 +1185,12 @@ window.renderWorkbenchExplorerTree = function (detail) {
       return `<option value="${escapeHtml(p.project_dir)}" ${sel}>${escapeHtml(p.project_name || p.folder_name)}</option>`;
     }).join('') + '<option value="__OPEN_FOLDER__">打开其他工程目录...</option>';
   }
-
   const fileTree = detail.file_tree || { children: [] };
   if (lastExplorerProjectDir !== detail.project_dir) {
     lastExplorerProjectDir = detail.project_dir;
     explorerCollapsedDirs.clear();
     explorerAllCollapsed = false;
   }
-
   const rootFolderName = fileTree.root_name || (detail.project_dir || '').split('/').filter(Boolean).pop() || detail.project_name || 'workspace';
   const rootNode = {
     type: 'dir',
@@ -1385,7 +1201,6 @@ window.renderWorkbenchExplorerTree = function (detail) {
     children_count: (fileTree.children || []).length,
     children: fileTree.children || []
   };
-
   function renderNodes(nodes, depth) {
     return (nodes || []).map(node => {
       const indentPx = depth * 11 + 4;
@@ -1393,7 +1208,6 @@ window.renderWorkbenchExplorerTree = function (detail) {
       const safeRel = rawRel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const safeName = (node.name || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
       const isRenamingThis = treeInlineEditState && treeInlineEditState.mode === 'rename' && treeInlineEditState.targetRel === rawRel && !node.is_root;
-
       if (node.type === 'dir') {
         const collapseKey = node.is_root ? '__ROOT__' : rawRel;
         const isCollapsed = explorerCollapsedDirs.has(collapseKey);
@@ -1404,11 +1218,9 @@ window.renderWorkbenchExplorerTree = function (detail) {
         const childrenHtml = isCollapsed
           ? ''
           : `<div class="border-l border-slate-200 dark:border-slate-800/70 ml-2.5">${inlineRowHtml}${renderNodes(node.children, depth + 1)}</div>`;
-
         const nameHtml = isRenamingThis
           ? `<input type="text" id="vscode-tree-inline-input" value="${escapeHtml(node.name)}" onclick="event.stopPropagation()" onkeydown="onTreeInlineInputKeydown(event)" onblur="onTreeInlineInputBlur(event)" class="flex-1 min-w-0 bg-slate-900 border border-sky-500 rounded px-1.5 py-0.2 text-[11px] font-mono text-slate-100 focus:outline-none" />`
           : `<span class="truncate font-mono ${node.is_root ? 'font-bold text-sky-400' : ''}">${escapeHtml(node.name)}</span>`;
-
         const editDeleteBtnsHtml = node.is_root ? '' : `
           <button type="button" onclick="openExplorerFsModal('rename', '${safeRel}', event, 'dir', '${safeName}')" class="px-1 hover:text-amber-500 dark:hover:text-amber-400 text-slate-500 dark:text-slate-300" title="重命名">
             <i class="fa-solid fa-pen text-[9px]"></i>
@@ -1417,7 +1229,6 @@ window.renderWorkbenchExplorerTree = function (detail) {
             <i class="fa-regular fa-trash-can text-[9px]"></i>
           </button>
         `;
-
         return `
           <div>
             <div onclick="toggleExplorerFolder('${safeRel}', event)" oncontextmenu="openTreeContextMenu(event, '${node.is_root ? 'root' : 'dir'}', '${safeRel}', '${safeName}')" class="vscode-tree-item group flex items-center justify-between py-1 pr-1.5 rounded cursor-pointer text-[11px] text-slate-700 dark:text-slate-300 font-semibold" style="padding-left:${indentPx}px" title="${escapeHtml(node.is_root ? detail.project_dir : rawRel)} (右键可新建文件/文件夹)">
@@ -1473,14 +1284,12 @@ window.renderWorkbenchExplorerTree = function (detail) {
       }
     }).join('');
   }
-
   treeBox.oncontextmenu = (e) => {
     if (e.target === treeBox) {
       openTreeContextMenu(e, 'root', '', rootFolderName);
     }
   };
   treeBox.innerHTML = renderNodes([rootNode], 0);
-
   if (treeInlineEditState) {
     setTimeout(() => {
       const inp = document.getElementById('vscode-tree-inline-input');
@@ -1494,8 +1303,6 @@ window.renderWorkbenchExplorerTree = function (detail) {
     }, 20);
   }
 };
-
-// 点击左上角文件树中的任意文件：弹出 VS Code 工程文件预览器（同时支持一键在对应工坊打开）
 window.openExplorerFileItem = async function (kind, absPath, fileName) {
   if (!absPath) return;
   try {
@@ -1517,11 +1324,9 @@ window.openExplorerFileItem = async function (kind, absPath, fileName) {
     if (typeof showToast === 'function') showToast('加载文件预览失败: ' + err.message, 'error');
   }
 };
-
 function renderVscodeFilePreviewModal(data) {
   const modal = document.getElementById('vscode-file-preview-modal');
   if (!modal) return;
-
   const iconEl = document.getElementById('fprev-icon');
   const titleEl = document.getElementById('fprev-title');
   const metaEl = document.getElementById('fprev-meta-badge');
@@ -1532,7 +1337,6 @@ function renderVscodeFilePreviewModal(data) {
   const saveBtn = document.getElementById('btn-fprev-save');
   const csvToggleBtn = document.getElementById('btn-fprev-csv-toggle');
   const studioBtnText = document.getElementById('btn-fprev-open-studio-text');
-
   if (iconEl) iconEl.innerHTML = getVscodeFileIconHtml(data.name, data.kind, data.ext);
   if (titleEl) titleEl.textContent = data.name;
   if (metaEl) metaEl.textContent = `${formatCompactSize(data.size_bytes)}${data.line_count ? ' · ' + data.line_count + ' 行' : ''}`;
@@ -1549,8 +1353,6 @@ function renderVscodeFilePreviewModal(data) {
   if (csvToggleBtn) {
     csvToggleBtn.classList.toggle('hidden', data.preview_mode !== 'csv');
   }
-
-  // 设置“在对应工坊打开”按钮文案
   if (studioBtnText) {
     if (data.kind === 'ssot_spec' || data.kind === 'ssot_pinout') {
       studioBtnText.textContent = '在 ② 规格与引脚 (SSOT) 中打开';
@@ -1562,14 +1364,12 @@ function renderVscodeFilePreviewModal(data) {
       studioBtnText.textContent = '定位到所属工坊';
     }
   }
-
   const codePane = document.getElementById('fprev-code-pane');
   const csvPane = document.getElementById('fprev-csv-pane');
   const imgPane = document.getElementById('fprev-image-pane');
   const editor = document.getElementById('fprev-code-editor');
   const lineNums = document.getElementById('fprev-line-numbers');
   const imgEl = document.getElementById('fprev-image-el');
-
   if (data.preview_mode === 'image') {
     codePane.classList.add('hidden');
     csvPane.classList.add('hidden');
@@ -1608,16 +1408,13 @@ function renderVscodeFilePreviewModal(data) {
       lineNums.scrollTop = 0;
     }
   }
-
   modal.classList.remove('hidden');
 }
-
 window.toggleCsvPreviewMode = function () {
   if (!currentPreviewFileData) return;
   currentCsvShowSource = !currentCsvShowSource;
   renderVscodeFilePreviewModal(currentPreviewFileData);
 };
-
 window.onFprevEditorInput = function () {
   const editor = document.getElementById('fprev-code-editor');
   const lineNums = document.getElementById('fprev-line-numbers');
@@ -1628,7 +1425,6 @@ window.onFprevEditorInput = function () {
     lineNums.textContent = Array.from({ length: cnt }, (_, i) => i + 1).join('\n');
   }
 };
-
 window.savePreviewedFileContent = async function () {
   if (!currentPreviewFileData || !currentPreviewFileData.editable) return;
   const editor = document.getElementById('fprev-code-editor');
@@ -1660,12 +1456,10 @@ window.savePreviewedFileContent = async function () {
     if (typeof showToast === 'function') showToast('保存失败: ' + err.message, 'error');
   }
 };
-
 window.openPreviewedFileInStudio = async function () {
   if (!currentPreviewFileData) return;
   const d = currentPreviewFileData;
   closeVscodeFilePreviewModal();
-
   if (d.kind === 'ssot_spec' || d.kind === 'ssot_pinout') {
     switchTab('intake');
   } else if (d.kind === 'fw_source') {
@@ -1689,17 +1483,11 @@ window.openPreviewedFileInStudio = async function () {
     switchTab('pcb');
   }
 };
-
 window.closeVscodeFilePreviewModal = function () {
   const modal = document.getElementById('vscode-file-preview-modal');
   if (modal) modal.classList.add('hidden');
 };
-
-// ============================================================================
-// 8. 侧边栏模块分组折叠控制 & 点击「工程文件目录」自动折叠其他模块并展开完整目录树
-// ============================================================================
 const ALL_SIDEBAR_SECTIONS = ['core-flow', 'ai-eco', 'user-guide', 'local-bridge'];
-
 window.setSidebarSectionCollapsed = function (sectionId, collapsed) {
   const secEl = document.getElementById(`sidebar-sec-${sectionId}`);
   const chevEl = document.getElementById(`sidebar-chevron-${sectionId}`);
@@ -1713,18 +1501,15 @@ window.setSidebarSectionCollapsed = function (sectionId, collapsed) {
     localStorage.setItem(`ai_pcb_sidebar_sec_${sectionId}`, collapsed ? 'collapsed' : 'expanded');
   } catch (e) {}
 };
-
 window.collapseAllSidebarModules = function () {
   ALL_SIDEBAR_SECTIONS.forEach(secId => {
     window.setSidebarSectionCollapsed(secId, true);
   });
 };
-
 window.focusFullExplorerTree = function () {
   const tree = document.getElementById('vscode-explorer-tree');
   const icon = document.getElementById('explorer-chevron-icon');
   const sb = document.getElementById('app-sidebar');
-
   explorerCollapsedDirs.clear();
   explorerAllCollapsed = false;
   if (tree) {
@@ -1741,12 +1526,10 @@ window.focusFullExplorerTree = function () {
     sb.scrollTop = 0;
   }
 };
-
 window.toggleExplorerTreeCollapse = function () {
   const tree = document.getElementById('vscode-explorer-tree');
   const icon = document.getElementById('explorer-chevron-icon');
   if (!tree) return;
-
   const isTreeHidden = tree.classList.contains('hidden');
   if (isTreeHidden) {
     explorerCollapsedDirs.clear();
@@ -1766,32 +1549,22 @@ window.toggleExplorerTreeCollapse = function () {
     }
   }
 };
-
 window.toggleSidebarSection = function (sectionId) {
   const secEl = document.getElementById(`sidebar-sec-${sectionId}`);
   if (!secEl) return;
-
   const willCollapse = !secEl.classList.contains('hidden');
   window.setSidebarSectionCollapsed(sectionId, willCollapse);
 };
-
 function restoreSidebarSectionsState() {
-  // 默认展开：设计工作流 (core-flow)、构建与配置 (ai-eco)、外部工具 (local-bridge)
-  // 默认折叠：底部帮助文档 (user-guide)
   ['core-flow', 'ai-eco', 'local-bridge'].forEach(secId => {
     window.setSidebarSectionCollapsed(secId, false);
   });
   window.setSidebarSectionCollapsed('user-guide', true);
 }
-
-// ============================================================================
-// 9. 侧边栏「使用说明与设计指南」交互控制器 (PCB 设计流程图 + PCB 设计说明 + C99 固件说明)
-// ============================================================================
 window.openUserGuideSection = function (sectionKey = 'all') {
   if (typeof switchTab === 'function') {
     switchTab('guide');
   }
-  // 同步侧边栏子按钮激活高亮
   ['tab-guide', 'tab-guide-pcb', 'tab-guide-c99'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
@@ -1809,8 +1582,6 @@ window.openUserGuideSection = function (sectionKey = 'all') {
     activeSidebarBtn.classList.add('active');
     activeSidebarBtn.classList.remove('text-slate-400');
   }
-
-  // 显示全部模块但根据用户点击的子项高亮并平滑滚动定位
   filterGuideSections('all', sectionKey);
   if (sectionKey === 'pcb' || sectionKey === 'c99' || sectionKey === 'flowchart') {
     const targetId = sectionKey === 'pcb'
@@ -1831,7 +1602,6 @@ window.openUserGuideSection = function (sectionKey = 'all') {
     if (scrollArea) scrollArea.scrollTop = 0;
   }
 };
-
 window.filterGuideSections = function (mode = 'all', activePillOverride = null) {
   const pillKey = activePillOverride || mode;
   const pills = ['all', 'flowchart', 'pcb', 'c99', 'quickstart'];
@@ -1844,7 +1614,6 @@ window.filterGuideSections = function (mode = 'all', activePillOverride = null) 
       btn.className = 'px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-xs font-medium transition flex items-center gap-1.5';
     }
   });
-
   const sections = {
     flowchart: document.getElementById('guide-sec-flowchart'),
     pcb: document.getElementById('guide-sec-pcb'),
@@ -1860,10 +1629,8 @@ window.filterGuideSections = function (mode = 'all', activePillOverride = null) 
     }
   });
 };
-
 document.addEventListener('DOMContentLoaded', () => {
   restoreSidebarSectionsState();
-  // 恢复用户上次对右侧「✨ AI 设计精修」侧边栏的展开/折叠偏好
   try {
     const savedOpen = localStorage.getItem('ai_pcb_refinement_sidebar_open');
     if (savedOpen === '1') {
@@ -1871,10 +1638,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   } catch (e) {}
 });
-
-// ============================================================================
-// 10. 右侧可折叠「✨ AI 设计精修」统一侧边栏辅助控制器
-// ============================================================================
 window.openRefinementSidebar = function (target = 'auto') {
   toggleGlobalCopilotSidebar(true);
   setGlobalCopilotTarget(target);
@@ -1883,16 +1646,12 @@ window.openRefinementSidebar = function (target = 'auto') {
     setTimeout(() => inputEl.focus(), 100);
   }
 };
-
-// 兼容别名：点击工坊内精修按钮时统一展开右侧「✨ AI 设计精修」侧边栏
 window.focusStudioFeedbackBox = function (module = 'pcb') {
   window.openRefinementSidebar(module === 'firmware' ? 'firmware' : 'pcb');
 };
-
 window.openContextualFeedbackWindow = function () {
   toggleGlobalCopilotSidebar();
 };
-
 window.appendGlobalRefinementTag = function (tagText, targetOverride = null) {
   if (targetOverride) {
     setGlobalCopilotTarget(targetOverride);
@@ -1908,7 +1667,6 @@ window.appendGlobalRefinementTag = function (tagText, targetOverride = null) {
   inputEl.focus();
   inputEl.setSelectionRange(inputEl.value.length, inputEl.value.length);
 };
-
 window.sendCompilerLogToGlobalRefinement = async function () {
   toggleGlobalCopilotSidebar(true);
   setGlobalCopilotTarget('firmware');
@@ -1919,7 +1677,6 @@ window.sendCompilerLogToGlobalRefinement = async function () {
     : `【GCC编译报错修复】请检查当前 C99 固件源码与 bsp_pinout.h 的一致性，执行交叉编译验证并汇报 Flash/SRAM 占用`;
   await sendGlobalCopilotQuickPrompt(prompt, 'firmware');
 };
-
 window.clearGlobalRefinementHistory = async function () {
   const box = document.getElementById('global-copilot-messages');
   if (box) {
@@ -1934,18 +1691,12 @@ window.clearGlobalRefinementHistory = async function () {
     await clearCopilotChat('firmware');
   }
 };
-
-// ============================================================================
-// 11. VS Code Explorer 工程文件与目录树自定义管理控制器
-//     支持：新建文件夹 (mkdir) / 新建文件 (newfile) / 重命名移动 (rename) / 删除 (delete)
-// ============================================================================
 let efsCurrentState = {
   mode: 'mkdir', // 'mkdir' | 'newfile' | 'rename' | 'delete'
   baseRelPath: '',
   itemType: 'dir',
   itemName: ''
 };
-
 function collectAllProjectDirectories(detail) {
   const dirs = [''];
   const walk = (nodes) => {
@@ -1959,18 +1710,14 @@ function collectAllProjectDirectories(detail) {
   if (detail && detail.file_tree && Array.isArray(detail.file_tree.children)) {
     walk(detail.file_tree.children);
   }
-  // 补充标准工程子目录快捷项
   ['hardware', 'firmware', 'firmware/App', 'firmware/Inc', 'firmware/Drivers', 'docs'].forEach(std => {
     if (!dirs.includes(std)) dirs.push(std);
   });
   return dirs;
 }
-
 window.openNewProjectModal = function () {
   window.openExplorerFsModal('mkdir', '');
 };
-
-// VS Code 风格树内原地新建/重命名与右键菜单（无弹窗）
 function ensureTreeContextMenuEl() {
   let menu = document.getElementById('vscode-tree-context-menu');
   if (!menu) {
@@ -1983,12 +1730,10 @@ function ensureTreeContextMenuEl() {
   }
   return menu;
 }
-
 window.closeTreeContextMenu = function () {
   const menu = document.getElementById('vscode-tree-context-menu');
   if (menu) menu.classList.add('hidden');
 };
-
 window.openTreeContextMenu = function (evt, nodeType, relPath, itemName) {
   if (evt) {
     evt.preventDefault();
@@ -2002,7 +1747,6 @@ window.openTreeContextMenu = function (evt, nodeType, relPath, itemName) {
   const safeParent = parentDirRel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const safeRel = normRel.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
   const safeName = (itemName || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-
   let itemsHtml = `
     <button type="button" onclick="closeTreeContextMenu(); startInlineTreeAction('newfile', '${safeParent}')" class="w-full px-3 py-1.5 text-left hover:bg-sky-600 hover:text-white flex items-center gap-2 transition">
       <i class="fa-solid fa-file-circle-plus text-[11px] w-3.5 text-center text-emerald-400"></i>
@@ -2013,7 +1757,6 @@ window.openTreeContextMenu = function (evt, nodeType, relPath, itemName) {
       <span>新建文件夹</span>
     </button>
   `;
-
   if (nodeType !== 'root' && normRel) {
     itemsHtml += `
       <div class="my-1 border-t border-slate-800"></div>
@@ -2027,7 +1770,6 @@ window.openTreeContextMenu = function (evt, nodeType, relPath, itemName) {
       </button>
     `;
   }
-
   menu.innerHTML = itemsHtml;
   menu.classList.remove('hidden');
   const x = Math.min(evt ? evt.clientX : 80, window.innerWidth - 170);
@@ -2035,18 +1777,15 @@ window.openTreeContextMenu = function (evt, nodeType, relPath, itemName) {
   menu.style.left = `${Math.max(8, x)}px`;
   menu.style.top = `${Math.max(8, y)}px`;
 };
-
 window.startInlineTreeAction = function (mode = 'mkdir', baseRelPath = '', evt = null, itemType = 'dir', itemName = '') {
   if (evt && typeof evt.stopPropagation === 'function') {
     evt.stopPropagation();
   }
   closeTreeContextMenu();
-
   if (mode === 'delete') {
     deleteTreeItemInline(baseRelPath, itemType, itemName);
     return;
   }
-
   const tree = document.getElementById('vscode-explorer-tree');
   const icon = document.getElementById('explorer-chevron-icon');
   if (tree && tree.classList.contains('hidden')) {
@@ -2054,10 +1793,8 @@ window.startInlineTreeAction = function (mode = 'mkdir', baseRelPath = '', evt =
     tree.classList.add('max-h-none');
     if (icon) icon.className = 'fa-solid fa-chevron-down text-[10px] text-slate-400';
   }
-
   const normRel = (baseRelPath || '').replace(/^\/+|\/+$/g, '');
   explorerCollapsedDirs.delete('__ROOT__');
-
   if (mode === 'rename') {
     treeInlineEditState = {
       mode: 'rename',
@@ -2083,12 +1820,10 @@ window.startInlineTreeAction = function (mode = 'mkdir', baseRelPath = '', evt =
       oldName: ''
     };
   }
-
   if (typeof activeProjectDetail !== 'undefined' && activeProjectDetail) {
     window.renderWorkbenchExplorerTree(activeProjectDetail);
   }
 };
-
 window.onTreeInlineInputKeydown = async function (evt) {
   if (evt.key === 'Enter') {
     evt.preventDefault();
@@ -2103,7 +1838,6 @@ window.onTreeInlineInputKeydown = async function (evt) {
     }
   }
 };
-
 window.onTreeInlineInputBlur = async function () {
   if (treeInlineSubmitting || !treeInlineEditState) return;
   const inp = document.getElementById('vscode-tree-inline-input');
@@ -2117,7 +1851,6 @@ window.onTreeInlineInputBlur = async function () {
   }
   await submitTreeInlineAction();
 };
-
 async function submitTreeInlineAction() {
   if (treeInlineSubmitting || !treeInlineEditState) return;
   const inp = document.getElementById('vscode-tree-inline-input');
@@ -2130,12 +1863,10 @@ async function submitTreeInlineAction() {
     }
     return;
   }
-
   treeInlineSubmitting = true;
   treeInlineEditState = null;
   const projectDir = (typeof activeProjectDetail !== 'undefined' && activeProjectDetail?.project_dir) ||
                      (typeof activeProjectDir !== 'undefined' ? activeProjectDir : '');
-
   try {
     if (state.mode === 'newfile' || state.mode === 'mkdir') {
       const targetRel = [state.parentRel, rawVal].filter(Boolean).join('/');
@@ -2191,7 +1922,6 @@ async function submitTreeInlineAction() {
     treeInlineSubmitting = false;
   }
 }
-
 window.deleteTreeItemInline = async function (relPath, itemType = 'file', itemName = '') {
   if (!relPath) return;
   const projectDir = (typeof activeProjectDetail !== 'undefined' && activeProjectDetail?.project_dir) ||
@@ -2222,25 +1952,20 @@ window.deleteTreeItemInline = async function (relPath, itemType = 'file', itemNa
     if (typeof showToast === 'function') showToast('删除异常: ' + (err.message || err), 'error');
   }
 };
-
 window.openExplorerFsModal = function (mode = 'mkdir', baseRelPath = '', evt = null, itemType = 'dir', itemName = '') {
   window.startInlineTreeAction(mode, baseRelPath, evt, itemType, itemName);
   return;
   const modal = document.getElementById('explorer-fs-modal');
   if (!modal) return;
-
   efsCurrentState = {
     mode: mode || 'mkdir',
     baseRelPath: baseRelPath || '',
     itemType: itemType || 'dir',
     itemName: itemName || ''
   };
-
-  // 填充父目录选择器
   const parentSel = document.getElementById('efs-parent-dir-select');
   const pillsBox = document.getElementById('efs-quick-parent-pills');
   const allDirs = collectAllProjectDirectories(typeof activeProjectDetail !== 'undefined' ? activeProjectDetail : null);
-
   if (parentSel) {
     parentSel.innerHTML = allDirs.map(d => {
       const label = d ? `/${d}` : '/ (工程根目录)';
@@ -2248,7 +1973,6 @@ window.openExplorerFsModal = function (mode = 'mkdir', baseRelPath = '', evt = n
       return `<option value="${escapeHtml(d)}" ${sel}>${escapeHtml(label)}</option>`;
     }).join('');
   }
-
   if (pillsBox) {
     const quickDirs = ['', 'hardware', 'firmware/App', 'firmware/Inc', 'firmware/Drivers', 'docs'];
     pillsBox.innerHTML = quickDirs.map(d => {
@@ -2257,11 +1981,9 @@ window.openExplorerFsModal = function (mode = 'mkdir', baseRelPath = '', evt = n
       return `<button type="button" onclick="document.getElementById('efs-parent-dir-select').value='${safeD}'; updateEfsPathPreview();" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 text-slate-300 border border-slate-800 text-[10px] font-mono">${escapeHtml(label)}</button>`;
     }).join('');
   }
-
   window.switchExplorerFsModalMode(efsCurrentState.mode, true);
   modal.classList.remove('hidden');
 };
-
 window.switchExplorerFsModalMode = function (mode, keepState = false) {
   efsCurrentState.mode = mode;
   const iconEl = document.getElementById('efs-modal-icon');
@@ -2279,7 +2001,6 @@ window.switchExplorerFsModalMode = function (mode, keepState = false) {
   const delDesc = document.getElementById('efs-delete-target-desc');
   const submitBtn = document.getElementById('btn-efs-submit');
   const submitText = document.getElementById('btn-efs-submit-text');
-
   if (tabMkdir && tabNewfile) {
     tabMkdir.className = mode === 'mkdir'
       ? 'flex-1 py-1.5 px-3 rounded-lg bg-sky-600 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition'
@@ -2288,7 +2009,6 @@ window.switchExplorerFsModalMode = function (mode, keepState = false) {
       ? 'flex-1 py-1.5 px-3 rounded-lg bg-sky-600 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition'
       : 'flex-1 py-1.5 px-3 rounded-lg bg-slate-800 text-slate-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition';
   }
-
   if (mode === 'mkdir') {
     if (iconEl) iconEl.className = 'fa-solid fa-folder-plus text-sky-400';
     if (titleEl) titleEl.textContent = '新建文件夹';
@@ -2358,10 +2078,8 @@ window.switchExplorerFsModalMode = function (mode, keepState = false) {
     if (submitBtn) submitBtn.className = 'px-4 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition flex items-center gap-1.5';
     if (submitText) submitText.textContent = '确认删除';
   }
-
   window.updateEfsPathPreview();
 };
-
 window.applyEfsFileQuickName = function (parentRel, fileName) {
   const parentSel = document.getElementById('efs-parent-dir-select');
   const nameInput = document.getElementById('efs-name-input');
@@ -2372,14 +2090,12 @@ window.applyEfsFileQuickName = function (parentRel, fileName) {
   }
   window.updateEfsPathPreview();
 };
-
 window.updateEfsPathPreview = function () {
   const previewEl = document.getElementById('efs-path-preview-text');
   if (!previewEl) return;
   const parentSel = document.getElementById('efs-parent-dir-select');
   const nameInput = document.getElementById('efs-name-input');
   const mode = efsCurrentState.mode;
-
   if (mode === 'delete') {
     previewEl.textContent = `/${efsCurrentState.baseRelPath}`;
     return;
@@ -2389,18 +2105,15 @@ window.updateEfsPathPreview = function () {
     previewEl.textContent = val ? `/${val}` : '/';
     return;
   }
-
   const parentVal = (parentSel ? parentSel.value : '').trim().replace(/^\/+|\/+$/g, '');
   const nameVal = (nameInput ? nameInput.value : '').trim().replace(/^\/+|\/+$/g, '');
   const combined = [parentVal, nameVal].filter(Boolean).join('/');
   previewEl.textContent = combined ? `/${combined}` : '/';
 };
-
 window.closeExplorerFsModal = function () {
   const modal = document.getElementById('explorer-fs-modal');
   if (modal) modal.classList.add('hidden');
 };
-
 window.submitExplorerFsModal = async function () {
   const mode = efsCurrentState.mode;
   const projectDir = (typeof activeProjectDetail !== 'undefined' && activeProjectDetail?.project_dir) ||
@@ -2409,9 +2122,7 @@ window.submitExplorerFsModal = async function () {
   const nameInput = document.getElementById('efs-name-input');
   const openAfter = document.getElementById('efs-open-after-create');
   const submitBtn = document.getElementById('btn-efs-submit');
-
   if (submitBtn) submitBtn.disabled = true;
-
   try {
     if (mode === 'mkdir' || mode === 'newfile') {
       const parentVal = (parentSel ? parentSel.value : '').trim().replace(/^\/+|\/+$/g, '');
@@ -2436,7 +2147,6 @@ window.submitExplorerFsModal = async function () {
         if (typeof showToast === 'function') showToast(out.error || '创建失败', 'error');
         return;
       }
-      // 确保父目录与新建目录在树中自动展开
       if (parentVal) explorerCollapsedDirs.delete(parentVal);
       if (out.rel_path) explorerCollapsedDirs.delete(out.rel_path);
       if (out.detail) {
@@ -2513,11 +2223,6 @@ window.submitExplorerFsModal = async function () {
     if (submitBtn) submitBtn.disabled = false;
   }
 };
-
-// ============================================================================
-// 12. 独立模块：「检测与验证中心 (Verification & Self-Heal Center)」(#pane-verify)
-//     支持：1) 一键全流程测试 (S1-S6)  2) 自由选定关键步骤定向测试  3) 自定义检测内容与验收规则
-// ============================================================================
 let latestVerificationAudit = null;
 const ALL_VERIFY_STEPS_META = [
   { id: 's1_pinout', step_num: 'S1', title: '规格与引脚契约校验', category: 'hardware', heal_scope: 'electrical_pinout', icon: 'fa-network-wired text-amber-400' },
@@ -2553,7 +2258,6 @@ let currentVerifyCustomRules = {
     }
   ]
 };
-
 function buildClientVerificationAudit(detail) {
   if (!detail) return null;
   const spec = detail.spec || {};
@@ -2568,8 +2272,6 @@ function buildClientVerificationAudit(detail) {
   const pinCov = fw.pin_coverage || {};
   const mem = fw.memory_usage || {};
   const syncInfo = detail.cross_module_sync || {};
-
-  // 1. 电气与引脚合法性
   const pErrCnt = Number(pinVal.error_count || 0);
   const pWarnCnt = Number(pinVal.warning_count || 0);
   const totalPins = pinout.length;
@@ -2582,8 +2284,6 @@ function buildClientVerificationAudit(detail) {
     { title: 'SWD/调试烧录接口保留检查', passed: hasSwd, detail: hasSwd ? '已包含 SWDIO/SWCLK 调试引脚' : '建议在引脚表中保留 PA13/PA14 (SWD) 调试口' },
     { title: 'SSOT 硬件头文件 bsp_pinout.h 同步', passed: Boolean(detail.bsp_header_code), detail: 'firmware/Drivers/bsp_pinout.h 已与 pinout.json 同步' }
   ];
-
-  // 2. KiCad 物理 DRC 深度检测
   const hasPcb = Boolean(hw.primary_pcb);
   const vCnt = hasPcb ? Number(drc.violations_count || 0) : 0;
   const uCnt = hasPcb ? Number(drc.unconnected_count || 0) : 0;
@@ -2595,8 +2295,6 @@ function buildClientVerificationAudit(detail) {
     { title: '过孔孔径与走线线宽制造规范', passed: hasPcb && dfmChecksRaw.via_free_tier !== false, detail: '过孔 ≥ 0.30/0.60mm，电源/信号线宽满足载流要求' },
     { title: '板边法拉第屏蔽笼与铺铜回流完整性', passed: hasPcb && vCnt === 0, detail: `主版图: ${(hw.primary_pcb || '').split('/').pop() || '未生成'}` }
   ];
-
-  // 3. 嘉立创 DFM 量产与 BOM 可贴片性
   const basicCnt = Number(bomSummary.basic_count || 0);
   const extCnt = Number(bomSummary.extended_count || 0);
   const totalBom = (hw.bom_rows || []).length;
@@ -2611,8 +2309,6 @@ function buildClientVerificationAudit(detail) {
     { title: '嘉立创 SMT 贴片 BOM 与 CPL 坐标文件完备', passed: hasJlcSmt, detail: hasJlcSmt ? '已生成 *_JLC_BOM.csv 与 *_JLC_CPL.csv' : '尚未导出嘉立创 SMT 贴片坐标包' },
     { title: 'Gerber 生产光绘与钻孔压缩包就绪', passed: hasGerber, detail: hasGerber ? (hw.gerber_zip || '').split('/').pop() : '尚未生成 Gerber 生产制造包' }
   ];
-
-  // 4. 软硬件协同与 C99 固件验证
   const covPct = Number(pinCov.coverage_pct ?? 100);
   const uncovCnt = Number(pinCov.uncovered_count || 0);
   const hasElf = Boolean(fw.binaries?.elf || mem.elf_name);
@@ -2627,8 +2323,6 @@ function buildClientVerificationAudit(detail) {
     { title: 'MCU Flash / SRAM 内存余量安全 (<85%)', passed: hasElf && flashPct < 85 && ramPct < 85, detail: `Flash 占用 ${flashPct}% (${mem.flash_used_bytes || 0}B) · SRAM 占用 ${ramPct}% (${mem.ram_used_bytes || 0}B)` },
     { title: '软硬件时间戳同步与 C99 状态机仿真', passed: syncOk, detail: syncOk ? '软硬件 SSOT 契约已同步，12-Tick 状态机仿真就绪' : '检测到引脚表更新后 PCB 或固件尚未重新同步构建' }
   ];
-
-  // 5. 6 大关键步骤状态
   const pipelineSteps = [
     {
       id: 's1_pinout', step_num: 'S1', title: '规格与引脚契约校验', category: 'hardware',
@@ -2679,15 +2373,12 @@ function buildClientVerificationAudit(detail) {
       heal_scope: 'firmware_co_verify'
     }
   ];
-
-  // 6. 客户端自定义规则快速评估
   const rules = currentVerifyCustomRules;
   const curW = Number(spec.mechanical?.width_mm || 50);
   const curH = Number(spec.mechanical?.height_mm || 50);
   const maxW = Number(rules.max_width_mm || 100);
   const maxH = Number(rules.max_height_mm || 100);
   const sizeOk = (curW <= maxW && curH <= maxH) || (curW <= maxH && curH <= maxW);
-
   const assertions = [
     {
       id: 'assert_board_size',
@@ -2737,11 +2428,9 @@ function buildClientVerificationAudit(detail) {
       detail: detailMsg
     });
   });
-
   const passedCnt = assertions.filter(a => a.passed).length;
   const overallScore = Math.round((dim1Score + dim2Score + dim3Score + dim4Score) / 4);
   const signoffReady = dim1Status === 'pass' && dim2Status === 'pass' && dim3Status === 'pass' && dim4Status === 'pass' && passedCnt === assertions.length;
-
   return {
     overall_score: overallScore,
     signoff_ready: signoffReady,
@@ -2762,20 +2451,15 @@ function buildClientVerificationAudit(detail) {
     }
   };
 }
-
 function renderVerificationCenter(customAudit = null) {
   const detail = typeof activeProjectDetail !== 'undefined' ? activeProjectDetail : null;
   if (!detail) return;
-
   const audit = customAudit || latestVerificationAudit || buildClientVerificationAudit(detail);
   if (!audit) return;
-
   const score = Number(audit.overall_score ?? 100);
   const signoffReady = Boolean(audit.signoff_ready);
   const spec = detail.spec || {};
   const mech = spec.mechanical || {};
-
-  // 更新左侧导航栏上的徽章分数
   const sbBadge = document.getElementById('sidebar-verify-badge');
   if (sbBadge) {
     sbBadge.textContent = `${score}`;
@@ -2785,14 +2469,11 @@ function renderVerificationCenter(customAudit = null) {
           ? 'sidebar-label text-[10px] px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 font-mono'
           : 'sidebar-label text-[10px] px-1.5 py-0.2 rounded-full bg-rose-500/20 text-rose-300 border border-rose-500/30 font-mono');
   }
-
-  // 更新顶部评分环与标题
   const scoreEl = document.getElementById('verify-overall-score');
   const ringEl = document.getElementById('verify-score-ring');
   const signoffEl = document.getElementById('verify-signoff-badge');
   const titleEl = document.getElementById('verify-project-title');
   const subEl = document.getElementById('verify-project-subtitle');
-
   if (scoreEl) {
     scoreEl.textContent = `${score}`;
     scoreEl.className = signoffReady
@@ -2824,8 +2505,6 @@ function renderVerificationCenter(customAudit = null) {
   if (subEl) {
     subEl.textContent = `${detail.project_dir || ''} · 主控 ${spec.mcu?.model || '-'} · ${mech.width_mm || '-'}×${mech.height_mm || '-'}mm (${mech.layers || 2}层)`;
   }
-
-  // 同步后端返回的自定义规则到内存与表单
   if (audit.custom_rules && typeof audit.custom_rules === 'object') {
     currentVerifyCustomRules = Object.assign({}, currentVerifyCustomRules, audit.custom_rules);
   }
@@ -2843,8 +2522,6 @@ function renderVerificationCenter(customAudit = null) {
   setInputVal('verify-rule-forbid-c', currentVerifyCustomRules.forbidden_c_keywords ?? 'gets,strcpy,goto');
   const zeroExtChk = document.getElementById('verify-rule-zero-ext');
   if (zeroExtChk) zeroExtChk.checked = Boolean(currentVerifyCustomRules.require_zero_extended_bom);
-
-  // 渲染 6 大关键步骤编排器 (S1 ~ S6)
   const stepsGridEl = document.getElementById('verify-pipeline-steps-grid');
   const selBadgeEl = document.getElementById('verify-selected-steps-badge');
   if (selBadgeEl) {
@@ -2866,7 +2543,6 @@ function renderVerificationCenter(customAudit = null) {
             : (st === 'fail'
                 ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">FAIL</span>`
                 : `<span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-800 text-slate-400 border border-slate-700">未选</span>`));
-
       return `
         <div class="p-2.5 rounded-xl border ${isSelected ? 'bg-slate-950/90 border-slate-800 hover:border-sky-500/40' : 'bg-slate-950/40 border-slate-900 opacity-65'} flex flex-col justify-between space-y-2 transition">
           <div class="space-y-1.5">
@@ -2897,15 +2573,11 @@ function renderVerificationCenter(customAudit = null) {
       `;
     }).join('');
   }
-
-  // 渲染测试流水线实时终端日志
   const logPre = document.getElementById('verify-execution-log-pre');
   if (logPre && Array.isArray(audit.execution_log) && audit.execution_log.length > 0) {
     logPre.textContent = audit.execution_log.join('\n');
     logPre.scrollTop = logPre.scrollHeight;
   }
-
-  // 渲染自定义验收规则断言结果列表
   const customEval = audit.custom_evaluation || {};
   const customBadge = document.getElementById('verify-custom-rules-badge');
   const customBox = document.getElementById('verify-custom-assertions-box');
@@ -2947,8 +2619,6 @@ function renderVerificationCenter(customAudit = null) {
       `;
     }).join('');
   }
-
-  // 渲染 4 大子检测维度卡片
   const gridEl = document.getElementById('verify-dimensions-grid');
   if (gridEl && audit.dimensions) {
     const dimMeta = [
@@ -2985,7 +2655,6 @@ function renderVerificationCenter(customAudit = null) {
         jumpAction: "switchTab('firmware')"
       }
     ];
-
     gridEl.innerHTML = dimMeta.map(meta => {
       const dim = audit.dimensions[meta.key] || {};
       const st = dim.status || 'pass';
@@ -2995,7 +2664,6 @@ function renderVerificationCenter(customAudit = null) {
         : (st === 'warn'
             ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">WARN · ${dimScore}分</span>`
             : `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-rose-500/20 text-rose-300 border border-rose-500/30">FAIL · ${dimScore}分</span>`);
-
       const checksHtml = (dim.checks || []).map(c => `
         <div class="p-2 rounded-lg bg-slate-950/80 border border-slate-800/80 flex items-start justify-between gap-2">
           <div class="flex items-start gap-2 min-w-0">
@@ -3008,7 +2676,6 @@ function renderVerificationCenter(customAudit = null) {
           <span class="text-[10px] font-mono shrink-0 ${c.passed ? 'text-emerald-400' : 'text-amber-400'}">${c.passed ? '通过' : '待优化'}</span>
         </div>
       `).join('');
-
       return `
         <div class="glass-card hover-lift rounded-xl p-4 border border-slate-800 flex flex-col justify-between space-y-3">
           <div class="space-y-2.5">
@@ -3023,7 +2690,6 @@ function renderVerificationCenter(customAudit = null) {
               ${checksHtml}
             </div>
           </div>
-
           <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2.5 border-t border-slate-800">
             <div class="flex flex-wrap items-center gap-1.5">
               <button type="button" onclick="runAutoCorrectScope('${meta.key}')" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer">
@@ -3044,8 +2710,6 @@ function renderVerificationCenter(customAudit = null) {
       `;
     }).join('');
   }
-
-  // 渲染底部统一诊断问题清单
   const issuesBox = document.getElementById('verify-unified-issues-box');
   const countBadge = document.getElementById('verify-issues-count-badge');
   const diags = detail.unified_diagnostics || [];
@@ -3100,7 +2764,6 @@ function renderVerificationCenter(customAudit = null) {
   }
 }
 window.renderVerificationCenter = renderVerificationCenter;
-
 function collectCustomRulesFromInputs() {
   const maxW = Number(document.getElementById('verify-rule-max-w')?.value || currentVerifyCustomRules.max_width_mm || 100);
   const maxH = Number(document.getElementById('verify-rule-max-h')?.value || currentVerifyCustomRules.max_height_mm || 100);
@@ -3109,7 +2772,6 @@ function collectCustomRulesFromInputs() {
   const reqNets = String(document.getElementById('verify-rule-req-nets')?.value ?? currentVerifyCustomRules.required_nets ?? '');
   const forbidC = String(document.getElementById('verify-rule-forbid-c')?.value ?? currentVerifyCustomRules.forbidden_c_keywords ?? '');
   const zeroExt = Boolean(document.getElementById('verify-rule-zero-ext')?.checked);
-
   currentVerifyCustomRules = Object.assign({}, currentVerifyCustomRules, {
     max_width_mm: maxW,
     max_height_mm: maxH,
@@ -3121,7 +2783,6 @@ function collectCustomRulesFromInputs() {
   });
   return currentVerifyCustomRules;
 }
-
 function toggleVerifyStepSelection(stepId, checked) {
   if (checked) {
     verifySelectedStepsSet.add(stepId);
@@ -3135,7 +2796,6 @@ function toggleVerifyStepSelection(stepId, checked) {
   renderVerificationCenter(latestVerificationAudit);
 }
 window.toggleVerifyStepSelection = toggleVerifyStepSelection;
-
 function selectVerifyPipelinePreset(preset = 'all') {
   verifySelectedStepsSet.clear();
   ALL_VERIFY_STEPS_META.forEach(s => {
@@ -3154,7 +2814,6 @@ function selectVerifyPipelinePreset(preset = 'all') {
   }
 }
 window.selectVerifyPipelinePreset = selectVerifyPipelinePreset;
-
 async function runSingleVerifyStep(stepId) {
   verifySelectedStepsSet.clear();
   verifySelectedStepsSet.add(stepId);
@@ -3162,7 +2821,6 @@ async function runSingleVerifyStep(stepId) {
   await runSelectedPipelineTest('selected', [stepId]);
 }
 window.runSingleVerifyStep = runSingleVerifyStep;
-
 async function runSelectedPipelineTest(mode = 'all', explicitSteps = null) {
   if (mode === 'all') {
     ALL_VERIFY_STEPS_META.forEach(s => verifySelectedStepsSet.add(s.id));
@@ -3170,7 +2828,6 @@ async function runSelectedPipelineTest(mode = 'all', explicitSteps = null) {
   const selectedSteps = explicitSteps || Array.from(verifySelectedStepsSet);
   const autoHeal = Boolean(document.getElementById('verify-auto-heal-toggle')?.checked);
   const customRules = collectCustomRulesFromInputs();
-
   const btnAll = document.getElementById('btn-verify-run-audit');
   const btnSel = document.getElementById('btn-verify-run-selected');
   const activeBtn = mode === 'all' ? btnAll : btnSel;
@@ -3183,7 +2840,6 @@ async function runSelectedPipelineTest(mode = 'all', explicitSteps = null) {
   if (logPre) {
     logPre.textContent = `[${new Date().toTimeString().slice(0, 8)}] ⏳ 正在提交执行测试流水线: ${selectedSteps.join(' → ')} (自动自愈=${autoHeal ? '开启' : '关闭'})...`;
   }
-
   try {
     const res = await fetch('/api/verify/full_audit', {
       method: 'POST',
@@ -3230,12 +2886,10 @@ async function runSelectedPipelineTest(mode = 'all', explicitSteps = null) {
   }
 }
 window.runSelectedPipelineTest = runSelectedPipelineTest;
-
 async function runFullVerificationAudit(runLiveTools = true) {
   await runSelectedPipelineTest('all');
 }
 window.runFullVerificationAudit = runFullVerificationAudit;
-
 async function saveAndRunCustomVerifyRules() {
   const rules = collectCustomRulesFromInputs();
   try {
@@ -3266,7 +2920,6 @@ async function saveAndRunCustomVerifyRules() {
   }
 }
 window.saveAndRunCustomVerifyRules = saveAndRunCustomVerifyRules;
-
 async function addCustomVerifyRuleItem() {
   const titleEl = document.getElementById('verify-new-rule-title');
   const targetEl = document.getElementById('verify-new-rule-target');
@@ -3279,7 +2932,6 @@ async function addCustomVerifyRuleItem() {
   }
   const target = targetEl?.value || 'both';
   const pattern = (patEl?.value || '').trim();
-
   collectCustomRulesFromInputs();
   if (!Array.isArray(currentVerifyCustomRules.custom_items)) {
     currentVerifyCustomRules.custom_items = [];
@@ -3296,7 +2948,6 @@ async function addCustomVerifyRuleItem() {
   await saveAndRunCustomVerifyRules();
 }
 window.addCustomVerifyRuleItem = addCustomVerifyRuleItem;
-
 async function addPresetCustomVerifyItem(title, target = 'both', pattern = '') {
   collectCustomRulesFromInputs();
   if (!Array.isArray(currentVerifyCustomRules.custom_items)) {
@@ -3316,14 +2967,12 @@ async function addPresetCustomVerifyItem(title, target = 'both', pattern = '') {
   await saveAndRunCustomVerifyRules();
 }
 window.addPresetCustomVerifyItem = addPresetCustomVerifyItem;
-
 async function removeCustomVerifyRuleItem(itemId) {
   collectCustomRulesFromInputs();
   currentVerifyCustomRules.custom_items = (currentVerifyCustomRules.custom_items || []).filter(x => x.id !== itemId);
   await saveAndRunCustomVerifyRules();
 }
 window.removeCustomVerifyRuleItem = removeCustomVerifyRuleItem;
-
 async function askVirgilToVerifyCustomRules() {
   const rules = collectCustomRulesFromInputs();
   const customTitles = (rules.custom_items || []).map((x, i) => `${i + 1}. [${x.target || 'both'}] ${x.title}${x.pattern ? ' (特征: ' + x.pattern + ')' : ''}`).join('；');
@@ -3334,7 +2983,6 @@ async function askVirgilToVerifyCustomRules() {
   await sendGlobalCopilotQuickPrompt(prompt, 'both');
 }
 window.askVirgilToVerifyCustomRules = askVirgilToVerifyCustomRules;
-
 async function runAutoCorrectScope(scope = 'all') {
   const btn = document.getElementById('btn-verify-heal-all');
   const banner = document.getElementById('verify-action-feedback-banner');
@@ -3372,7 +3020,6 @@ async function runAutoCorrectScope(scope = 'all') {
         window.lastCopilotDiffText = d.diff_text || '';
       }
       renderVerificationCenter(d.audit);
-
       if (banner) {
         const actionsHtml = (d.actions_taken || [])
           .map(a => `<div class="text-emerald-300 font-medium">${typeof formatInlineMarkdown === 'function' ? formatInlineMarkdown(a) : escapeHtml(a)}</div>`)
@@ -3410,7 +3057,6 @@ async function runAutoCorrectScope(scope = 'all') {
   }
 }
 window.runAutoCorrectScope = runAutoCorrectScope;
-
 async function askVirgilToFixDimension(dimKey) {
   toggleGlobalCopilotSidebar(true);
   const prompts = {
@@ -3423,7 +3069,6 @@ async function askVirgilToFixDimension(dimKey) {
   await sendGlobalCopilotQuickPrompt(prompts[dimKey] || prompts.kicad_drc, targetMod);
 }
 window.askVirgilToFixDimension = askVirgilToFixDimension;
-
 async function sendVerificationReportToVirgil() {
   toggleGlobalCopilotSidebar(true);
   const diags = (typeof activeProjectDetail !== 'undefined' && activeProjectDetail?.unified_diagnostics) || [];
@@ -3441,15 +3086,6 @@ async function sendVerificationReportToVirgil() {
   }
 }
 window.sendVerificationReportToVirgil = sendVerificationReportToVirgil;
-
-// ============================================================================
-// 13. v3.0 专业通用底座交互引擎：
-//     - 双轨真实元器件库 (LCSC easyeda2kicad 实时抓库 + 本地 KiCad 10 官方/私有库检索)
-//     - 标准验证子电路积木拼接与无损增量网表更新
-//     - 官方原理图 ERC + 双层避障自动布线 + 桌面 KiCad 人机混合摆位保护同步
-//     - PlatformIO 多架构固件编译与外设驱动包管理
-// ============================================================================
-
 function _getActiveProjDirPro() {
   return (
     (typeof activeProjectDetail !== 'undefined' && activeProjectDetail?.project_dir) ||
@@ -3457,7 +3093,6 @@ function _getActiveProjDirPro() {
     ''
   );
 }
-
 window.toggleProDrawer = function (drawerId) {
   const el = document.getElementById(drawerId);
   if (!el) return;
@@ -3473,14 +3108,11 @@ window.toggleProDrawer = function (drawerId) {
     }
   }
 };
-
 function refreshProHardwareSyncBar(detail) {
   const d = detail || (typeof activeProjectDetail !== 'undefined' ? activeProjectDetail : null);
   if (!d) return;
   const hw = d.hardware || {};
   const fw = d.firmware || {};
-
-  // 1. 原理图 ERC 徽标
   const ercBadge = document.getElementById('pcb-erc-status-badge');
   if (ercBadge) {
     const erc = hw.erc;
@@ -3495,8 +3127,6 @@ function refreshProHardwareSyncBar(detail) {
       ercBadge.textContent = '原理图 ERC: 待检测';
     }
   }
-
-  // 2. 锁定器件与真实封装统计徽标
   const lockBadge = document.getElementById('pcb-locked-fp-badge');
   const syncState = hw.desktop_kicad_sync || {};
   if (lockBadge) {
@@ -3504,8 +3134,6 @@ function refreshProHardwareSyncBar(detail) {
     const totalFp = Number(syncState.total_footprints || (hw.bom_rows || []).length || 0);
     lockBadge.textContent = `🔒 摆位保护: ${lockedCnt} 锁定 / ${totalFp} 真实封装`;
   }
-
-  // 3. 桌面 KiCad 外部修改感知徽标
   const extBadge = document.getElementById('pcb-external-mod-badge');
   if (extBadge) {
     if (syncState.external_modified) {
@@ -3518,8 +3146,6 @@ function refreshProHardwareSyncBar(detail) {
       extBadge.className = 'px-2 py-0.5 rounded-md bg-slate-900 text-slate-400 border border-slate-800';
     }
   }
-
-  // 4. 固件多架构徽标
   const archBadge = document.getElementById('fw-arch-badge');
   if (archBadge) {
     const mcuModel = d.spec?.mcu?.model || '';
@@ -3529,8 +3155,6 @@ function refreshProHardwareSyncBar(detail) {
   }
 }
 window.refreshProHardwareSyncBar = refreshProHardwareSyncBar;
-
-// 拦截包装 renderReviewPane，确保每次工程切换或重绘自动同步专业状态栏
 (function _hookRenderReviewPaneForPro() {
   const origRender = window.renderReviewPane;
   if (typeof origRender === 'function' && !origRender.__proHooked) {
@@ -3545,7 +3169,6 @@ window.refreshProHardwareSyncBar = refreshProHardwareSyncBar;
     window.renderReviewPane = wrapped;
   }
 })();
-
 async function loadLibraryEngineStatus() {
   const summaryEl = document.getElementById('pcb-lib-status-summary');
   try {
@@ -3560,7 +3183,6 @@ async function loadLibraryEngineStatus() {
   } catch (_) {}
 }
 window.loadLibraryEngineStatus = loadLibraryEngineStatus;
-
 async function fetchLcscPartLive() {
   const inp = document.getElementById('lcsc-fetch-input');
   const resBox = document.getElementById('lcsc-fetch-result');
@@ -3576,7 +3198,6 @@ async function fetchLcscPartLive() {
     btn.textContent = '正在实时抓库...';
   }
   if (resBox) resBox.textContent = `⏳ 正在调用 easyeda2kicad 从立创商城抓取 ${lcscId} 真符号、真物理焊盘封装与 3D 模型...`;
-
   try {
     const r = await fetch('/api/library/fetch_lcsc', {
       method: 'POST',
@@ -3612,7 +3233,6 @@ async function fetchLcscPartLive() {
   }
 }
 window.fetchLcscPartLive = fetchLcscPartLive;
-
 async function searchLocalKicadLibs() {
   const inp = document.getElementById('local-lib-search-input');
   const box = document.getElementById('local-lib-search-results');
@@ -3648,7 +3268,6 @@ async function searchLocalKicadLibs() {
   }
 }
 window.searchLocalKicadLibs = searchLocalKicadLibs;
-
 async function promptMountCustomKicadLib() {
   const dirPath = window.prompt(
     '请输入团队本地自定义 KiCad 库目录绝对路径（支持包含 .kicad_sym 或 .pretty 封装库的目录）：',
@@ -3680,7 +3299,6 @@ async function promptMountCustomKicadLib() {
   }
 }
 window.promptMountCustomKicadLib = promptMountCustomKicadLib;
-
 async function loadVerifiedCircuitBlocks() {
   const grid = document.getElementById('pcb-circuit-blocks-grid');
   if (!grid) return;
@@ -3707,7 +3325,6 @@ async function loadVerifiedCircuitBlocks() {
   }
 }
 window.loadVerifiedCircuitBlocks = loadVerifiedCircuitBlocks;
-
 async function applySelectedCircuitBlocks() {
   const cbs = Array.from(document.querySelectorAll('.pro-circuit-block-cb:checked'));
   const selectedIds = cbs.map(cb => cb.value);
@@ -3752,7 +3369,6 @@ async function applySelectedCircuitBlocks() {
   }
 }
 window.applySelectedCircuitBlocks = applySelectedCircuitBlocks;
-
 async function runSchematicErcCheck() {
   const btn = document.getElementById('btn-run-erc');
   const origHtml = btn ? btn.innerHTML : '';
@@ -3790,7 +3406,6 @@ async function runSchematicErcCheck() {
   }
 }
 window.runSchematicErcCheck = runSchematicErcCheck;
-
 async function runProAutoroute() {
   const btn = document.getElementById('btn-run-autoroute');
   const origHtml = btn ? btn.innerHTML : '';
@@ -3832,7 +3447,6 @@ async function runProAutoroute() {
   }
 }
 window.runProAutoroute = runProAutoroute;
-
 async function openDesktopKicadProject() {
   try {
     const r = await fetch('/api/hardware/open_desktop_kicad', {
@@ -3853,7 +3467,6 @@ async function openDesktopKicadProject() {
   }
 }
 window.openDesktopKicadProject = openDesktopKicadProject;
-
 async function syncFromDesktopKicad() {
   if (typeof showToast === 'function') showToast('🔄 正在无损回读桌面端 KiCad 保存的版图与原理图变更...', 'info');
   try {
@@ -3882,7 +3495,6 @@ async function syncFromDesktopKicad() {
   }
 }
 window.syncFromDesktopKicad = syncFromDesktopKicad;
-
 async function loadPioEngineStatus() {
   const verEl = document.getElementById('fw-pio-cli-ver');
   const cardsEl = document.getElementById('fw-pio-meta-cards');
@@ -3917,7 +3529,6 @@ async function loadPioEngineStatus() {
   } catch (_) {}
 }
 window.loadPioEngineStatus = loadPioEngineStatus;
-
 async function generatePioConfigFile() {
   try {
     const r = await fetch('/api/firmware/pio_generate', {
@@ -3941,7 +3552,6 @@ async function generatePioConfigFile() {
   }
 }
 window.generatePioConfigFile = generatePioConfigFile;
-
 async function installPioDriverLib() {
   const inp = document.getElementById('fw-pio-lib-input');
   const btn = document.getElementById('btn-pio-install-lib');
@@ -3984,7 +3594,6 @@ async function installPioDriverLib() {
   }
 }
 window.installPioDriverLib = installPioDriverLib;
-
 async function runMultiArchPioBuild() {
   const btn = document.getElementById('btn-pio-build');
   const modeSel = document.getElementById('fw-build-engine-mode');
@@ -4034,12 +3643,3 @@ async function runMultiArchPioBuild() {
   }
 }
 window.runMultiArchPioBuild = runMultiArchPioBuild;
-
-
-
-
-
-
-
-
-
