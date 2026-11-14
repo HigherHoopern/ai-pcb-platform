@@ -617,7 +617,13 @@ def api_create_project(data: dict, request: Request):
         or (tpl["default_name"] if tpl else None)
         or "New-Hardware-Project"
     ).strip()
-    folder_slug = raw_name.lower().replace(" ", "_").replace("/", "_").replace("..", "_")
+    clean_name = re.sub(r"<[^>]+>", "", raw_name)
+    clean_name = re.sub(r"\.\.+", "_", clean_name)
+    folder_slug = re.sub(r"[^\w\-\.]+", "_", clean_name).strip("._").lower()
+    if not folder_slug:
+        folder_slug = re.sub(r"[^\w\-\.]+", "_", raw_name).strip("._").lower()
+    if not folder_slug:
+        folder_slug = "project"
     cur_user = get_current_user_ctx()
     if cur_user and not is_current_user_admin(cur_user):
         parent_dir = get_effective_workspace_root(cur_user)

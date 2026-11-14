@@ -726,7 +726,12 @@ class TestTier1FeatureCoverage:
             os.path.join(PLATFORM_ROOT, "web", "static", "architecture_plan.html"),
             os.path.join(PLATFORM_ROOT, "web", "static", "user_guide.html"),
         ]
-        cdn_domains = ["cdn.tailwindcss.com", "cdnjs.cloudflare.com/ajax/libs/font-awesome"]
+        cdn_domains = [
+            "cdn.tailwindcss.com",
+            "cdnjs.cloudflare.com/ajax/libs/font-awesome",
+            "fonts.googleapis.com",
+            "fonts.gstatic.com",
+        ]
 
         for tmpl in templates:
             if not os.path.exists(tmpl):
