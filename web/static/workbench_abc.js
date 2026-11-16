@@ -3836,17 +3836,26 @@ async function runProAutoroute() {
 window.runProAutoroute = runProAutoroute;
 
 async function openDesktopKicadProject() {
+  const targetPcb = document.getElementById('rev-pcb-select')?.value || '';
   try {
     const r = await fetch('/api/hardware/open_desktop_kicad', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ project_dir: _getActiveProjDirPro() })
+      body: JSON.stringify({
+        project_dir: _getActiveProjDirPro(),
+        target_path: targetPcb || null
+      })
     });
     const d = await r.json();
     if (d.success) {
       if (typeof showToast === 'function') {
-        showToast('🖥️ 已在桌面版 KiCad 10 打开当前工程！手工调整摆位并保存后，点击「无损回读桌面变更」即可同步。', 'success');
+        showToast(d.message || '🖥️ 已在桌面版 KiCad 打开当前工程！手工调整保存后点击「无损回读桌面变更」即可同步。', 'success');
       }
+    } else if (d.cloud_only && typeof exportAllInOneBundle === 'function') {
+      if (typeof showToast === 'function') {
+        showToast('当前连接远端云环境，正在为您导出最新工程包以便在本机 KiCad 中打开...', 'info');
+      }
+      exportAllInOneBundle();
     } else if (typeof showToast === 'function') {
       showToast(d.error || '打开桌面版 KiCad 失败', 'warn');
     }

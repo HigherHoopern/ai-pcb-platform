@@ -1343,70 +1343,80 @@ def save_project_source_file(
     }
 
 
+def _cleanup_stale_kicad_locks_if_idle(hw_dir: str) -> None:
+    """若当前本机未在 pcbnew/eeschema 中打开任何工程文件，自动清理遗留的陈旧 ~*.lck 锁文件以避免弹窗阻塞"""
+    if not hw_dir or not os.path.isdir(hw_dir):
+        return
+    lock_files = glob.glob(os.path.join(hw_dir, "~*.lck"))
+    if not lock_files:
+        return
+    try:
+        chk = subprocess.run(["pgrep", "-x", "pcbnew"], capture_output=True, text=True, timeout=2)
+        if chk.returncode == 0 and chk.stdout.strip():
+            return
+    except Exception:
+        return
+    for lf in lock_files:
+        try:
+            os.remove(lf)
+        except Exception:
+            pass
+
+
+def _ensure_minimal_kicad_pro_if_missing(pcb_path: str) -> None:
+    """确保 .kicad_pcb 同目录存在配套 .kicad_pro，避免桌面 KiCad 提示缺少工程配置"""
+    if not pcb_path or not pcb_path.endswith(".kicad_pcb"):
+        return
+    pro_path = pcb_path[:-len(".kicad_pcb")] + ".kicad_pro"
+    if os.path.exists(pro_path):
+        return
+    minimal_pro = {
+        "board": {"design_settings": {"defaults": {}, "diff_pair_dimensions": [], "drc_exclusions": [], "rules": {}, "track_widths": [], "via_dimensions": []}},
+        "meta": {"filename": os.path.basename(pro_path), "version": 1},
+        "net_settings": {"classes": [{"name": "Default"}]},
+        "pcbnew": {"last_paths": {}, "page_layout_descr_file": ""},
+        "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
+    }
+    try:
+        with open(pro_path, "w", encoding="utf8") as f:
+            json.dump(minimal_pro, f, indent=2, ensure_ascii=False)
+    except Exception:
+        pass
+
+
 def open_local_desktop_tool(
     project_dir: str,
     action: str = "finder",
-    target_path: Optional[str] = None
+    target_path: Optional[str] = None,
+    is_local_request: bool = False,
 ) -> Dict[str, Any]:
-    """一键在宿主机打开 Finder、KiCad PCB 编辑器或 VS Code"""
+    """一键在宿主机打开 Finder、KiCad PCB 编辑器 (pcbnew) 或 VS Code"""
     import sys
-    from core.user_auth import is_current_user_admin, sanitize_user_project_dir
+    from core.user_auth import is_current_user_admin, sanitize_user_project_dir, sanitize_user_file_path
     try:
         project_dir = sanitize_user_project_dir(project_dir)
     except PermissionError as pe:
         return {"success": False, "error": str(pe)}
     if not project_dir or not os.path.exists(project_dir):
         return {"success": False, "error": f"工程目录不存在: {project_dir}"}
-    if sys.platform != "darwin" or not is_current_user_admin():
-        return {
-            "success": False,
-            "cloud_only": True,
-            "error": "当前为远端服务器或多用户工作空间模式，请点击「导出交付包 ZIP」将工程下载至本机后在 KiCad / VS Code 中打开。",
-        }
 
     act = (action or "finder").lower().strip()
-    try:
-        if act == "finder":
-            p = target_path if (target_path and os.path.exists(target_path)) else project_dir
-            subprocess.Popen(["open", p])
-            return {"success": True, "action": "finder", "path": p, "message": f"已在 Finder 中打开目录: {os.path.basename(p)}"}
 
-        elif act == "kicad":
-            pcb_path = target_path
-            if not pcb_path or not os.path.exists(pcb_path):
-                pcbs = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
-                pcbs.sort(key=lambda x: (0 if "test" not in os.path.basename(x).lower() else 1, os.path.basename(x)))
-                pcb_path = pcbs[0] if pcbs else ""
-            if not pcb_path or not os.path.exists(pcb_path):
-                return {"success": False, "error": "当前工程尚未生成 .kicad_pcb 文件，请先生成硬件工程或运行协同流水线"}
-            if os.path.exists("/Applications/KiCad/KiCad.app"):
-                subprocess.Popen(["open", "-a", "/Applications/KiCad/KiCad.app", pcb_path])
-            else:
-                subprocess.Popen(["open", pcb_path])
-            return {"success": True, "action": "kicad", "path": pcb_path, "message": f"已调用桌面 KiCad 打开: {os.path.basename(pcb_path)}"}
-
-        elif act == "vscode":
-            code_exe = shutil.which("code")
-            if code_exe:
-                subprocess.Popen([code_exe, project_dir])
-            elif os.path.exists("/Applications/Visual Studio Code.app"):
-                subprocess.Popen(["open", "-a", "Visual Studio Code", project_dir])
-            else:
-                subprocess.Popen(["open", project_dir])
-            return {"success": True, "action": "vscode", "path": project_dir, "message": f"已在 VS Code 中打开工程: {os.path.basename(project_dir)}"}
-
-        elif act == "easyeda":
+    # 嘉立创 EDA 导出在云端与本地均可执行
+    if act == "easyeda":
+        try:
             from core.scaffold_generator import export_easyeda_pro_package
             res_pkg = export_easyeda_pro_package(project_dir)
-            for app_cand in ["/Applications/JLCEDA-Pro.app", "/Applications/EasyEDA-Pro.app"]:
-                if os.path.exists(app_cand):
-                    subprocess.Popen(["open", "-a", app_cand])
-                    return {
-                        "success": True,
-                        "action": "easyeda",
-                        "easyeda_zip": res_pkg.get("easyeda_zip", ""),
-                        "message": f"已启动本地嘉立创 EDA 专业版并生成导入包: {os.path.basename(res_pkg.get('easyeda_zip', ''))}"
-                    }
+            if sys.platform == "darwin" and (is_current_user_admin() or is_local_request):
+                for app_cand in ["/Applications/JLCEDA-Pro.app", "/Applications/EasyEDA-Pro.app"]:
+                    if os.path.exists(app_cand):
+                        subprocess.Popen(["open", "-a", app_cand])
+                        return {
+                            "success": True,
+                            "action": "easyeda",
+                            "easyeda_zip": res_pkg.get("easyeda_zip", ""),
+                            "message": f"已启动本地嘉立创 EDA 专业版并生成导入包: {os.path.basename(res_pkg.get('easyeda_zip', ''))}"
+                        }
             return {
                 "success": True,
                 "action": "easyeda",
@@ -1414,6 +1424,142 @@ def open_local_desktop_tool(
                 "editor_url": "https://pro.lceda.cn/editor",
                 "message": "已生成嘉立创 EDA 专业版无损导入包 (*_EasyEDA_Pro_Project.zip)，可在嘉立创 EDA 网页端或桌面端【文件 -> 导入 -> KiCad】直接打开！"
             }
+        except Exception as e:
+            return {"success": False, "error": f"生成嘉立创导入包失败: {e}"}
+
+    has_linux_gui = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    is_desktop_os = (sys.platform in ("darwin", "win32")) or (sys.platform.startswith("linux") and has_linux_gui)
+    if not is_desktop_os or (not is_current_user_admin() and not is_local_request):
+        return {
+            "success": False,
+            "cloud_only": True,
+            "error": "当前为远端无头云服务器环境，已自动为您准备工程文件下载后在本机 KiCad / VS Code 中打开。",
+        }
+
+    resolved_target = ""
+    if target_path:
+        try:
+            cand = sanitize_user_file_path(target_path, project_dir=project_dir)
+            if os.path.exists(cand):
+                resolved_target = cand
+        except Exception:
+            resolved_target = ""
+
+    try:
+        if act == "finder":
+            p = resolved_target if resolved_target else project_dir
+            if sys.platform == "darwin":
+                res = subprocess.run(["open", p], capture_output=True, text=True, timeout=6)
+                if res.returncode != 0:
+                    return {"success": False, "error": (res.stderr or res.stdout or "Finder 启动失败").strip()}
+            elif sys.platform == "win32":
+                os.startfile(p)  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["xdg-open", p])
+            return {"success": True, "action": "finder", "path": p, "message": f"已在文件管理器中打开目录: {os.path.basename(p)}"}
+
+        elif act in ("kicad", "kicad_pcb", "kicad_sch"):
+            hw_dir = os.path.join(project_dir, "hardware")
+            try:
+                from core.component_library import sync_project_lib_tables
+                sync_project_lib_tables(project_dir)
+            except Exception:
+                pass
+
+            if act == "kicad_sch":
+                sch_path = resolved_target if resolved_target.endswith(".kicad_sch") else ""
+                if not sch_path:
+                    schs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_sch")))
+                    sch_path = schs[0] if schs else ""
+                if not sch_path or not os.path.exists(sch_path):
+                    return {"success": False, "error": "当前工程尚未生成 .kicad_sch 原理图文件"}
+                _cleanup_stale_kicad_locks_if_idle(hw_dir)
+                if sys.platform == "darwin":
+                    eeschema_cands = [
+                        "/Applications/KiCad/KiCad.app/Contents/Applications/eeschema.app",
+                        "/Applications/KiCad/Schematic Editor.app",
+                        os.path.expanduser("~/Applications/KiCad/KiCad.app/Contents/Applications/eeschema.app"),
+                    ]
+                    app_bundle = next((c for c in eeschema_cands if os.path.exists(c)), "")
+                    cmd = ["open", "-a", app_bundle, sch_path] if app_bundle else ["open", sch_path]
+                    res = subprocess.run(cmd, capture_output=True, text=True, timeout=8)
+                    if res.returncode != 0:
+                        return {"success": False, "error": f"唤起 KiCad 原理图编辑器失败: {(res.stderr or res.stdout).strip()}"}
+                elif sys.platform == "win32":
+                    os.startfile(sch_path)  # type: ignore[attr-defined]
+                else:
+                    exe = shutil.which("eeschema") or shutil.which("kicad") or "xdg-open"
+                    subprocess.Popen([exe, sch_path])
+                return {"success": True, "action": "kicad_sch", "path": sch_path, "message": f"已在桌面 KiCad 打开原理图: {os.path.basename(sch_path)}"}
+
+            pcb_path = resolved_target if resolved_target.endswith(".kicad_pcb") else ""
+            if not pcb_path or not os.path.exists(pcb_path):
+                pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
+                pcbs.sort(key=lambda x: (0 if "test" not in os.path.basename(x).lower() else 1, os.path.basename(x)))
+                pcb_path = pcbs[0] if pcbs else ""
+            if not pcb_path or not os.path.exists(pcb_path):
+                return {"success": False, "error": "当前工程尚未生成 .kicad_pcb 文件，请先生成硬件工程或运行协同流水线"}
+
+            _ensure_minimal_kicad_pro_if_missing(pcb_path)
+            _cleanup_stale_kicad_locks_if_idle(hw_dir)
+
+            if sys.platform == "darwin":
+                # 注意：macOS 上 KiCad.app 仅注册了 .kicad_pro，直接打开 .kicad_pcb 必须调用 pcbnew.app (PCB Editor)
+                pcbnew_cands = [
+                    "/Applications/KiCad/KiCad.app/Contents/Applications/pcbnew.app",
+                    "/Applications/KiCad/PCB Editor.app",
+                    os.path.expanduser("~/Applications/KiCad/KiCad.app/Contents/Applications/pcbnew.app"),
+                    os.path.expanduser("~/Applications/KiCad/PCB Editor.app"),
+                ]
+                pcbnew_bundle = next((c for c in pcbnew_cands if os.path.exists(c)), "")
+                if pcbnew_bundle:
+                    res = subprocess.run(["open", "-a", pcbnew_bundle, pcb_path], capture_output=True, text=True, timeout=8)
+                    if res.returncode != 0:
+                        # 兜底尝试系统默认文件关联打开
+                        res2 = subprocess.run(["open", pcb_path], capture_output=True, text=True, timeout=8)
+                        if res2.returncode != 0:
+                            return {"success": False, "error": f"唤起桌面 KiCad PCB 编辑器失败: {(res.stderr or res2.stderr).strip()}"}
+                elif os.path.exists("/Applications/KiCad/KiCad.app"):
+                    pro_cand = pcb_path[:-len(".kicad_pcb")] + ".kicad_pro"
+                    open_target = pro_cand if os.path.exists(pro_cand) else pcb_path
+                    res = subprocess.run(["open", "-a", "/Applications/KiCad/KiCad.app", open_target], capture_output=True, text=True, timeout=8)
+                    if res.returncode != 0:
+                        return {"success": False, "error": f"唤起桌面 KiCad 失败: {(res.stderr or res.stdout).strip()}"}
+                else:
+                    res = subprocess.run(["open", pcb_path], capture_output=True, text=True, timeout=8)
+                    if res.returncode != 0:
+                        return {"success": False, "cloud_only": True, "error": "本机未检测到已安装的桌面版 KiCad 应用"}
+            elif sys.platform == "win32":
+                os.startfile(pcb_path)  # type: ignore[attr-defined]
+            else:
+                exe = shutil.which("pcbnew") or shutil.which("kicad")
+                if not exe:
+                    return {"success": False, "cloud_only": True, "error": "当前环境未安装桌面版 KiCad (pcbnew)"}
+                subprocess.Popen([exe, pcb_path])
+
+            return {
+                "success": True,
+                "action": "kicad",
+                "path": os.path.basename(pcb_path),
+                "opened": os.path.basename(pcb_path),
+                "message": f"已在桌面 KiCad PCB 编辑器中自动打开: {os.path.basename(pcb_path)}"
+            }
+
+        elif act == "vscode":
+            code_exe = shutil.which("code")
+            if code_exe:
+                subprocess.Popen([code_exe, project_dir])
+            elif sys.platform == "darwin" and os.path.exists("/Applications/Visual Studio Code.app"):
+                res = subprocess.run(["open", "-a", "/Applications/Visual Studio Code.app", project_dir], capture_output=True, text=True, timeout=8)
+                if res.returncode != 0:
+                    return {"success": False, "error": f"启动 VS Code 失败: {(res.stderr or res.stdout).strip()}"}
+            elif sys.platform == "darwin":
+                subprocess.run(["open", project_dir], capture_output=True, text=True, timeout=6)
+            elif sys.platform == "win32":
+                os.startfile(project_dir)  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["xdg-open", project_dir])
+            return {"success": True, "action": "vscode", "path": os.path.basename(project_dir), "message": f"已在 VS Code 中打开工程: {os.path.basename(project_dir)}"}
 
         return {"success": False, "error": f"未知的本地打开动作: {act}"}
     except Exception as e:

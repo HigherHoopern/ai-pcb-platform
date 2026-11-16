@@ -273,16 +273,22 @@
     const _origOpenLocalTool = window.openLocalTool;
     window.openLocalTool = async function (action) {
       const cfg = window.XTER_CLOUD_CONFIG;
-      const isRemoteHost = (
-        window.location.hostname &&
-        window.location.hostname !== '127.0.0.1' &&
-        window.location.hostname !== 'localhost'
+      const host = (window.location.hostname || '').toLowerCase();
+      const isRemoteHost = Boolean(
+        host &&
+        host !== '127.0.0.1' &&
+        host !== 'localhost' &&
+        host !== '::1' &&
+        host !== '[::1]' &&
+        !host.endsWith('.local')
       );
-      const isRemoteCloud = Boolean(
-        isRemoteHost ||
-        cfg.cloudModeEnabled ||
-        (cfg.apiBase && !cfg.apiBase.includes('127.0.0.1') && !cfg.apiBase.includes('localhost'))
+      const isRemoteApiBase = Boolean(
+        cfg.apiBase &&
+        !cfg.apiBase.includes('127.0.0.1') &&
+        !cfg.apiBase.includes('localhost') &&
+        !cfg.apiBase.includes('[::1]')
       );
+      const isRemoteCloud = Boolean(isRemoteHost || isRemoteApiBase);
 
       // 情况 A：运行在 Tauri 打包的 macOS (.dmg/.app) 或 Windows (.exe/.msi) 桌面客户端内
       const tauriInvoke =

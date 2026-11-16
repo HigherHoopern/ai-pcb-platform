@@ -3008,12 +3008,6 @@ function renderFirmwareMemoryBars(mem, binaries = null) {
 }
 
 async function openLocalTool(action) {
-  const isDesktop = Boolean(window.VULCAN_DESKTOP_IPC || (window.XTER_CLOUD_CONFIG && window.XTER_CLOUD_CONFIG.isDesktopApp));
-  if (!isDesktop && (action === 'kicad' || action === 'vscode' || action === 'finder')) {
-    showToast('Web 研发模式下暂不支持启动宿主机本地应用，正在为您导出全量工程研发包 (Zip)...', 'info');
-    exportAllInOneBundle();
-    return;
-  }
   const targetPcb = document.getElementById('rev-pcb-select')?.value || '';
   try {
     const res = await fetch('/api/projects/open_local', {
@@ -3022,12 +3016,12 @@ async function openLocalTool(action) {
       body: JSON.stringify({
         project_dir: activeProjectDir,
         action: action,
-        target_path: action === 'kicad' ? targetPcb : null
+        target_path: (action === 'kicad' || action === 'kicad_pcb') ? (targetPcb || null) : null
       })
     });
     const d = await res.json();
     if (d.success) {
-      showToast(d.message || `已打开 ${action}`, 'success');
+      showToast(d.message || `已自动打开 ${action}`, 'success');
       if (action === 'easyeda' && d.easyeda_zip) {
         const fn = d.easyeda_zip.split('/').pop();
         const a = document.createElement('a');
@@ -3040,6 +3034,9 @@ async function openLocalTool(action) {
           window.open(d.editor_url, '_blank', 'noopener');
         }
       }
+    } else if (d.cloud_only) {
+      showToast('当前连接远端云环境，正在为您导出最新工程包以便在本机 KiCad 中打开...', 'info');
+      exportAllInOneBundle();
     } else {
       showToast(d.error || "打开本地工具失败", 'warn');
     }
@@ -3047,6 +3044,7 @@ async function openLocalTool(action) {
     showToast("调用本地工具异常: " + err, 'error');
   }
 }
+window.openLocalTool = openLocalTool;
 
 async function exportAllInOneBundle() {
   const btn = document.getElementById('btn-export-all-bundle') || document.getElementById('btn-top-bundle');

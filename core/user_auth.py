@@ -649,10 +649,25 @@ def sanitize_user_file_path(
 
     u = user if user is not None else get_current_user_ctx()
     base_dir = sanitize_user_project_dir(project_dir, user=u) if project_dir else ""
-    if os.path.isabs(raw_file_path):
+    if raw_file_path.startswith("virtual://"):
+        v_rel = raw_file_path[len("virtual://"):].lstrip("/")
+        if u and u.get("role") != "admin":
+            ws_root = ensure_user_workspace_initialized(u["username"])
+            user_sub = f"workspaces/users/{u['username']}/"
+            if v_rel.startswith(user_sub):
+                abs_f = os.path.abspath(os.path.join(ws_root, v_rel[len(user_sub):]))
+            elif v_rel.startswith("workspaces/"):
+                abs_f = os.path.abspath(os.path.join(ws_root, v_rel[len("workspaces/"):]))
+            else:
+                abs_f = os.path.abspath(os.path.join(ws_root, v_rel))
+        else:
+            abs_f = os.path.abspath(os.path.join(PLATFORM_ROOT, v_rel))
+    elif os.path.isabs(raw_file_path):
         abs_f = os.path.abspath(raw_file_path)
     elif base_dir:
-        abs_f = os.path.abspath(os.path.join(base_dir, raw_file_path))
+        cand_in_base = os.path.abspath(os.path.join(base_dir, raw_file_path))
+        cand_in_hw = os.path.abspath(os.path.join(base_dir, "hardware", raw_file_path))
+        abs_f = cand_in_hw if (not os.path.exists(cand_in_base) and os.path.exists(cand_in_hw)) else cand_in_base
     else:
         abs_f = os.path.abspath(raw_file_path)
 

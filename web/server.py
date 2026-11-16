@@ -140,10 +140,20 @@ ADMIN_ONLY_EXACT_PATHS = {
     "/api/skills/uninstall",
     "/api/library/custom_dirs",
     "/api/projects/pick_native_folder",
-    "/api/hardware/open_desktop_kicad",
     "/api/agents/command",
     "/api/agents/dispatch",
 }
+
+
+def _is_local_loopback_request(request: Request) -> bool:
+    """判断请求是否直接来自本机回环地址（无反向代理转发头），用于允许本机浏览器直接唤起桌面 KiCad/VS Code"""
+    xff = str(request.headers.get("x-forwarded-for") or "").strip()
+    if xff:
+        first_ip = xff.split(",")[0].strip()
+        if first_ip not in ("127.0.0.1", "::1", "localhost"):
+            return False
+    client_host = (request.client.host if request.client else "") or ""
+    return client_host in ("127.0.0.1", "::1", "localhost")
 
 
 @app.middleware("http")
@@ -1133,11 +1143,16 @@ def api_save_project_source(data: dict):
 
 
 @app.post("/api/projects/open_local")
-def api_open_local_tool(data: dict):
-    project_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+def api_open_local_tool(data: dict, request: Request):
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
     action = data.get("action", "finder")
     target_path = data.get("target_path")
-    return open_local_desktop_tool(project_dir=project_dir, action=action, target_path=target_path)
+    return open_local_desktop_tool(
+        project_dir=project_dir,
+        action=action,
+        target_path=target_path,
+        is_local_request=_is_local_loopback_request(request),
+    )
 
 
 def _resolve_safe_pdir(raw_dir: Optional[str] = None) -> str:
@@ -1912,21 +1927,17 @@ def api_hardware_sync_kicad(data: dict):
 
 
 @app.post("/api/hardware/open_desktop_kicad")
-def api_open_desktop_kicad(data: dict):
+def api_open_desktop_kicad(data: dict, request: Request):
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     if not project_dir or not os.path.isdir(project_dir):
         return {"success": False, "error": "工程目录不存在"}
-    hw_dir = os.path.join(project_dir, "hardware")
-    pros = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pro")))
-    pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
-    target = pros[0] if pros else (pcbs[0] if pcbs else "")
-    if not target:
-        return {"success": False, "error": "尚未生成 KiCad 工程文件 (.kicad_pro / .kicad_pcb)"}
-    kicad_app = "/Applications/KiCad/KiCad.app"
-    if not os.path.exists(kicad_app):
-        return {"success": False, "error": "未在 /Applications/KiCad/KiCad.app 检测到桌面版 KiCad"}
-    subprocess.Popen(["open", "-a", kicad_app, target])
-    return {"success": True, "opened": target}
+    target_path = data.get("target_path") or data.get("pcb_path") or None
+    return open_local_desktop_tool(
+        project_dir=project_dir,
+        action="kicad",
+        target_path=target_path,
+        is_local_request=_is_local_loopback_request(request),
+    )
 
 
 @app.get("/api/firmware/pio_status")

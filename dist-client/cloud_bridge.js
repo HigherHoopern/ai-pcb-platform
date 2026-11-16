@@ -1,4 +1,4 @@
-/* Xter AI-PCB Commercial Client Build | File: cloud_bridge.js | SHA256: 664c9592f6ee0b13 | Core Python & 324p Skills Strictly Excluded */
+/* Xter AI-PCB Commercial Client Build | File: cloud_bridge.js | SHA256: ce4dc65e906efa2e | Core Python & 324p Skills Strictly Excluded */
 (function () {
   const STORAGE_API_BASE = 'XTER_CLOUD_API_BASE';
   const STORAGE_LICENSE_KEY = 'XTER_LICENSE_KEY';
@@ -225,16 +225,22 @@
     const _origOpenLocalTool = window.openLocalTool;
     window.openLocalTool = async function (action) {
       const cfg = window.XTER_CLOUD_CONFIG;
-      const isRemoteHost = (
-        window.location.hostname &&
-        window.location.hostname !== '127.0.0.1' &&
-        window.location.hostname !== 'localhost'
+      const host = (window.location.hostname || '').toLowerCase();
+      const isRemoteHost = Boolean(
+        host &&
+        host !== '127.0.0.1' &&
+        host !== 'localhost' &&
+        host !== '::1' &&
+        host !== '[::1]' &&
+        !host.endsWith('.local')
       );
-      const isRemoteCloud = Boolean(
-        isRemoteHost ||
-        cfg.cloudModeEnabled ||
-        (cfg.apiBase && !cfg.apiBase.includes('127.0.0.1') && !cfg.apiBase.includes('localhost'))
+      const isRemoteApiBase = Boolean(
+        cfg.apiBase &&
+        !cfg.apiBase.includes('127.0.0.1') &&
+        !cfg.apiBase.includes('localhost') &&
+        !cfg.apiBase.includes('[::1]')
       );
+      const isRemoteCloud = Boolean(isRemoteHost || isRemoteApiBase);
       const tauriInvoke =
         (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) ||
         (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);

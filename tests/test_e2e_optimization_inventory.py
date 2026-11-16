@@ -556,8 +556,11 @@ class TestTier1FeatureCoverage:
         with open(pcb_path, "r", encoding="utf-8") as f:
             pcb_text = f.read()
 
-        # Parse vias: (via ... (size X) (drill Y) ...)
-        via_matches = re.findall(r"\(via\b[^)]*\(size\s+([0-9.]+)\)[^)]*\(drill\s+([0-9.]+)\)", pcb_text)
+        # Parse vias: both single-line and standard KiCad 10 multiline `(via (at ...) (size X) (drill Y) ...)`
+        via_matches = re.findall(
+            r"\(via\b(?:\s|\([^)]*\))*?\(size\s+([0-9.]+)\)\s*\(drill\s+([0-9.]+)\)",
+            pcb_text,
+        )
         assert via_matches, "No vias found in seed project PCB"
 
         for size_str, drill_str in via_matches:
@@ -1148,3 +1151,43 @@ class TestTier5AdversarialHardening:
                 )
                 if os.path.exists(p_dir):
                     shutil.rmtree(p_dir, ignore_errors=True)
+
+    def test_f36_open_local_kicad_auto_launch(self, client: TestClient, admin_token: str, monkeypatch):
+        """Verify clicking '用 KiCad 打开' calls /api/projects/open_local without client-side block
+        and invokes pcbnew.app on macOS with virtual:// path resolution."""
+        app_js = os.path.join(PLATFORM_ROOT, "web", "static", "app.js")
+        with open(app_js, "r", encoding="utf-8") as f:
+            js_text = f.read()
+        assert "Web 研发模式下暂不支持启动宿主机本地应用" not in js_text
+
+        launched_cmds = []
+
+        class DummyProcResult:
+            returncode = 0
+            stdout = ""
+            stderr = ""
+
+        import core.project_manager as pm
+        orig_run = subprocess.run
+
+        def fake_run(cmd, *args, **kwargs):
+            if isinstance(cmd, list) and cmd and cmd[0] == "open":
+                launched_cmds.append(cmd)
+                return DummyProcResult()
+            return orig_run(cmd, *args, **kwargs)
+
+        monkeypatch.setattr(pm.subprocess, "run", fake_run)
+
+        seed_vpath = "virtual://workspaces/smart-env-alarm-01"
+        pcb_vpath = "virtual://workspaces/smart-env-alarm-01/hardware/Smart-Env-Alarm-01.kicad_pcb"
+        resp = client.post(
+            "/api/projects/open_local",
+            headers={"X-Vulcan-Token": admin_token},
+            json={"project_dir": seed_vpath, "action": "kicad", "target_path": pcb_vpath},
+        )
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        if sys.platform == "darwin":
+            assert body.get("success") is True, body
+            assert launched_cmds, "Expected macOS `open` command to be invoked for KiCad"
+            assert any(arg.endswith("Smart-Env-Alarm-01.kicad_pcb") for arg in launched_cmds[0])
