@@ -68,7 +68,7 @@ export function CommandPalette() {
       nav('firmware', 'C 语言固件与波形仿真', <Code2 className="w-4 h-4" />),
       nav('verify', '6 步质检与签核中心', <ShieldCheck className="w-4 h-4" />),
       nav('pipeline', '自动构建流水线', <Workflow className="w-4 h-4" />),
-      nav('skills', '设计规范与知识库', <BookOpen className="w-4 h-4" />),
+      nav('skills', '规范库与资料蒸馏成 Skill（PDF / 手册 / 市场）', <BookOpen className="w-4 h-4" />),
       nav('settings', '系统与模型设置', <Settings className="w-4 h-4" />),
       {
         id: 'act-new',

@@ -369,6 +369,39 @@ export interface SkillItem {
   publisher?: string;
   version?: string;
   description?: string;
+  summary?: string;
   enabled?: boolean;
+  installed?: boolean;
   category?: string;
+  source_site?: string;
+  source_url?: string;
+  tags?: string[];
+  downloads?: string;
+  stars?: string;
+  has_cheatsheet?: boolean;
+  has_patterns?: boolean;
+  chapters_count?: number;
+}
+
+export interface ExternalSkillSite {
+  id: string;
+  name: string;
+  url: string;
+  badge?: string;
+  desc?: string;
+}
+
+export interface SkillsMarketplaceResponse {
+  success?: boolean;
+  installed: SkillItem[];
+  marketplace: SkillItem[];
+  external_sites: ExternalSkillSite[];
+}
+
+export interface SkillDetail extends SkillItem {
+  skill_md?: string;
+  cheatsheet_md?: string;
+  patterns_md?: string;
+  content?: string;
+  markdown?: string;
 }

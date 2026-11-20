@@ -59,7 +59,7 @@ export function SidebarNav() {
 
   const systemItems: NavItem[] = [
     { id: 'pipeline', label: '自动构建流水线', icon: <Workflow className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { id: 'skills', label: '设计规范库', icon: <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    { id: 'skills', label: '规范库与知识蒸馏', icon: <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" /> },
     { id: 'settings', label: '系统与模型设置', icon: <Settings className="w-4 h-4 shrink-0" aria-hidden="true" /> },
   ];
 
