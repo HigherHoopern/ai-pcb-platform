@@ -1,0 +1,265 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+ * Vulcan Studio v4.0 — Semantic Design Tokens (Light Modern & Deep Slate Dark)
+ * ============================================================================ */
+:root {
+  color-scheme: light;
+
+  --surface-canvas: #f8fafc;
+  --surface-panel: #ffffff;
+  --surface-subtle: #f1f5f9;
+  --surface-hover: #e2e8f0;
+  --border-hairline: #e2e8f0;
+  --border-strong: #cbd5e1;
+
+  --ink-primary: #0f172a;
+  --ink-secondary: #475569;
+  --ink-muted: #64748b;
+
+  --brand-primary: #0284c7;
+  --brand-primary-hover: #0369a1;
+  --brand-soft: #e0f2fe;
+  --brand-ink: #0369a1;
+
+  --status-ok-bg: #dcfce7;
+  --status-ok-ink: #15803d;
+  --status-warn-bg: #fef3c7;
+  --status-warn-ink: #b45309;
+  --status-err-bg: #fee2e2;
+  --status-err-ink: #b91c1c;
+
+  --scrollbar-thumb: #cbd5e1;
+  --scrollbar-track: transparent;
+  accent-color: var(--brand-primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+:root[data-theme="dark"],
+html.dark {
+  color-scheme: dark;
+
+  --surface-canvas: #0b1120;
+  --surface-panel: #0f172a;
+  --surface-subtle: #162033;
+  --surface-hover: #1e293b;
+  --border-hairline: #1e293b;
+  --border-strong: #334155;
+
+  --ink-primary: #f1f5f9;
+  --ink-secondary: #cbd5e1;
+  --ink-muted: #94a3b8;
+
+  --brand-primary: #0ea5e9;
+  --brand-primary-hover: #38bdf8;
+  --brand-soft: rgba(14, 165, 233, 0.16);
+  --brand-ink: #38bdf8;
+
+  --status-ok-bg: rgba(16, 185, 129, 0.16);
+  --status-ok-ink: #34d399;
+  --status-warn-bg: rgba(245, 158, 11, 0.16);
+  --status-warn-ink: #fbbf24;
+  --status-err-bg: rgba(244, 63, 94, 0.16);
+  --status-err-ink: #fb7185;
+
+  --scrollbar-thumb: #334155;
+  --scrollbar-track: transparent;
+  accent-color: var(--brand-primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-mono-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Native <dialog> modal best practices (modern-web-guidance: dialog) */
+dialog.vulcan-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.875rem;
+  background-color: var(--surface-panel);
+  color: var(--ink-primary);
+  box-shadow: 0 24px 64px -16px rgba(15, 23, 42, 0.45);
+  max-width: calc(100vw - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: hidden;
+}
+
+dialog.vulcan-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.vulcan-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.vulcan-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Accessible Toolbar (modern-web-guidance: toolbar) */
+[role="toolbar"] button {
+  min-inline-size: 28px;
+  min-block-size: 28px;
+}
+
+[role="toolbar"] button:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 1px;
+}
+
+[role="toolbar"] button[aria-pressed="true"] {
+  background-color: var(--brand-soft);
+  color: var(--brand-ink);
+  border-color: var(--brand-primary);
+  box-shadow: inset 0 0 0 1px var(--brand-primary);
+}
+
+[role="toolbar"] [role="separator"] {
+  inline-size: 1px;
+  block-size: 18px;
+  border-inline-start: 1px solid var(--border-hairline);
+}
+
+@media (hover: hover) {
+  .v-btn-ghost:hover {
+    background-color: var(--surface-subtle);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .v-transition {
+    transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease, transform 140ms ease;
+  }
+}
+
+/* Dark code surface with isolated dark scrollbars */
+.code-surface-dark {
+  color-scheme: dark;
+  background-color: #0d1321;
+  color: #e2e8f0;
+  --scrollbar-thumb: #334155;
+  --scrollbar-track: #0d1321;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Responsive Data Table (modern-web-guidance: responsive-table) */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+.vulcan-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  text-align: left;
+  font-size: 0.75rem;
+}
+
+.vulcan-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background-color: var(--surface-subtle);
+}
+
+.vulcan-table th,
+.vulcan-table td {
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--border-hairline);
+  white-space: nowrap;
+}
+
+.vulcan-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  background-color: var(--surface-panel);
+  font-weight: 600;
+}
+
+@container (width < 560px) {
+  .vulcan-table.stack-mobile,
+  .vulcan-table.stack-mobile thead,
+  .vulcan-table.stack-mobile tbody,
+  .vulcan-table.stack-mobile tr,
+  .vulcan-table.stack-mobile th,
+  .vulcan-table.stack-mobile td {
+    display: block;
+    white-space: normal;
+  }
+
+  .vulcan-table.stack-mobile thead {
+    display: none;
+  }
+
+  .vulcan-table.stack-mobile tr {
+    margin-block-end: 0.75rem;
+    border: 1px solid var(--border-hairline);
+    border-radius: 0.5rem;
+    overflow: hidden;
+  }
+
+  .vulcan-table.stack-mobile td::before {
+    content: attr(data-label) ": ";
+    font-weight: 600;
+    color: var(--ink-muted);
+    margin-inline-end: 0.25rem;
+  }
+}
+
+/* Legacy WebKit scrollbar fallback */
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Interactive SVG Canvas layer visibility controls */
+.pcb-svg-stage svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+}
+
+.pcb-svg-stage .cross-probe-highlight {
+  filter: drop-shadow(0 0 6px #0ea5e9) drop-shadow(0 0 12px #38bdf8);
+  stroke: #0ea5e9 !important;
+  stroke-width: 2.5px !important;
+}

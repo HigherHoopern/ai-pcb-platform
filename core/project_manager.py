@@ -1584,7 +1584,7 @@ def export_all_in_one_bundle(project_dir: str) -> Dict[str, Any]:
         except Exception:
             pass
 
-    safe_name = re.sub(r"[^A-Za-z0-9_-]", "_", pname)
+    safe_name = re.sub(r"[^\w\u4e00-\u9fff-]", "_", pname).strip("_") or "Vulcan_Project"
     out_dir = os.path.join(project_dir, "hardware", "out")
     os.makedirs(out_dir, exist_ok=True)
     bundle_path = os.path.join(out_dir, f"{safe_name}_Full_Release_Bundle.zip")

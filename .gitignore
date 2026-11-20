@@ -72,3 +72,7 @@ docs/*.pdf
 
 # Teamwork & Agent Coordination Metadata
 .agents/
+
+# Frontend (React + Vite + TypeScript)
+frontend/node_modules/
+frontend/dist/

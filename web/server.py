@@ -122,6 +122,12 @@ if os.path.exists(STATIC_DIR):
     from fastapi.staticfiles import StaticFiles
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
+FRONTEND_DIST_DIR = os.path.join(PLATFORM_ROOT, "frontend", "dist")
+FRONTEND_ASSETS_DIR = os.path.join(FRONTEND_DIST_DIR, "assets")
+if os.path.isdir(FRONTEND_ASSETS_DIR):
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/assets", StaticFiles(directory=FRONTEND_ASSETS_DIR), name="frontend-assets")
+
 ensure_default_admin_user()
 
 PUBLIC_AUTH_PATHS = {
@@ -159,7 +165,7 @@ def _is_local_loopback_request(request: Request) -> bool:
 @app.middleware("http")
 async def vulcan_auth_middleware(request: Request, call_next):
     path = request.url.path
-    if request.method == "OPTIONS" or path in PUBLIC_AUTH_PATHS or path.startswith("/static/"):
+    if request.method == "OPTIONS" or path in PUBLIC_AUTH_PATHS or path.startswith("/static/") or path.startswith("/assets/"):
         return await call_next(request)
 
     if os.environ.get("VULCAN_DISABLE_AUTH", "0") == "1":
@@ -720,13 +726,17 @@ def api_create_project(data: dict, request: Request):
 
     sync_project_bsp_header(out_dir)
     if data.get("auto_scaffold", True):
-        try:
-            generate_firmware_scaffold(out_dir, overwrite=True)
-            compile_firmware_to_elf(out_dir)
-            generate_hardware_scaffold(out_dir, overwrite=True)
-            render_project_3d(out_dir)
-        except Exception:
-            pass
+        for _step_fn in (
+            lambda: generate_firmware_scaffold(out_dir, overwrite=True),
+            lambda: compile_firmware_to_elf(out_dir),
+            lambda: generate_hardware_scaffold(out_dir, overwrite=True),
+            lambda: render_project_2d_svg(out_dir),
+            lambda: render_project_3d(out_dir),
+        ):
+            try:
+                _step_fn()
+            except Exception:
+                pass
     if not tenant_ctx.get("is_cloud_mode"):
         register_project_dir(out_dir)
         settings = load_settings()
@@ -1986,7 +1996,11 @@ def api_firmware_pio_install_lib(data: dict):
 
 
 @app.api_route("/", methods=["GET", "HEAD"])
-def index():
+def index(request: Request):
+    use_legacy = str(request.query_params.get("legacy") or "").strip() == "1"
+    modern_index = os.path.join(FRONTEND_DIST_DIR, "index.html")
+    if not use_legacy and os.path.isfile(modern_index):
+        return FileResponse(modern_index)
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
 
