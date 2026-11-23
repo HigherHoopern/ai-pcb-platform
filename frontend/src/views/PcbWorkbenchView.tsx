@@ -16,6 +16,11 @@ import {
   Box,
   Table2,
   GitBranch,
+  Pencil,
+  Check,
+  X,
+  FolderPlus,
+  RotateCcw,
 } from 'lucide-react';
 import { useStudioStore } from '@/store/useStudioStore';
 import { InteractiveSvgCanvas } from '@/components/hardware/InteractiveSvgCanvas';
@@ -51,12 +56,29 @@ export function PcbWorkbenchView() {
   const [lcscMsg, setLcscMsg] = useState('');
   const [libQuery, setLibQuery] = useState('');
   const [libResults, setLibResults] = useState<Array<{ name: string; lib?: string; kind?: string }>>([]);
+  const [customLibDir, setCustomLibDir] = useState('');
+  const [customLibDirs, setCustomLibDirs] = useState<string[]>([]);
 
   // Circuit blocks drawer state
   const [chosenBlocks, setChosenBlocks] = useState<string[]>([]);
 
-  // BOM search state
+  // BOM search & inline editing state
   const [bomQuery, setBomQuery] = useState('');
+  const [editingBomRef, setEditingBomRef] = useState<string | null>(null);
+  const [editBomVal, setEditBomVal] = useState('');
+  const [editBomLcsc, setEditBomLcsc] = useState('');
+  const [editBomLibType, setEditBomLibType] = useState('Basic');
+
+  useEffect(() => {
+    if (drawer !== 'library') return;
+    apiFetch<{ custom_lib_dirs?: string[] }>('/api/library/status')
+      .then((res) => {
+        if (Array.isArray(res.custom_lib_dirs)) setCustomLibDirs(res.custom_lib_dirs);
+      })
+      .catch(() => {
+        // Ignore
+      });
+  }, [drawer]);
 
   useEffect(() => {
     if (detail?.hardware?.primary_pcb) {
@@ -290,6 +312,67 @@ export function PcbWorkbenchView() {
       pushToast(`立创基础库优选完成（替换 ${res.replaced_count ?? 0} 项物料）`, 'success');
     });
 
+  const handleSaveBomRow = () =>
+    runAction(`保存 BOM 物料 ${editingBomRef}`, async () => {
+      if (!editingBomRef) return;
+      const res = await apiFetch<{ success?: boolean; detail?: ProjectDetail; update?: { error?: string } }>(
+        '/api/pcb/bom/update',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            project_dir: activeProjectDir,
+            reference: editingBomRef,
+            value: editBomVal.trim(),
+            lcsc: editBomLcsc.trim().toUpperCase(),
+            lib_type: editBomLibType,
+          }),
+        },
+      );
+      if (res.success) {
+        if (res.detail) setActiveDetail(res.detail);
+        else await refreshActiveDetail();
+        setEditingBomRef(null);
+        pushToast(`已更新位号 ${editingBomRef} 的立创编号与库别`, 'success');
+      } else {
+        pushToast(res.update?.error || '更新 BOM 失败', 'error');
+      }
+    });
+
+  const handleAddCustomLibDir = () =>
+    runAction('挂载私有 KiCad 库目录', async () => {
+      const dir = customLibDir.trim();
+      if (!dir) return;
+      const res = await apiFetch<{ success?: boolean; custom_lib_dirs?: string[]; error?: string }>(
+        '/api/library/custom_dirs',
+        {
+          method: 'POST',
+          body: JSON.stringify({ project_dir: activeProjectDir, dirs: [dir] }),
+        },
+      );
+      if (res.success) {
+        if (Array.isArray(res.custom_lib_dirs)) setCustomLibDirs(res.custom_lib_dirs);
+        setCustomLibDir('');
+        pushToast('已挂载私有 KiCad 符号/封装库目录并更新工程库表', 'success');
+      } else {
+        pushToast(res.error || '挂载失败，请确认目录路径存在', 'warn');
+      }
+    });
+
+  const handleResetHardwareScaffold = () =>
+    runAction('重建原理图与 PCB 工程骨架', async () => {
+      const res = await apiFetch<{ success?: boolean; detail?: ProjectDetail; error?: string }>(
+        '/api/scaffold/hardware',
+        {
+          method: 'POST',
+          body: JSON.stringify({ project_dir: activeProjectDir, overwrite: true }),
+        },
+      );
+      if (res.detail) setActiveDetail(res.detail);
+      else await refreshActiveDetail();
+      setSvgRefreshNonce((n) => n + 1);
+      pushToast('已按当前规格与引脚重建原理图、PCB 版图与 BOM', 'success');
+    });
+
   if (!detail) {
     return <div className="p-10 text-center text-xs text-[var(--ink-muted)]">请先选择或新建一个硬件工程</div>;
   }
@@ -392,6 +475,13 @@ export function PcbWorkbenchView() {
                     setSvgRefreshNonce((n) => n + 1);
                     pushToast('DRC 自愈修复已完成', 'success');
                   }),
+              },
+              {
+                id: 'hw-scaffold',
+                label: '补全 / 重建原理图与 PCB 骨架',
+                desc: '按当前规格与引脚表重新生成 .kicad_sch / .kicad_pcb',
+                icon: <RotateCcw className="w-3.5 h-3.5" />,
+                onClick: () => void handleResetHardwareScaffold(),
               },
             ]}
           />
@@ -512,6 +602,43 @@ export function PcbWorkbenchView() {
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Custom Local KiCad Private Library Mount */}
+          <div className="p-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-medium text-[var(--ink-primary)]">挂载企业 / 私有 KiCad 符号与封装库目录</span>
+              {customLibDirs.length > 0 && (
+                <span className="text-[11px] font-mono-code text-[var(--ink-muted)]">
+                  已挂载 {customLibDirs.length} 个目录
+                </span>
+              )}
+            </div>
+            <div className="flex gap-2">
+              <input
+                value={customLibDir}
+                onChange={(e) => setCustomLibDir(e.target.value)}
+                placeholder="输入本机 .kicad_sym / .pretty 所在目录绝对路径..."
+                className="flex-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] font-mono-code"
+              />
+              <button
+                type="button"
+                onClick={() => void handleAddCustomLibDir()}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] font-medium cursor-pointer"
+              >
+                <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                挂载目录
+              </button>
+            </div>
+            {customLibDirs.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {customLibDirs.map((d) => (
+                  <span key={d} className="px-2 py-0.5 rounded bg-[var(--surface-panel)] border border-[var(--border-hairline)] font-mono-code text-[10px] text-[var(--ink-secondary)]">
+                    {d}
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -690,44 +817,117 @@ export function PcbWorkbenchView() {
                     <th>立创编号 (LCSC)</th>
                     <th>库别</th>
                     <th>数量</th>
+                    <th className="text-right">编辑</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredBom.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="text-center py-8 text-[var(--ink-muted)]">
+                      <td colSpan={7} className="text-center py-8 text-[var(--ink-muted)]">
                         暂无物料记录
                       </td>
                     </tr>
                   ) : (
                     filteredBom.map((row, idx) => {
-                      const ref = row.Reference || row.Designator || `#${idx + 1}`;
-                      const val = row.Value || row.Comment || '-';
-                      const pkg = row.Footprint || row.Package || '-';
-                      const lcsc = row.LCSC || row['LCSC Part #'] || '-';
-                      const libType = row.LibraryType || 'Basic';
+                      const ref = String(row.Reference || row.Designator || `#${idx + 1}`);
+                      const val = String(row.Value || row.Comment || '-');
+                      const pkg = String(row.Footprint || row.Package || '-');
+                      const lcsc = String(row.LCSC || row['LCSC Part #'] || '-');
+                      const libType = String(row.LibraryType || 'Basic');
+                      const isEditing = editingBomRef === ref;
                       return (
                         <tr
                           key={`${ref}-${idx}`}
-                          onClick={() => triggerCrossProbe({ ref: String(ref).split(',')[0], source: 'pcb' })}
+                          onClick={() => !isEditing && triggerCrossProbe({ ref: ref.split(',')[0], source: 'pcb' })}
                           className="hover:bg-[var(--surface-subtle)]/50 cursor-pointer"
                         >
                           <th className="font-mono-code text-[var(--brand-ink)]">{ref}</th>
-                          <td data-label="型号" className="font-medium">{val}</td>
+                          <td data-label="型号" className="font-medium">
+                            {isEditing ? (
+                              <input
+                                value={editBomVal}
+                                onChange={(e) => setEditBomVal(e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="w-28 px-2 py-0.5 rounded border border-[var(--brand-primary)] bg-[var(--surface-canvas)] text-xs"
+                              />
+                            ) : (
+                              val
+                            )}
+                          </td>
                           <td data-label="封装" className="font-mono-code text-[var(--ink-muted)]">{pkg}</td>
-                          <td data-label="立创编号" className="font-mono-code">{lcsc}</td>
+                          <td data-label="立创编号" className="font-mono-code">
+                            {isEditing ? (
+                              <input
+                                value={editBomLcsc}
+                                onChange={(e) => setEditBomLcsc(e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                placeholder="如 C14663"
+                                className="w-24 px-2 py-0.5 rounded border border-[var(--brand-primary)] bg-[var(--surface-canvas)] font-mono-code text-xs"
+                              />
+                            ) : (
+                              lcsc
+                            )}
+                          </td>
                           <td data-label="库别">
-                            <span
-                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
-                                libType.toLowerCase().includes('basic')
-                                  ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok-ink)]'
-                                  : 'bg-[var(--status-warn-bg)] text-[var(--status-warn-ink)]'
-                              }`}
-                            >
-                              {libType}
-                            </span>
+                            {isEditing ? (
+                              <select
+                                value={editBomLibType}
+                                onChange={(e) => setEditBomLibType(e.target.value)}
+                                onClick={(e) => e.stopPropagation()}
+                                className="px-2 py-0.5 rounded border border-[var(--brand-primary)] bg-[var(--surface-canvas)] text-xs"
+                              >
+                                <option value="Basic">Basic (基础库)</option>
+                                <option value="Extended">Extended (扩展库)</option>
+                              </select>
+                            ) : (
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                                  libType.toLowerCase().includes('basic')
+                                    ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok-ink)]'
+                                    : 'bg-[var(--status-warn-bg)] text-[var(--status-warn-ink)]'
+                                }`}
+                              >
+                                {libType}
+                              </span>
+                            )}
                           </td>
                           <td data-label="数量" className="font-mono-code">{row.Qty ?? 1}</td>
+                          <td data-label="编辑" className="text-right" onClick={(e) => e.stopPropagation()}>
+                            {isEditing ? (
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  title="保存此行 BOM"
+                                  onClick={() => void handleSaveBomRow()}
+                                  className="p-1 rounded bg-emerald-600 text-white cursor-pointer"
+                                >
+                                  <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                                <button
+                                  type="button"
+                                  title="取消"
+                                  onClick={() => setEditingBomRef(null)}
+                                  className="p-1 rounded border border-[var(--border-hairline)] text-[var(--ink-muted)] cursor-pointer"
+                                >
+                                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                title="修改器件值或立创编号"
+                                onClick={() => {
+                                  setEditingBomRef(ref);
+                                  setEditBomVal(val === '-' ? '' : val);
+                                  setEditBomLcsc(lcsc === '-' ? '' : lcsc);
+                                  setEditBomLibType(libType.toLowerCase().includes('ext') ? 'Extended' : 'Basic');
+                                }}
+                                className="p-1 rounded hover:bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:text-[var(--brand-ink)] cursor-pointer"
+                              >
+                                <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })

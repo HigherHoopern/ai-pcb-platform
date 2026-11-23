@@ -203,6 +203,16 @@ export function SidebarNav() {
           <Package className="w-4 h-4 shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
           {!collapsed && <span className="truncate">导出交付包 ZIP</span>}
         </button>
+        <a
+          href="/static/user_guide.html"
+          target="_blank"
+          rel="noreferrer"
+          title={collapsed ? '新手使用指南 (HTML)' : undefined}
+          className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
+        >
+          <BookOpen className="w-4 h-4 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
+          {!collapsed && <span className="truncate">新手使用指南 ↗</span>}
+        </a>
 
         <button
           type="button"

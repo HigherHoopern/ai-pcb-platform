@@ -71,6 +71,16 @@ export function CommandPalette() {
       nav('skills', '规范库与资料蒸馏成 Skill（PDF / 手册 / 市场）', <BookOpen className="w-4 h-4" />),
       nav('settings', '系统与模型设置', <Settings className="w-4 h-4" />),
       {
+        id: 'act-guide',
+        label: '打开新手分步教程与协同流程图 (HTML)',
+        group: '工作区导航',
+        icon: <BookOpen className="w-4 h-4" />,
+        run: () => {
+          setOpen(false);
+          window.open('/static/user_guide.html', '_blank', 'noopener');
+        },
+      },
+      {
         id: 'act-new',
         label: '新建软硬件工程',
         group: '快捷操作',

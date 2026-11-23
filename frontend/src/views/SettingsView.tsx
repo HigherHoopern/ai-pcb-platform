@@ -1,15 +1,22 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, XCircle, Save, Zap, Lock, Loader2 } from 'lucide-react';
+import { CheckCircle2, XCircle, Save, Zap, Lock, Loader2, GitBranch } from 'lucide-react';
 import { apiFetch } from '@/lib/apiClient';
 import { useStudioStore } from '@/store/useStudioStore';
 import { sanitizeModelDisplay } from '@/lib/format';
 
 interface ProviderCfg {
-  id: string;
+  id?: string;
   name: string;
   base_url: string;
   api_key: string;
   default_model: string;
+}
+
+interface RouteCfg {
+  label?: string;
+  provider: string;
+  model: string;
+  temperature?: number;
 }
 
 interface ConfigPayload {
@@ -17,9 +24,17 @@ interface ConfigPayload {
     llm?: {
       active_provider?: string;
       providers?: Record<string, ProviderCfg>;
+      routing?: Record<string, RouteCfg>;
+      [key: string]: unknown;
     };
   };
 }
+
+const DEFAULT_ROUTES: Record<string, RouteCfg> = {
+  req_distill: { label: '1. 需求解析与引脚矩阵提炼', provider: 'default', model: '' },
+  skill_distill: { label: '2. 技术文档与资料蒸馏 (Skill)', provider: 'default', model: '' },
+  pinmux_review: { label: '3. 软硬件引脚冲突与架构审查', provider: 'default', model: '' },
+};
 
 export function SettingsView() {
   const user = useStudioStore((s) => s.user);
@@ -27,8 +42,10 @@ export function SettingsView() {
   const pushToast = useStudioStore((s) => s.pushToast);
 
   const isAdmin = user?.role === 'admin';
+  const [rawLlmMeta, setRawLlmMeta] = useState<Record<string, unknown>>({});
   const [activeProvider, setActiveProvider] = useState('ollama');
   const [providers, setProviders] = useState<Record<string, ProviderCfg>>({});
+  const [routing, setRouting] = useState<Record<string, RouteCfg>>(DEFAULT_ROUTES);
   const [selectedId, setSelectedId] = useState('ollama');
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -37,11 +54,16 @@ export function SettingsView() {
     apiFetch<ConfigPayload>('/api/config')
       .then((res) => {
         const llm = res.settings?.llm;
-        if (llm?.providers) {
+        if (!llm) return;
+        setRawLlmMeta(llm);
+        if (llm.providers) {
           setProviders(llm.providers);
           const act = llm.active_provider || Object.keys(llm.providers)[0] || 'ollama';
           setActiveProvider(act);
           setSelectedId(act);
+        }
+        if (llm.routing && typeof llm.routing === 'object') {
+          setRouting({ ...DEFAULT_ROUTES, ...llm.routing });
         }
       })
       .catch(() => {
@@ -59,6 +81,17 @@ export function SettingsView() {
     }));
   };
 
+  const updateRouteField = (routeKey: string, field: 'provider' | 'model', value: string) => {
+    if (!isAdmin) return;
+    setRouting((prev) => ({
+      ...prev,
+      [routeKey]: {
+        ...(prev[routeKey] || DEFAULT_ROUTES[routeKey] || { provider: 'default', model: '' }),
+        [field]: value,
+      },
+    }));
+  };
+
   const handleSave = async () => {
     if (!isAdmin) return;
     setSaving(true);
@@ -67,12 +100,14 @@ export function SettingsView() {
         method: 'POST',
         body: JSON.stringify({
           llm: {
+            ...rawLlmMeta,
             active_provider: activeProvider,
             providers,
+            routing,
           },
         }),
       });
-      pushToast('模型路由与系统配置已保存', 'success');
+      pushToast('模型服务商与分场景路由配置已保存', 'success');
     } catch (e) {
       pushToast(e instanceof Error ? e.message : '保存失败', 'error');
     } finally {
@@ -107,7 +142,7 @@ export function SettingsView() {
         <div>
           <h1 className="text-base font-bold text-[var(--ink-primary)]">系统设置与工具链状态</h1>
           <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-            查看本机 / 云端 EDA 与编译环境健康度，配置全局 AI 算力路由
+            查看本机 / 云端 EDA 与编译环境健康度，配置全局大模型与分场景算力路由
           </p>
         </div>
         {isAdmin && (
@@ -253,6 +288,57 @@ export function SettingsView() {
               </div>
             </>
           )}
+        </div>
+      </div>
+
+      {/* Per-Task Model Routing (Preserves & Edits llm.routing!) */}
+      <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
+            <GitBranch className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
+            <span>分场景模型路由</span>
+          </div>
+          <span className="text-[11px] text-[var(--ink-muted)]">
+            可为需求解析、资料蒸馏成 Skill 与架构检查分别指定独立模型
+          </span>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {Object.entries(routing).map(([rKey, rCfg]) => (
+            <div
+              key={rKey}
+              className="p-3 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] space-y-2"
+            >
+              <div className="font-semibold text-[var(--ink-primary)]">
+                {rCfg.label || DEFAULT_ROUTES[rKey]?.label || rKey}
+              </div>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-[var(--ink-muted)]">指定服务商</span>
+                <select
+                  disabled={!isAdmin}
+                  value={rCfg.provider || 'default'}
+                  onChange={(e) => updateRouteField(rKey, 'provider', e.target.value)}
+                  className="w-full h-8 px-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-xs disabled:opacity-65"
+                >
+                  <option value="default">跟随全局默认服务商</option>
+                  {Object.entries(providers).map(([pid, p]) => (
+                    <option key={pid} value={pid}>
+                      {sanitizeModelDisplay(p.name || pid)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1">
+                <span className="text-[11px] text-[var(--ink-muted)]">指定模型名（留空用服务商默认）</span>
+                <input
+                  disabled={!isAdmin}
+                  value={rCfg.model || ''}
+                  onChange={(e) => updateRouteField(rKey, 'model', e.target.value)}
+                  placeholder="默认模型"
+                  className="w-full h-8 px-2.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] font-mono-code text-xs disabled:opacity-65"
+                />
+              </label>
+            </div>
+          ))}
         </div>
       </div>
     </div>

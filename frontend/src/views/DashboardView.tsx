@@ -10,10 +10,14 @@ import {
   Sparkles,
   FileCode2,
   Layers,
+  FolderOpen,
+  BookOpen,
 } from 'lucide-react';
 import { NavTabId, useStudioStore } from '@/store/useStudioStore';
+import { apiFetch } from '@/lib/apiClient';
 
 export function DashboardView() {
+  const user = useStudioStore((s) => s.user);
   const projects = useStudioStore((s) => s.projects);
   const activeProjectDir = useStudioStore((s) => s.activeProjectDir);
   const activeDetail = useStudioStore((s) => s.activeDetail);
@@ -22,6 +26,25 @@ export function DashboardView() {
   const setNewProjectModalOpen = useStudioStore((s) => s.setNewProjectModalOpen);
   const setCopilotOpen = useStudioStore((s) => s.setCopilotOpen);
   const latestAudit = useStudioStore((s) => s.latestAudit);
+  const pushToast = useStudioStore((s) => s.pushToast);
+
+  const handleOpenLocalFolder = async () => {
+    try {
+      const res = await apiFetch<{ success?: boolean; path?: string; cancelled?: boolean; error?: string }>(
+        '/api/projects/pick_native_folder',
+        { method: 'POST' },
+      );
+      if (res.cancelled) return;
+      if (res.success && res.path) {
+        await selectProject(res.path);
+        pushToast(`已加载本地工程目录：${res.path.split('/').pop()}`, 'success');
+      } else {
+        pushToast(res.error || '打开本地目录失败', 'warn');
+      }
+    } catch (e) {
+      pushToast(e instanceof Error ? e.message : '当前环境不支持调用本机目录选择器', 'warn');
+    }
+  };
 
   const workflowSteps: Array<{
     step: string;
@@ -91,6 +114,16 @@ export function DashboardView() {
             <Plus className="w-4 h-4" aria-hidden="true" />
             新建硬件工程
           </button>
+          {user?.role === 'admin' && (
+            <button
+              type="button"
+              onClick={() => void handleOpenLocalFolder()}
+              className="inline-flex items-center gap-1.5 px-3.5 h-9 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--ink-primary)] transition cursor-pointer"
+            >
+              <FolderOpen className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
+              打开本地目录
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setCopilotOpen(true)}
@@ -99,6 +132,15 @@ export function DashboardView() {
             <Sparkles className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
             让 AI 协助设计
           </button>
+          <a
+            href="/static/user_guide.html"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 px-3 h-9 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-canvas)] hover:bg-[var(--surface-subtle)] text-xs font-medium text-[var(--ink-secondary)] transition"
+          >
+            <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+            新手教程
+          </a>
         </div>
       </section>
 

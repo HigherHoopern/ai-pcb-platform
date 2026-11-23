@@ -42,6 +42,7 @@ export function CopilotDrawer() {
   const pushToast = useStudioStore((s) => s.pushToast);
 
   const [scope, setScope] = useState<'auto' | 'pcb' | 'firmware'>('auto');
+  const [edaMode, setEdaMode] = useState<'kicad' | 'easyeda'>('kicad');
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [engineType, setEngineType] = useState<'llm' | 'agent'>('llm');
   const [sending, setSending] = useState(false);
@@ -105,6 +106,7 @@ export function CopilotDrawer() {
         actions_taken?: string[];
         changed_files?: string[];
         snapshot_id?: string;
+        diff_text?: string;
         error?: string;
       }>('/api/copilot/chat', {
         method: 'POST',
@@ -113,12 +115,24 @@ export function CopilotDrawer() {
           project_dir: activeProjectDir,
           message: content,
           module: moduleHint,
+          eda_mode: edaMode,
           engine_type: isAdmin ? engineType : 'llm',
         }),
       });
 
       if (Array.isArray(res.history) && res.history.length > 0) {
-        setHistory(res.history);
+        const merged = res.history.map((m, idx) =>
+          idx === res.history!.length - 1 && m.role === 'assistant'
+            ? {
+                ...m,
+                actions_taken: m.actions_taken || res.actions_taken,
+                changed_files: m.changed_files || res.changed_files,
+                snapshot_id: m.snapshot_id || res.snapshot_id,
+                diff_text: m.diff_text || res.diff_text,
+              }
+            : m,
+        );
+        setHistory(merged);
       } else {
         setHistory([
           ...safeHistory,
@@ -129,6 +143,7 @@ export function CopilotDrawer() {
             actions_taken: res.actions_taken,
             changed_files: res.changed_files,
             snapshot_id: res.snapshot_id,
+            diff_text: res.diff_text,
           },
         ]);
       }
@@ -261,6 +276,26 @@ export function CopilotDrawer() {
           ))}
         </div>
 
+        <div className="flex items-center justify-between gap-2 text-[11px] pt-1 border-t border-[var(--border-hairline)]">
+          <div className="flex items-center gap-1">
+            <span className="text-[var(--ink-muted)] mr-0.5">目标 EDA:</span>
+            {(['kicad', 'easyeda'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setEdaMode(mode)}
+                className={`px-2 py-0.5 rounded-md font-medium cursor-pointer transition ${
+                  edaMode === mode
+                    ? 'bg-[var(--brand-soft)] text-[var(--brand-ink)] font-semibold'
+                    : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)]'
+                }`}
+              >
+                {mode === 'kicad' ? 'KiCad' : '嘉立创 EDA'}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {isAdmin && showAdvanced && (
           <div className="flex items-center gap-2 text-[11px] pt-1 border-t border-[var(--border-hairline)]">
             <span className="text-[var(--ink-muted)]">执行引擎:</span>
@@ -309,6 +344,43 @@ export function CopilotDrawer() {
               >
                 {typeof m.content === 'string' ? m.content : JSON.stringify(m.content)}
               </div>
+              {m.role === 'assistant' && m.changed_files && m.changed_files.length > 0 && (
+                <div className="mt-1.5 flex flex-wrap gap-1 max-w-[92%]">
+                  {m.changed_files.slice(0, 6).map((cf) => (
+                    <span
+                      key={cf}
+                      className="px-1.5 py-0.5 rounded bg-[var(--surface-canvas)] border border-[var(--border-hairline)] font-mono-code text-[10px] text-[var(--ink-secondary)]"
+                    >
+                      {cf}
+                    </span>
+                  ))}
+                </div>
+              )}
+              {m.role === 'assistant' && m.diff_text && m.diff_text.trim().length > 0 && (
+                <details className="mt-1.5 w-full max-w-[95%] rounded-lg border border-[var(--border-hairline)] overflow-hidden bg-[var(--surface-canvas)]">
+                  <summary className="px-2.5 py-1 text-[11px] font-medium text-[var(--brand-ink)] cursor-pointer select-none">
+                    查看本次代码/版图变更 Diff ({m.changed_files?.length ?? 1} 处)
+                  </summary>
+                  <pre className="code-surface-dark p-2.5 text-[10px] font-mono-code max-h-48 overflow-auto leading-relaxed">
+                    {m.diff_text.split('\n').slice(0, 120).map((line, li) => (
+                      <div
+                        key={li}
+                        className={
+                          line.startsWith('+') && !line.startsWith('+++')
+                            ? 'text-emerald-400'
+                            : line.startsWith('-') && !line.startsWith('---')
+                              ? 'text-rose-400'
+                              : line.startsWith('@@')
+                                ? 'text-sky-400'
+                                : 'text-slate-300'
+                        }
+                      >
+                        {line}
+                      </div>
+                    ))}
+                  </pre>
+                </details>
+              )}
               {m.role === 'assistant' && m.snapshot_id && (
                 <button
                   type="button"

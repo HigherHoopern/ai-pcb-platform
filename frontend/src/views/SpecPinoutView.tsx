@@ -29,6 +29,7 @@ export function SpecPinoutView() {
   const [specDraft, setSpecDraft] = useState<ProjectSpec>({ project_name: '' });
   const [pinoutDraft, setPinoutDraft] = useState<PinoutItem[]>([]);
   const [reqPrompt, setReqPrompt] = useState('');
+  const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
   const [distilling, setDistilling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [validResult, setValidResult] = useState<{ valid: boolean; errors?: string[]; warnings?: string[] } | null>(null);
@@ -45,6 +46,51 @@ export function SpecPinoutView() {
     return mcus.find((m) => m.id.toUpperCase() === model || model.includes(m.id.toUpperCase().slice(0, 7)));
   }, [mcus, specDraft.mcu?.model]);
 
+  const applyDistilledPayload = (payload: Record<string, unknown>) => {
+    const data = (payload.data && typeof payload.data === 'object' ? payload.data : payload) as Record<string, unknown>;
+    const rawSpec = (data.spec && typeof data.spec === 'object' ? data.spec : data) as Record<string, unknown>;
+    const nextSpec: ProjectSpec = {
+      ...specDraft,
+      project_name: String(rawSpec.project_name || specDraft.project_name || detail?.project_name || ''),
+      project_summary: String(rawSpec.project_summary || specDraft.project_summary || ''),
+      mechanical: {
+        ...specDraft.mechanical,
+        ...((rawSpec.mechanical as ProjectSpec['mechanical']) || {}),
+      },
+      power: {
+        ...specDraft.power,
+        ...((rawSpec.power as ProjectSpec['power']) || {}),
+      },
+      mcu: {
+        ...specDraft.mcu,
+        ...((rawSpec.mcu as ProjectSpec['mcu']) || {}),
+      },
+      peripherals: Array.isArray(rawSpec.peripherals)
+        ? (rawSpec.peripherals as string[])
+        : specDraft.peripherals,
+      manufacturing: {
+        ...specDraft.manufacturing,
+        ...((rawSpec.manufacturing as ProjectSpec['manufacturing']) || {}),
+      },
+    };
+    setSpecDraft(nextSpec);
+
+    const extractedPins = (
+      Array.isArray(data.pinout_table)
+        ? data.pinout_table
+        : Array.isArray(rawSpec.pinout_table)
+          ? rawSpec.pinout_table
+          : Array.isArray(data.pinout)
+            ? data.pinout
+            : null
+    ) as PinoutItem[] | null;
+
+    if (extractedPins && extractedPins.length > 0) {
+      setPinoutDraft(extractedPins);
+      void handleValidatePinout(extractedPins);
+    }
+  };
+
   const handleSaveSpec = async () => {
     if (!activeProjectDir) return;
     setSaving(true);
@@ -55,8 +101,9 @@ export function SpecPinoutView() {
           method: 'POST',
           body: JSON.stringify({
             project_dir: activeProjectDir,
+            project_name: specDraft.project_name || detail?.project_name || 'Hardware-Project',
             spec: specDraft,
-            pinout: pinoutDraft,
+            pinout_table: pinoutDraft,
           }),
         },
       );
@@ -85,54 +132,34 @@ export function SpecPinoutView() {
     }
   };
 
-  const handleDistillFromText = async () => {
-    if (!reqPrompt.trim()) {
-      pushToast('请先输入产品硬件需求描述', 'warn');
+  const handleDistillRequirements = async (extraFiles?: File[]) => {
+    const filesToSend = extraFiles ?? queuedFiles;
+    const textToSend = reqPrompt.trim();
+    if (!textToSend && filesToSend.length === 0) {
+      pushToast('请先输入产品硬件需求描述或上传至少一份需求文档', 'warn');
       return;
     }
-    setDistilling(true);
-    try {
-      const res = await apiFetch<{ success?: boolean; spec?: ProjectSpec; pinout?: PinoutItem[]; error?: string }>(
-        '/api/spec/generate',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            prompt: reqPrompt.trim(),
-            project_dir: activeProjectDir,
-          }),
-        },
-      );
-      if (res.spec) setSpecDraft(res.spec);
-      if (res.pinout) {
-        setPinoutDraft(res.pinout);
-        void handleValidatePinout(res.pinout);
-      }
-      pushToast('AI 已将需求解析填入下方规格表与可视化芯片引脚图，核对后点击保存即可生效', 'success');
-    } catch (e) {
-      pushToast(e instanceof Error ? e.message : '需求解析失败', 'error');
-    } finally {
-      setDistilling(false);
-    }
-  };
-
-  const handleUploadDoc = async (file: File) => {
     const fd = new FormData();
-    fd.append('file', file);
-    if (activeProjectDir) fd.append('project_dir', activeProjectDir);
+    filesToSend.forEach((f) => fd.append('files', f));
+    fd.append('custom_text', textToSend);
     setDistilling(true);
     try {
-      const res = await apiFetch<{ success?: boolean; spec?: ProjectSpec; pinout?: PinoutItem[]; extracted_text?: string }>(
+      const res = await apiFetch<{ success?: boolean; data?: Record<string, unknown>; error?: string }>(
         '/api/requirements/upload',
         {
           method: 'POST',
           body: fd,
         },
       );
-      if (res.spec) setSpecDraft(res.spec);
-      if (res.pinout) setPinoutDraft(res.pinout);
-      pushToast(`已解析需求文档「${file.name}」并自动填充规格与引脚`, 'success');
+      if (res.success === false) {
+        pushToast(res.error || 'AI 需求解析失败', 'error');
+        return;
+      }
+      applyDistilledPayload(res as unknown as Record<string, unknown>);
+      setQueuedFiles([]);
+      pushToast('AI 已解析需求并填入下方规格与可视化芯片引脚图，核对后点击「保存规格」即可生效', 'success');
     } catch (e) {
-      pushToast(e instanceof Error ? e.message : '文档解析失败', 'error');
+      pushToast(e instanceof Error ? e.message : '需求解析失败', 'error');
     } finally {
       setDistilling(false);
     }
@@ -210,25 +237,44 @@ export function SpecPinoutView() {
             />
             <button
               type="button"
-              onClick={() => void handleDistillFromText()}
+              onClick={() => void handleDistillRequirements()}
               disabled={distilling}
               className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[var(--brand-primary)] text-white font-semibold disabled:opacity-50 cursor-pointer"
             >
               {distilling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              {distilling ? '正在调用 AI 解析...' : 'AI 解析并填充下方规格与引脚'}
+              {distilling
+                ? '正在调用 AI 交叉解析...'
+                : queuedFiles.length > 0
+                  ? `AI 联合解析（${queuedFiles.length} 份附件 + 说明）`
+                  : 'AI 解析并填充下方规格与引脚'}
             </button>
           </div>
           <label className="border border-dashed border-[var(--border-strong)] rounded-xl p-4 flex flex-col items-center justify-center gap-2 text-center hover:border-[var(--brand-primary)] hover:bg-[var(--brand-soft)]/20 cursor-pointer transition">
             <Upload className="w-5 h-5 text-[var(--brand-primary)]" aria-hidden="true" />
-            <span className="font-medium text-[var(--ink-primary)]">上传需求文档自动提取</span>
-            <span className="text-[11px] text-[var(--ink-muted)]">.pdf / .docx / .xlsx / .md / .txt</span>
+            <span className="font-medium text-[var(--ink-primary)]">
+              {queuedFiles.length > 0 ? `已选 ${queuedFiles.length} 份附件（可继续追加）` : '上传需求文档（支持多文件）'}
+            </span>
+            <span className="text-[11px] text-[var(--ink-muted)] truncate max-w-full">
+              {queuedFiles.length > 0
+                ? queuedFiles.map((f) => f.name).join('、')
+                : '.pdf / .docx / .xlsx / .md / .txt'}
+            </span>
             <input
               type="file"
+              multiple
               className="sr-only"
               accept=".pdf,.doc,.docx,.xls,.xlsx,.md,.txt,.csv"
               onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleUploadDoc(f);
+                const picked = Array.from(e.target.files || []);
+                if (picked.length > 0) {
+                  setQueuedFiles((prev) => [...prev, ...picked]);
+                  if (!reqPrompt.trim()) {
+                    void handleDistillRequirements(picked);
+                  } else {
+                    pushToast(`已添加 ${picked.length} 份需求附件，点击左侧按钮即可与文本联合解析`, 'info');
+                  }
+                }
+                e.target.value = '';
               }}
             />
           </label>
