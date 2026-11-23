@@ -26,9 +26,13 @@ Thumbs.db
 .vscode/
 
 # Environment, secrets & credentials
+.venv/
+venv/
 .env
 .env.*
 *.log
+.server.pid
+.frontend.pid
 config/auth_secret.key
 config/users.json
 config/user_state/
