@@ -687,7 +687,26 @@ def get_mcu_default_pinout(mcu_name: str) -> List[Dict[str, str]]:
     prof = match_mcu_profile(mcu_name)
     if prof and "default_pinout" in prof:
         return [dict(p) for p in prof["default_pinout"]]
-    # Default fallback
+    up = (mcu_name or "").upper()
+    if "ESP32" in up:
+        return [
+            {"pin": "GPIO4", "net_name": "I2C_SDA", "function": "I2C0_SDA", "description": "传感器/屏幕 I2C 数据线"},
+            {"pin": "GPIO5", "net_name": "I2C_SCL", "function": "I2C0_SCL", "description": "传感器/屏幕 I2C 时钟线"},
+            {"pin": "GPIO2", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统状态指示灯"},
+            {"pin": "GPIO9", "net_name": "USER_KEY1", "function": "GPIO_Input", "description": "用户按键输入"},
+            {"pin": "GPIO17", "net_name": "UART1_TX", "function": "UART1_TX", "description": "串口通信发送"},
+            {"pin": "GPIO18", "net_name": "UART1_RX", "function": "UART1_RX", "description": "串口通信接收"},
+        ]
+    if "RP2040" in up or "RP2350" in up:
+        return [
+            {"pin": "GP4", "net_name": "I2C0_SDA", "function": "I2C0_SDA", "description": "I2C0 数据线"},
+            {"pin": "GP5", "net_name": "I2C0_SCL", "function": "I2C0_SCL", "description": "I2C0 时钟线"},
+            {"pin": "GP25", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "板载状态指示灯"},
+            {"pin": "GP14", "net_name": "USER_KEY1", "function": "GPIO_Input", "description": "用户按键输入"},
+            {"pin": "GP0", "net_name": "UART0_TX", "function": "UART0_TX", "description": "调试串口发送"},
+            {"pin": "GP1", "net_name": "UART0_RX", "function": "UART0_RX", "description": "调试串口接收"},
+        ]
+    # Default fallback (STM32 / GD32 / CH32V)
     return [
         {"pin": "PA0", "net_name": "USER_KEY1", "function": "GPIO_EXTI0", "description": "用户按键输入 (低电平有效)"},
         {"pin": "PA1", "net_name": "STATUS_LED", "function": "GPIO_Output", "description": "系统运行状态指示灯"},
