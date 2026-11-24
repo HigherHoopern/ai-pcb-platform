@@ -110,11 +110,28 @@ export interface PinCoverageItem {
   matched_files?: string[];
 }
 
+export interface FileTreeNode {
+  type: 'dir' | 'file';
+  name: string;
+  rel_path: string;
+  abs_path: string;
+  size_bytes?: number;
+  ext?: string;
+  kind?: string;
+  children_count?: number;
+  children?: FileTreeNode[];
+}
+
 export interface ProjectDetail {
   project_dir: string;
   project_name: string;
   spec: ProjectSpec;
   pinout: PinoutItem[];
+  file_tree?: {
+    root_name: string;
+    project_dir: string;
+    children: FileTreeNode[];
+  };
   pinout_validation?: {
     valid: boolean;
     errors?: string[];
