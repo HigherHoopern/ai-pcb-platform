@@ -977,6 +977,25 @@ async def confirm_requirements(data: dict):
     os.makedirs(os.path.join(out_dir, "firmware", "App"), exist_ok=True)
     os.makedirs(os.path.join(out_dir, "docs"), exist_ok=True)
 
+    # 若携带了需求文档上传源文件，自动归档至工程 docs/requirements/
+    uploads_root = os.path.abspath(os.path.join(PLATFORM_ROOT, "docs", "uploads"))
+    raw_source_files = data.get("source_files") or []
+    if isinstance(raw_source_files, list) and raw_source_files:
+        req_archive_dir = os.path.join(out_dir, "docs", "requirements")
+        os.makedirs(req_archive_dir, exist_ok=True)
+        for sf in raw_source_files:
+            if not isinstance(sf, str) or not sf.strip():
+                continue
+            cand_abs = os.path.abspath(sf)
+            if cand_abs.startswith(uploads_root + os.sep) and os.path.isfile(cand_abs):
+                try:
+                    rel_u = os.path.relpath(cand_abs, uploads_root)
+                    dst_p = os.path.join(req_archive_dir, rel_u)
+                    os.makedirs(os.path.dirname(dst_p), exist_ok=True)
+                    shutil.copy2(cand_abs, dst_p)
+                except Exception:
+                    pass
+
     spec["project_name"] = project_name
     spec["pinout_table"] = pinout
 

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Save,
   Sparkles,
@@ -8,13 +8,30 @@ import {
   Trash2,
   Copy,
   Upload,
+  FolderUp,
+  FileText,
   Crosshair,
   Loader2,
+  X,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import { useStudioStore } from '@/store/useStudioStore';
 import { McuPinoutDiagram } from '@/components/hardware/McuPinoutDiagram';
 import { apiFetch } from '@/lib/apiClient';
+import {
+  QueuedDocFile,
+  collectEntriesFromDataTransfer,
+  filterPickedFileList,
+  formatFileBytes,
+  getFileTypeBadge,
+} from '@/lib/reqDocFiles';
 import { PinoutItem, ProjectDetail, ProjectSpec } from '@/types/api';
+
+const QUICK_REQ_EXAMPLES = [
+  '主控 ESP32-S3，板框 65×45mm 2层板，Type-C 5V 供电，带 0.96寸 OLED、SHT30 温湿度 I2C 传感器、RS485 接口与 2 个按键',
+  '主控 STM32F407VET6 (LQFP-100)，板框 85×55mm 4层板，DC 24V 输入，带 CAN 总线、RS485、4 路继电器与 SWD 调试接口',
+];
 
 export function SpecPinoutView() {
   const detail = useStudioStore((s) => s.activeDetail);
@@ -28,11 +45,18 @@ export function SpecPinoutView() {
 
   const [specDraft, setSpecDraft] = useState<ProjectSpec>({ project_name: '' });
   const [pinoutDraft, setPinoutDraft] = useState<PinoutItem[]>([]);
+  const [intakeOpen, setIntakeOpen] = useState(true);
   const [reqPrompt, setReqPrompt] = useState('');
-  const [queuedFiles, setQueuedFiles] = useState<File[]>([]);
+  const [queuedDocs, setQueuedDocs] = useState<QueuedDocFile[]>([]);
+  const [dragOver, setDragOver] = useState(false);
+  const [uploadedSourceFiles, setUploadedSourceFiles] = useState<string[]>([]);
+  const [extractSummary, setExtractSummary] = useState('');
   const [distilling, setDistilling] = useState(false);
   const [saving, setSaving] = useState(false);
   const [validResult, setValidResult] = useState<{ valid: boolean; errors?: string[]; warnings?: string[] } | null>(null);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!detail) return;
@@ -104,11 +128,13 @@ export function SpecPinoutView() {
             project_name: specDraft.project_name || detail?.project_name || 'Hardware-Project',
             spec: specDraft,
             pinout_table: pinoutDraft,
+            source_files: uploadedSourceFiles.length > 0 ? uploadedSourceFiles : undefined,
           }),
         },
       );
       if (res.detail) setActiveDetail(res.detail);
       else await refreshActiveDetail();
+      setUploadedSourceFiles([]);
       pushToast('规格定义与引脚映射已保存，并自动重新生成 bsp_pinout.h', 'success');
     } catch (e) {
       pushToast(e instanceof Error ? e.message : '保存规格失败', 'error');
@@ -132,19 +158,47 @@ export function SpecPinoutView() {
     }
   };
 
-  const handleDistillRequirements = async (extraFiles?: File[]) => {
-    const filesToSend = extraFiles ?? queuedFiles;
+  const appendQueuedDocs = (incoming: QueuedDocFile[], ignored = 0) => {
+    if (incoming.length === 0) {
+      pushToast('未找到支持的需求文档（支持 PDF / Word / Excel / Markdown / TXT / CSV）', 'warn');
+      return;
+    }
+    setQueuedDocs((prev) => {
+      const seen = new Set(prev.map((x) => x.id));
+      const merged = [...prev];
+      for (const item of incoming) {
+        if (!seen.has(item.id)) {
+          seen.add(item.id);
+          merged.push(item);
+        }
+      }
+      return merged;
+    });
+    const extra = ignored > 0 ? `（已过滤 ${ignored} 个非文档/临时文件）` : '';
+    pushToast(`已添加 ${incoming.length} 份需求文档${extra}`, 'info');
+  };
+
+  const handleDistillRequirements = async () => {
     const textToSend = reqPrompt.trim();
-    if (!textToSend && filesToSend.length === 0) {
-      pushToast('请先输入产品硬件需求描述或上传至少一份需求文档', 'warn');
+    if (!textToSend && queuedDocs.length === 0) {
+      pushToast('请输入文字需求描述，或上传至少一份需求文档/文件夹', 'warn');
       return;
     }
     const fd = new FormData();
-    filesToSend.forEach((f) => fd.append('files', f));
+    queuedDocs.forEach((item) => fd.append('files', item.file, item.displayPath));
     fd.append('custom_text', textToSend);
     setDistilling(true);
     try {
-      const res = await apiFetch<{ success?: boolean; data?: Record<string, unknown>; error?: string }>(
+      const res = await apiFetch<{
+        success?: boolean;
+        data?: {
+          spec?: ProjectSpec & { pinout_table?: PinoutItem[] };
+          pinout_table?: PinoutItem[];
+          extraction_mode?: string;
+        };
+        saved_files?: string[];
+        error?: string;
+      }>(
         '/api/requirements/upload',
         {
           method: 'POST',
@@ -152,12 +206,19 @@ export function SpecPinoutView() {
         },
       );
       if (res.success === false) {
-        pushToast(res.error || 'AI 需求解析失败', 'error');
+        pushToast(res.error || '需求解析失败', 'error');
         return;
       }
       applyDistilledPayload(res as unknown as Record<string, unknown>);
-      setQueuedFiles([]);
-      pushToast('AI 已解析需求并填入下方规格与可视化芯片引脚图，核对后点击「保存规格」即可生效', 'success');
+      if (res.saved_files && res.saved_files.length > 0) {
+        setUploadedSourceFiles(res.saved_files);
+      }
+      const modeLabel = res.data?.extraction_mode === 'local_parser_fallback' ? '本地规则提取' : 'AI 智能解析';
+      const pinCnt = (res.data?.pinout_table || res.data?.spec?.pinout_table || []).length;
+      setExtractSummary(
+        `已通过「${modeLabel}」完成解析（${queuedDocs.length > 0 ? `${queuedDocs.length} 份文件` : ''}${queuedDocs.length > 0 && textToSend ? ' + ' : ''}${textToSend ? '文字描述' : ''}），已回填下方规格与 ${pinCnt} 路芯片引脚，核对后点击右上角「保存规格并同步头文件」生效。`,
+      );
+      pushToast('需求解析完成，已自动填充下方规格表与可视化芯片引脚图', 'success');
     } catch (e) {
       pushToast(e instanceof Error ? e.message : '需求解析失败', 'error');
     } finally {
@@ -217,69 +278,209 @@ export function SpecPinoutView() {
         </div>
       </div>
 
-      {/* Collapsible Natural Language & Document Intake */}
-      <details className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] overflow-hidden">
-        <summary className="px-4 py-2.5 cursor-pointer select-none flex items-center justify-between bg-[var(--surface-subtle)]/40 font-semibold text-[var(--ink-primary)]">
-          <span className="inline-flex items-center gap-2">
+      {/* Always-Ready Requirement Intake Card (Supports Text Description + Multi-file / Folder Upload!) */}
+      <div className="rounded-xl border border-[var(--brand-primary)]/35 bg-[var(--surface-panel)] overflow-hidden shadow-xs">
+        <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/40 border-b border-[var(--border-hairline)]">
+          <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
             <Sparkles className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
-            AI 需求文档 / 自然语言自动解析填入（支持 PDF / Word / Excel / Markdown）
-          </span>
-          <span className="text-[11px] font-normal text-[var(--ink-muted)]">点击展开</span>
-        </summary>
-        <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-3">
-          <div className="lg:col-span-2 space-y-2">
-            <textarea
-              rows={3}
-              value={reqPrompt}
-              onChange={(e) => setReqPrompt(e.target.value)}
-              placeholder="用自然语言描述板卡需求（如：主控 ESP32-C3，板框 50×35mm，Type-C 供电，接 SHT30 温湿度 I2C 传感器、0.96寸 OLED 和 2 个按键）..."
-              className="w-full p-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] text-xs resize-none"
-            />
-            <button
-              type="button"
-              onClick={() => void handleDistillRequirements()}
-              disabled={distilling}
-              className="inline-flex items-center gap-1.5 px-3.5 h-8 rounded-lg bg-[var(--brand-primary)] text-white font-semibold disabled:opacity-50 cursor-pointer"
-            >
-              {distilling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-              {distilling
-                ? '正在调用 AI 交叉解析...'
-                : queuedFiles.length > 0
-                  ? `AI 联合解析（${queuedFiles.length} 份附件 + 说明）`
-                  : 'AI 解析并填充下方规格与引脚'}
-            </button>
+            <span>需求描述与文档 / 文件夹智能解析</span>
+            <span className="hidden sm:inline text-[11px] font-normal text-[var(--ink-muted)]">
+              支持纯文字描述、多文件或整个文件夹（PDF / Word / Excel / Markdown）联合提取规格与引脚
+            </span>
           </div>
-          <label className="border border-dashed border-[var(--border-strong)] rounded-xl p-4 flex flex-col items-center justify-center gap-2 text-center hover:border-[var(--brand-primary)] hover:bg-[var(--brand-soft)]/20 cursor-pointer transition">
-            <Upload className="w-5 h-5 text-[var(--brand-primary)]" aria-hidden="true" />
-            <span className="font-medium text-[var(--ink-primary)]">
-              {queuedFiles.length > 0 ? `已选 ${queuedFiles.length} 份附件（可继续追加）` : '上传需求文档（支持多文件）'}
-            </span>
-            <span className="text-[11px] text-[var(--ink-muted)] truncate max-w-full">
-              {queuedFiles.length > 0
-                ? queuedFiles.map((f) => f.name).join('、')
-                : '.pdf / .docx / .xlsx / .md / .txt'}
-            </span>
-            <input
-              type="file"
-              multiple
-              className="sr-only"
-              accept=".pdf,.doc,.docx,.xls,.xlsx,.md,.txt,.csv"
-              onChange={(e) => {
-                const picked = Array.from(e.target.files || []);
-                if (picked.length > 0) {
-                  setQueuedFiles((prev) => [...prev, ...picked]);
-                  if (!reqPrompt.trim()) {
-                    void handleDistillRequirements(picked);
-                  } else {
-                    pushToast(`已添加 ${picked.length} 份需求附件，点击左侧按钮即可与文本联合解析`, 'info');
-                  }
-                }
-                e.target.value = '';
-              }}
-            />
-          </label>
+          <button
+            type="button"
+            aria-expanded={intakeOpen}
+            onClick={() => setIntakeOpen((v) => !v)}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-[var(--surface-subtle)] text-[11px] text-[var(--ink-muted)] cursor-pointer shrink-0"
+          >
+            <span>{intakeOpen ? '收起' : '展开'}</span>
+            {intakeOpen ? <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />}
+          </button>
         </div>
-      </details>
+
+        {intakeOpen && (
+          <div className="p-4 space-y-3">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+              {/* Left: Natural Language Description */}
+              <div className="lg:col-span-6 flex flex-col gap-2">
+                <label htmlFor="spec-req-textarea" className="font-medium text-[var(--ink-secondary)]">
+                  1. 文字需求描述（可单独输入文字提取，也可与右侧文件/文件夹联合解析）
+                </label>
+                <textarea
+                  id="spec-req-textarea"
+                  rows={4}
+                  value={reqPrompt}
+                  onChange={(e) => setReqPrompt(e.target.value)}
+                  placeholder="直接描述您的硬件与固件需求（例如：主控 STM32F407VET6 LQFP-100，板框 85×55mm 4层板，DC 24V 供电，带 RS485、CAN、OLED 显示屏、SHT30 温湿度采集、按键与状态灯）..."
+                  className="flex-1 w-full p-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] text-xs leading-relaxed resize-y"
+                />
+                <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                  <span className="text-[var(--ink-muted)]">示例：</span>
+                  {QUICK_REQ_EXAMPLES.map((ex, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => setReqPrompt(ex)}
+                      className="px-2 py-0.5 rounded-md border border-[var(--border-hairline)] bg-[var(--surface-canvas)] hover:border-[var(--brand-primary)] text-[var(--ink-secondary)] truncate max-w-[230px] cursor-pointer"
+                      title={ex}
+                    >
+                      填入示例 {i + 1}：{ex.slice(0, 18)}...
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Right: Multi-File & Folder Dropzone + File Queue */}
+              <div className="lg:col-span-6 flex flex-col gap-2">
+                <span className="font-medium text-[var(--ink-secondary)]">
+                  2. 上传需求文档 / 整个文件夹（可选，支持增删待解析文件）
+                </span>
+                <div
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setDragOver(true);
+                  }}
+                  onDragLeave={() => setDragOver(false)}
+                  onDrop={async (e) => {
+                    e.preventDefault();
+                    setDragOver(false);
+                    const collected = await collectEntriesFromDataTransfer(e.dataTransfer);
+                    appendQueuedDocs(collected);
+                  }}
+                  className={`rounded-xl border-2 border-dashed p-3 transition flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                    dragOver
+                      ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)]/40'
+                      : 'border-[var(--border-strong)] bg-[var(--surface-canvas)]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Upload className="w-4 h-4 text-[var(--brand-primary)] shrink-0" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-[var(--ink-primary)] truncate">拖拽多份文件或整个文件夹到这里</div>
+                      <div className="text-[11px] text-[var(--ink-muted)] truncate">PDF / Excel / Word / Markdown / TXT</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      multiple
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.md,.markdown,.txt,.csv"
+                      className="hidden"
+                      onChange={(e) => {
+                        const { valid, ignored } = filterPickedFileList(e.target.files);
+                        if (valid.length > 0 || ignored > 0) appendQueuedDocs(valid, ignored);
+                        e.target.value = '';
+                      }}
+                    />
+                    <input
+                      ref={folderInputRef}
+                      type="file"
+                      multiple
+                      {...({ webkitdirectory: '', directory: '' } as Record<string, string>)}
+                      className="hidden"
+                      onChange={(e) => {
+                        const { valid, ignored } = filterPickedFileList(e.target.files);
+                        if (valid.length > 0 || ignored > 0) appendQueuedDocs(valid, ignored);
+                        e.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:border-[var(--brand-primary)] text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      <FileText className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
+                      选文件
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => folderInputRef.current?.click()}
+                      className="inline-flex items-center gap-1 px-2.5 h-7 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:border-[var(--brand-primary)] text-[11px] font-medium cursor-pointer whitespace-nowrap"
+                    >
+                      <FolderUp className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+                      选文件夹
+                    </button>
+                  </div>
+                </div>
+
+                {queuedDocs.length > 0 && (
+                  <div className="rounded-lg border border-[var(--border-hairline)] bg-[var(--surface-canvas)] overflow-hidden">
+                    <div className="px-2.5 py-1 border-b border-[var(--border-hairline)] bg-[var(--surface-subtle)]/40 flex items-center justify-between text-[11px]">
+                      <span className="font-semibold text-[var(--ink-primary)]">待解析文档（{queuedDocs.length} 份）</span>
+                      <button
+                        type="button"
+                        onClick={() => setQueuedDocs([])}
+                        className="text-rose-500 hover:underline cursor-pointer"
+                      >
+                        清空全部
+                      </button>
+                    </div>
+                    <div className="max-h-24 overflow-y-auto divide-y divide-[var(--border-hairline)]">
+                      {queuedDocs.map((item) => {
+                        const badge = getFileTypeBadge(item.displayPath);
+                        return (
+                          <div key={item.id} className="px-2.5 py-1 flex items-center justify-between gap-2 text-[11px]">
+                            <span className="flex items-center gap-1.5 min-w-0">
+                              <span className={`px-1.5 py-0.5 rounded font-mono-code text-[10px] font-semibold shrink-0 ${badge.cls}`}>
+                                {badge.label}
+                              </span>
+                              <span className="truncate font-mono-code text-[var(--ink-primary)]">{item.displayPath}</span>
+                            </span>
+                            <span className="flex items-center gap-1.5 shrink-0">
+                              <span className="text-[10px] font-mono-code text-[var(--ink-muted)]">
+                                {formatFileBytes(item.file.size)}
+                              </span>
+                              <button
+                                type="button"
+                                title="移除此文件"
+                                onClick={() => setQueuedDocs((prev) => prev.filter((x) => x.id !== item.id))}
+                                className="p-0.5 rounded hover:bg-rose-500/15 text-[var(--ink-muted)] hover:text-rose-500 cursor-pointer"
+                              >
+                                <X className="w-3 h-3" aria-hidden="true" />
+                              </button>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Unified Action Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--border-hairline)]">
+              <span className="text-[11px] text-[var(--ink-muted)]">
+                支持「纯文字描述」「纯文件/文件夹」或「文字 + 文件/文件夹联合解析」，提取结果将自动填入下方芯片引脚图与规格表单
+              </span>
+              <button
+                type="button"
+                onClick={() => void handleDistillRequirements()}
+                disabled={distilling || (!reqPrompt.trim() && queuedDocs.length === 0)}
+                className="inline-flex items-center gap-1.5 px-4 h-8 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {distilling ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                {distilling
+                  ? '正在解析提取...'
+                  : queuedDocs.length > 0 && reqPrompt.trim()
+                    ? `联合解析（${queuedDocs.length} 份文件 + 文字描述）`
+                    : queuedDocs.length > 0
+                      ? `解析 ${queuedDocs.length} 份需求文档并填充`
+                      : '根据文字描述自动提取规格与引脚'}
+              </button>
+            </div>
+
+            {extractSummary && (
+              <div className="p-2.5 rounded-lg border border-emerald-300 dark:border-emerald-800 bg-[var(--status-ok-bg)]/70 text-[var(--status-ok-ink)] flex items-center gap-2 text-[11px] font-medium">
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>{extractSummary}</span>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
 
       {/* Flagship CubeMX-Style Visual IC Pinout Diagram */}
       <McuPinoutDiagram

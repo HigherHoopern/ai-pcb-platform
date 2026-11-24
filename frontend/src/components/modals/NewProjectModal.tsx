@@ -16,125 +16,16 @@ import {
 import { ModalDialog } from '@/components/ui/ModalDialog';
 import { useStudioStore } from '@/store/useStudioStore';
 import { apiFetch } from '@/lib/apiClient';
+import {
+  QueuedDocFile,
+  collectEntriesFromDataTransfer,
+  filterPickedFileList,
+  formatFileBytes,
+  getFileTypeBadge,
+} from '@/lib/reqDocFiles';
 import { McuProfile, PinoutItem, ProjectDetail, ProjectSpec, ProjectTemplate } from '@/types/api';
 
 type StartMode = 'docs' | 'template';
-
-interface QueuedDocFile {
-  id: string;
-  file: File;
-  displayPath: string;
-}
-
-const SUPPORTED_EXTS = new Set([
-  '.pdf',
-  '.doc',
-  '.docx',
-  '.xls',
-  '.xlsx',
-  '.md',
-  '.markdown',
-  '.txt',
-  '.csv',
-]);
-
-function isSupportedDocFile(name: string): boolean {
-  const base = name.split('/').pop() || name;
-  if (!base || base.startsWith('.') || base.startsWith('~$') || name.includes('__MACOSX')) {
-    return false;
-  }
-  const dot = base.lastIndexOf('.');
-  if (dot === -1) return false;
-  return SUPPORTED_EXTS.has(base.slice(dot).toLowerCase());
-}
-
-function getFileTypeBadge(name: string): { label: string; cls: string } {
-  const ext = (name.split('.').pop() || '').toLowerCase();
-  if (ext === 'pdf') return { label: 'PDF', cls: 'bg-rose-500/15 text-rose-600 dark:text-rose-400' };
-  if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') {
-    return { label: 'EXCEL', cls: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' };
-  }
-  if (ext === 'doc' || ext === 'docx') {
-    return { label: 'WORD', cls: 'bg-sky-500/15 text-sky-700 dark:text-sky-400' };
-  }
-  return { label: ext.toUpperCase() || 'DOC', cls: 'bg-[var(--surface-subtle)] text-[var(--ink-secondary)]' };
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${bytes} B`;
-}
-
-// Recursively traverse dropped folders via FileSystemEntry API
-async function collectEntriesFromDataTransfer(dt: DataTransfer): Promise<QueuedDocFile[]> {
-  const out: QueuedDocFile[] = [];
-
-  const readEntry = (entry: FileSystemEntry, prefix = ''): Promise<void> =>
-    new Promise((resolve) => {
-      if (entry.isFile) {
-        (entry as FileSystemFileEntry).file(
-          (file) => {
-            const rel = prefix ? `${prefix}/${file.name}` : file.name;
-            if (isSupportedDocFile(rel)) {
-              out.push({
-                id: `${rel}::${file.size}::${file.lastModified}`,
-                file,
-                displayPath: rel,
-              });
-            }
-            resolve();
-          },
-          () => resolve(),
-        );
-      } else if (entry.isDirectory) {
-        const reader = (entry as FileSystemDirectoryEntry).createReader();
-        const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
-        const readBatch = () => {
-          reader.readEntries(
-            async (entries) => {
-              if (!entries.length) {
-                resolve();
-                return;
-              }
-              for (const child of entries) {
-                await readEntry(child, nextPrefix);
-              }
-              readBatch();
-            },
-            () => resolve(),
-          );
-        };
-        readBatch();
-      } else {
-        resolve();
-      }
-    });
-
-  const items = Array.from(dt.items || []);
-  const hasWebkitEntries = items.some((it) => typeof it.webkitGetAsEntry === 'function');
-  if (hasWebkitEntries) {
-    for (const item of items) {
-      const entry = item.webkitGetAsEntry?.();
-      if (entry) {
-        await readEntry(entry);
-      }
-    }
-    if (out.length > 0) return out;
-  }
-
-  for (const file of Array.from(dt.files || [])) {
-    const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-    if (isSupportedDocFile(rel)) {
-      out.push({
-        id: `${rel}::${file.size}::${file.lastModified}`,
-        file,
-        displayPath: rel,
-      });
-    }
-  }
-  return out;
-}
 
 export function NewProjectModal() {
   const open = useStudioStore((s) => s.newProjectModalOpen);
@@ -213,22 +104,8 @@ export function NewProjectModal() {
   };
 
   const handlePickedFileList = (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    const all = Array.from(fileList);
-    const valid: QueuedDocFile[] = [];
-    let ignored = 0;
-    for (const file of all) {
-      const rel = (file as File & { webkitRelativePath?: string }).webkitRelativePath || file.name;
-      if (isSupportedDocFile(rel)) {
-        valid.push({
-          id: `${rel}::${file.size}::${file.lastModified}`,
-          file,
-          displayPath: rel,
-        });
-      } else {
-        ignored += 1;
-      }
-    }
+    const { valid, ignored } = filterPickedFileList(fileList);
+    if (valid.length === 0 && ignored === 0) return;
     appendQueuedFiles(valid, ignored);
   };
 
@@ -575,7 +452,7 @@ export function NewProjectModal() {
                           </div>
                           <div className="flex items-center gap-2 shrink-0">
                             <span className="text-[10px] font-mono-code text-[var(--ink-muted)]">
-                              {formatBytes(item.file.size)}
+                              {formatFileBytes(item.file.size)}
                             </span>
                             <button
                               type="button"
@@ -594,33 +471,42 @@ export function NewProjectModal() {
                 </div>
               )}
 
-              {/* Optional Custom Note + Extract CTA */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
-                <input
-                  type="text"
+              {/* Multi-line Natural Language Requirement Description + Extract CTA */}
+              <div className="space-y-2">
+                <label htmlFor="np-req-desc" className="block text-[11px] font-medium text-[var(--ink-secondary)]">
+                  文字需求描述（可直接输入文字提取，也可与上方上传的文件/文件夹联合交叉提取）
+                </label>
+                <textarea
+                  id="np-req-desc"
+                  rows={2}
                   value={customNote}
                   onChange={(e) => setCustomNote(e.target.value)}
-                  placeholder="可选补充要求（如：优先使用 STM32F103C8T6、尺寸控制在 70×50mm、带 RS485 与 OLED）..."
-                  className="flex-1 h-8 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-xs text-[var(--ink-primary)]"
+                  placeholder="例如：主控 STM32F407VET6 (LQFP-100)，板框 85×55mm 4层板，DC 24V 输入，带 RS485、CAN、OLED 显示屏与 SHT30 温湿度采集..."
+                  className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-xs text-[var(--ink-primary)] resize-y"
                 />
-                <button
-                  type="button"
-                  disabled={extracting || (docQueue.length === 0 && !customNote.trim())}
-                  onClick={() => void handleExtractFromDocs()}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 h-8 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer"
-                >
-                  {extracting ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                      正在解析提取参数...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                      自动提取核心工程与主控参数
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] text-[var(--ink-muted)]">
+                    支持「纯文字描述」「纯文档/文件夹」或「文档 + 文字联合提取」
+                  </span>
+                  <button
+                    type="button"
+                    disabled={extracting || (docQueue.length === 0 && !customNote.trim())}
+                    onClick={() => void handleExtractFromDocs()}
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 h-8 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white font-semibold disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                  >
+                    {extracting ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                        正在解析提取参数...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                        自动提取核心工程与主控参数
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {/* Extraction Result Summary */}
