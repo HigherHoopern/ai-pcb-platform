@@ -58,11 +58,15 @@ export function ModalDialog({
     return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
   };
 
+  const widthPxMatch = maxWidthClass.match(/(\d{3,4}px)/);
+  const dialogWidthVar = widthPxMatch ? widthPxMatch[1] : '640px';
+
   return (
     <dialog
       ref={ref}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
+      style={{ ['--dialog-w' as string]: dialogWidthVar }}
       className={`vulcan-dialog ${maxWidthClass}`}
       onPointerDown={(e) => {
         if (!('closedBy' in HTMLDialogElement.prototype)) {
@@ -76,7 +80,7 @@ export function ModalDialog({
         pressedOutsideRef.current = false;
       }}
     >
-      <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]">
+      <div className="shrink-0 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[var(--border-hairline)] bg-[var(--surface-panel)]">
         <div className="min-w-0">
           <h2 id={titleId} className="text-sm font-semibold text-[var(--ink-primary)] truncate">
             {title}
@@ -94,11 +98,11 @@ export function ModalDialog({
           <X className="w-4 h-4" aria-hidden="true" />
         </button>
       </div>
-      <div className="p-5 overflow-y-auto flex-1 bg-[var(--surface-panel)]">
+      <div className="vulcan-dialog-body p-5">
         {children}
       </div>
       {footer && (
-        <div className="px-5 py-3 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 flex items-center justify-end gap-2">
+        <div className="shrink-0 px-5 py-3 border-t border-[var(--border-hairline)] bg-[var(--surface-subtle)]/60 flex items-center justify-end gap-2">
           {footer}
         </div>
       )}

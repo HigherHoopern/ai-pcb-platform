@@ -87,6 +87,8 @@ body,
 
 /* Native <dialog> modal best practices (modern-web-guidance: dialog) */
 dialog.vulcan-dialog {
+  position: fixed;
+  inset: 0;
   margin: auto;
   padding: 0;
   border: 1px solid var(--border-strong);
@@ -94,14 +96,24 @@ dialog.vulcan-dialog {
   background-color: var(--surface-panel);
   color: var(--ink-primary);
   box-shadow: 0 24px 64px -16px rgba(15, 23, 42, 0.45);
+  width: min(var(--dialog-w, 640px), calc(100vw - 2rem));
   max-width: calc(100vw - 2rem);
   max-height: calc(100dvh - 2rem);
+  height: fit-content;
   overflow: hidden;
 }
 
 dialog.vulcan-dialog[open] {
   display: flex;
   flex-direction: column;
+}
+
+.vulcan-dialog-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: calc(100dvh - 10rem);
+  overflow-y: auto;
+  background-color: var(--surface-panel);
 }
 
 dialog.vulcan-dialog:modal {

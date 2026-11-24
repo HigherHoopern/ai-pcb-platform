@@ -1,9 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Cpu, Layers, Plus, Sparkles, Check } from 'lucide-react';
 import { ModalDialog } from '@/components/ui/ModalDialog';
 import { useStudioStore } from '@/store/useStudioStore';
 import { apiFetch } from '@/lib/apiClient';
-import { ProjectDetail } from '@/types/api';
+import { McuProfile, ProjectDetail, ProjectTemplate } from '@/types/api';
 
 export function NewProjectModal() {
   const open = useStudioStore((s) => s.newProjectModalOpen);
@@ -27,6 +27,21 @@ export function NewProjectModal() {
   const [powerSource, setPowerSource] = useState('USB Type-C 5V');
   const [autoScaffold, setAutoScaffold] = useState(true);
   const [creating, setCreating] = useState(false);
+
+  // Ensure templates & MCU profiles are always loaded when opening the modal
+  useEffect(() => {
+    if (!open || (templates.length > 0 && mcus.length > 0)) return;
+    apiFetch<{ templates?: ProjectTemplate[]; mcus?: McuProfile[] }>('/api/templates')
+      .then((res) => {
+        useStudioStore.setState({
+          templates: res.templates || templates,
+          mcus: res.mcus || mcus,
+        });
+      })
+      .catch(() => {
+        // Ignore
+      });
+  }, [open, templates.length, mcus.length]);
 
   const applyTemplate = (tplId: string) => {
     setSelectedTpl(tplId);
