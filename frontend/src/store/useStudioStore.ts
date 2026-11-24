@@ -164,7 +164,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
     activeTab: 'dashboard',
     sidebarCollapsed: false,
     mobileNavOpen: false,
-    copilotOpen: false,
+    copilotOpen: typeof window === 'undefined' ? true : window.innerWidth >= 1024,
     commandPaletteOpen: false,
     newProjectModalOpen: false,
     changePwModalOpen: false,

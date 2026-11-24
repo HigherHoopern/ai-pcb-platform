@@ -126,7 +126,7 @@ export function TopHeader() {
         <button
           type="button"
           aria-pressed={copilotOpen}
-          aria-label="智能助手"
+          aria-label="维吉尔"
           onClick={() => setCopilotOpen(!copilotOpen)}
           className={`inline-flex items-center justify-center gap-1.5 px-2 sm:px-2.5 h-8 rounded-lg border text-xs font-medium transition cursor-pointer whitespace-nowrap ${
             copilotOpen
@@ -135,7 +135,7 @@ export function TopHeader() {
           }`}
         >
           <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-          <span className="hidden md:inline">智能助手</span>
+          <span className="hidden md:inline">维吉尔</span>
         </button>
 
         <button

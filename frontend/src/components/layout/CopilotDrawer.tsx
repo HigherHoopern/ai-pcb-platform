@@ -74,7 +74,7 @@ export function CopilotDrawer() {
     const content = (textOverride ?? draft).trim();
     if (!content || sending) return;
     if (!activeProjectDir) {
-      pushToast('请先选择或新建一个工程后再向智能助手提问', 'warn');
+      pushToast('请先选择或新建一个工程后再向维吉尔提问', 'warn');
       return;
     }
 
@@ -155,7 +155,7 @@ export function CopilotDrawer() {
       }
     } catch (e) {
       if ((e as Error).name === 'AbortError') {
-        pushToast('已取消本次智能助手请求', 'info');
+        pushToast('已取消本次维吉尔请求', 'info');
       } else {
         pushToast(e instanceof Error ? e.message : '请求失败', 'error');
       }
@@ -203,8 +203,8 @@ export function CopilotDrawer() {
 
   return (
     <aside
-      aria-label="智能硬件助手"
-      className="fixed xl:static top-12 bottom-7 right-0 z-30 w-[min(380px,92vw)] xl:w-[360px] shrink-0 border-l border-[var(--border-hairline)] bg-[var(--surface-panel)] flex flex-col shadow-2xl xl:shadow-none"
+      aria-label="维吉尔"
+      className="fixed lg:static top-12 bottom-7 right-0 z-30 w-[min(380px,92vw)] lg:w-[336px] xl:w-[360px] shrink-0 border-l border-[var(--border-hairline)] bg-[var(--surface-panel)] flex flex-col shadow-2xl lg:shadow-none"
     >
       {/* Header */}
       <div className="px-3.5 py-2.5 border-b border-[var(--border-hairline)] flex items-center justify-between gap-2">
@@ -213,7 +213,7 @@ export function CopilotDrawer() {
             <Sparkles className="w-4 h-4" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-[var(--ink-primary)] truncate">智能硬件助手 · 维吉尔</div>
+            <div className="text-xs font-semibold text-[var(--ink-primary)] truncate">维吉尔</div>
             <div className="text-[11px] text-[var(--ink-muted)] truncate">支持原理图、PCB 与 C99 固件联动修改</div>
           </div>
         </div>
@@ -242,7 +242,7 @@ export function CopilotDrawer() {
             type="button"
             onClick={() => setOpen(false)}
             title="收起面板"
-            aria-label="收起智能助手"
+            aria-label="收起维吉尔"
             className="w-7 h-7 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />

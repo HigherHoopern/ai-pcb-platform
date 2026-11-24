@@ -984,7 +984,7 @@ export function PcbWorkbenchView() {
                   className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)] font-semibold cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                  交给智能助手一键修复
+                  交给维吉尔一键修复
                 </button>
               </div>
               {(hw?.drc?.violations || []).slice(0, 15).map((v, idx) => (

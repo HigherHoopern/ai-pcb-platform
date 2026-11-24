@@ -30,6 +30,7 @@ export function CommandPalette() {
   const setOpen = useStudioStore((s) => s.setCommandPaletteOpen);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const setNewProjectModalOpen = useStudioStore((s) => s.setNewProjectModalOpen);
+  const copilotOpen = useStudioStore((s) => s.copilotOpen);
   const setCopilotOpen = useStudioStore((s) => s.setCopilotOpen);
   const projects = useStudioStore((s) => s.projects);
   const selectProject = useStudioStore((s) => s.selectProject);
@@ -92,12 +93,12 @@ export function CommandPalette() {
       },
       {
         id: 'act-copilot',
-        label: '打开 / 收起智能硬件助手（维吉尔）',
+        label: '打开 / 收起维吉尔',
         group: '快捷操作',
         icon: <Sparkles className="w-4 h-4" />,
         run: () => {
           setOpen(false);
-          setCopilotOpen(true);
+          setCopilotOpen(!copilotOpen);
         },
       },
       {
@@ -134,7 +135,7 @@ export function CommandPalette() {
     });
 
     return base;
-  }, [projects, activeProjectDir, pushToast, selectProject, setActiveTab, setCopilotOpen, setNewProjectModalOpen, setOpen]);
+  }, [projects, activeProjectDir, pushToast, selectProject, setActiveTab, copilotOpen, setCopilotOpen, setNewProjectModalOpen, setOpen]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
