@@ -117,8 +117,8 @@ if [ ! -x "${VENV_PYTHON}" ]; then
         echo -e "  [${RED}✗ ERROR${RESET}] 未找到 Python 3.9+ 基础解释器，请先安装 Python！"
         exit 1
     fi
-    echo -e "  [*] 使用基础解释器创建虚拟环境: ${BASE_PYTHON} -> ${VENV_DIR}"
-    "${BASE_PYTHON}" -m venv --system-site-packages "${VENV_DIR}"
+    echo -e "  [*] 使用基础解释器创建独立虚拟环境: ${BASE_PYTHON} -> ${VENV_DIR}"
+    "${BASE_PYTHON}" -m venv "${VENV_DIR}"
     echo -e "  [${GREEN}✓ OK${RESET}] 项目独立虚拟环境 (.venv) 创建完成！"
 else
     echo -e "  [${GREEN}✓ OK${RESET}] 检测到项目虚拟环境: ${VENV_DIR}"
@@ -129,7 +129,7 @@ fi
 source "${VENV_DIR}/bin/activate"
 export VIRTUAL_ENV="${VENV_DIR}"
 
-# 校验/安装 Python 依赖（缺核心包或 --reinstall 时自动安装至本项目 .venv）
+# 校验/安装 Python 依赖（缺核心包、requirements.txt 变更或 --reinstall 时自动安装至本项目 .venv）
 calc_req_hash() {
     if command -v shasum >/dev/null 2>&1; then
         shasum -a 256 "${REQ_FILE}" | awk '{print $1}'
@@ -144,40 +144,59 @@ NEED_PIP_INSTALL=${FORCE_REINSTALL}
 if ! "${VENV_PYTHON}" -c "import fastapi, uvicorn, multipart, httpx, requests, fitz, docx, pandas, openpyxl, PIL, pycparser" >/dev/null 2>&1; then
     NEED_PIP_INSTALL=1
 fi
+if [ -f "${REQ_FILE}" ]; then
+    CUR_REQ_HASH="$(calc_req_hash)"
+    OLD_REQ_HASH="$(cat "${REQ_STAMP}" 2>/dev/null || true)"
+    if [ "${CUR_REQ_HASH}" != "${OLD_REQ_HASH}" ]; then
+        NEED_PIP_INSTALL=1
+    fi
+fi
 
 install_python_deps() {
     local idx_url="$1"
     if command -v uv >/dev/null 2>&1; then
         if [ -n "${idx_url}" ]; then
             env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
-                uv pip install --python "${VENV_PYTHON}" -r "${REQ_FILE}" --index-url "${idx_url}"
+                UV_HTTP_TIMEOUT=300 uv pip install --python "${VENV_PYTHON}" -r "${REQ_FILE}" --index-url "${idx_url}"
         else
-            uv pip install --python "${VENV_PYTHON}" -r "${REQ_FILE}"
+            UV_HTTP_TIMEOUT=300 uv pip install --python "${VENV_PYTHON}" -r "${REQ_FILE}"
         fi
     else
         if [ -n "${idx_url}" ]; then
             env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
-                "${VENV_PIP}" install --disable-pip-version-check -r "${REQ_FILE}" -i "${idx_url}"
+                "${VENV_PIP}" install --disable-pip-version-check --timeout 180 -r "${REQ_FILE}" -i "${idx_url}"
         else
-            "${VENV_PIP}" install --disable-pip-version-check -r "${REQ_FILE}"
+            "${VENV_PIP}" install --disable-pip-version-check --timeout 180 -r "${REQ_FILE}"
         fi
     fi
 }
 
 if [ "${NEED_PIP_INSTALL}" -eq 1 ] && [ -f "${REQ_FILE}" ]; then
-    echo -e "  [*] 正在项目虚拟环境 (.venv) 中安装/补全 Python 依赖..."
-    if ! install_python_deps "https://pypi.tuna.tsinghua.edu.cn/simple"; then
-        echo -e "  [${YELLOW}! WARN${RESET}] 清华源安装失败，尝试阿里云镜像源..."
-        if ! install_python_deps "https://mirrors.aliyun.com/pypi/simple"; then
-            echo -e "  [${YELLOW}! WARN${RESET}] 镜像源安装失败，回退默认 PyPI 源重试..."
-            install_python_deps ""
+    # 若非强制联网重装，优先尝试从同版本宿主机基础 Python 将依赖独立克隆进 .venv/lib/（仍 100% 隔离，无需漫长下载）
+    if [ "${FORCE_REINSTALL}" -eq 0 ] && [ -f "${SCRIPT_DIR}/scripts/bootstrap_venv.py" ]; then
+        BASE_PYTHON_CLONE="$(pick_base_python || true)"
+        if [ -n "${BASE_PYTHON_CLONE}" ]; then
+            echo -e "  [*] 正在将基础依赖独立装入本地虚拟环境 (.venv/lib/)..."
+            "${BASE_PYTHON_CLONE}" "${SCRIPT_DIR}/scripts/bootstrap_venv.py" "${VENV_DIR}" "${REQ_FILE}" || true
+        fi
+    fi
+
+    # 校验 .venv 是否已完全独立满足全部核心依赖；如有缺失（如全新机器），自动通过 uv/pip 联网补全
+    if ! "${VENV_PYTHON}" -c "import fastapi, uvicorn, multipart, httpx, requests, fitz, docx, pandas, openpyxl, PIL, pycparser, pytest" >/dev/null 2>&1 || [ "${FORCE_REINSTALL}" -eq 1 ]; then
+        echo -e "  [*] 正在项目虚拟环境 (.venv) 中联网安装/补全缺失的 Python 依赖..."
+        if ! install_python_deps "https://pypi.tuna.tsinghua.edu.cn/simple"; then
+            echo -e "  [${YELLOW}! WARN${RESET}] 清华源安装失败，尝试阿里云镜像源..."
+            if ! install_python_deps "https://mirrors.aliyun.com/pypi/simple"; then
+                echo -e "  [${YELLOW}! WARN${RESET}] 镜像源安装失败，回退默认 PyPI 源重试..."
+                install_python_deps ""
+            fi
         fi
     fi
     calc_req_hash > "${REQ_STAMP}"
-    echo -e "  [${GREEN}✓ OK${RESET}] Python 虚拟环境依赖同步完成！"
+    echo -e "  [${GREEN}✓ OK${RESET}] Python 独立虚拟环境依赖同步完成！"
 else
     [ -f "${REQ_FILE}" ] && calc_req_hash > "${REQ_STAMP}"
-    echo -e "  [${GREEN}✓ OK${RESET}] Python 虚拟环境核心依赖已全部就绪"
+    echo -e "  [${GREEN}✓ OK${RESET}] Python 独立虚拟环境核心依赖已全部就绪"
 fi
 
 # ------------------------------------------------------------------------------
