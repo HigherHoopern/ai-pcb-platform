@@ -717,7 +717,32 @@ def api_create_project(data: dict, request: Request):
 
     cur_mcu = data.get("mcu") or data.get("mcu_model") or spec.get("mcu", {}).get("model", "STM32G030F6P6")
     from core.mcu_database import get_mcu_default_pinout
-    pinout = data.get("pinout") or (tpl.get("pinout") if tpl else None) or get_mcu_default_pinout(cur_mcu)
+    pinout = (
+        data.get("pinout")
+        or data.get("pinout_table")
+        or (spec.get("pinout_table") if isinstance(spec, dict) else None)
+        or (tpl.get("pinout") if tpl else None)
+        or get_mcu_default_pinout(cur_mcu)
+    )
+
+    # 若携带了从需求文档提取时上传的源文件，自动归档至新工程 docs/requirements/
+    uploads_root = os.path.abspath(os.path.join(PLATFORM_ROOT, "docs", "uploads"))
+    raw_source_files = data.get("source_files") or []
+    if isinstance(raw_source_files, list) and raw_source_files:
+        req_archive_dir = os.path.join(out_dir, "docs", "requirements")
+        os.makedirs(req_archive_dir, exist_ok=True)
+        for sf in raw_source_files:
+            if not isinstance(sf, str) or not sf.strip():
+                continue
+            cand_abs = os.path.abspath(sf)
+            if cand_abs.startswith(uploads_root + os.sep) and os.path.isfile(cand_abs):
+                try:
+                    rel_u = os.path.relpath(cand_abs, uploads_root)
+                    dst_p = os.path.join(req_archive_dir, rel_u)
+                    os.makedirs(os.path.dirname(dst_p), exist_ok=True)
+                    shutil.copy2(cand_abs, dst_p)
+                except Exception:
+                    pass
 
     with open(os.path.join(out_dir, "spec.json"), "w", encoding="utf8") as f:
         json.dump(spec, f, indent=2, ensure_ascii=False)
@@ -885,13 +910,23 @@ async def upload_requirement_files(
     file: UploadFile = File(None),
     custom_text: str = Form("")
 ):
-    upload_dir = os.path.join(PLATFORM_ROOT, "docs", "uploads")
+    import uuid
+    batch_id = uuid.uuid4().hex[:10]
+    upload_dir = os.path.join(PLATFORM_ROOT, "docs", "uploads", batch_id)
     os.makedirs(upload_dir, exist_ok=True)
     saved_paths = []
+    allowed_exts = {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".md", ".markdown", ".txt", ".csv", ".json"}
+
+    def _is_valid_req_filename(fname: str) -> bool:
+        bname = os.path.basename(fname or "")
+        if not bname or bname.startswith(".") or bname.startswith("~$") or "__MACOSX" in (fname or ""):
+            return False
+        ext = os.path.splitext(bname)[1].lower()
+        return ext in allowed_exts or ext == ""
 
     if files:
         for f in files:
-            if f and f.filename:
+            if f and f.filename and _is_valid_req_filename(f.filename):
                 safe_rel = os.path.normpath(f.filename).lstrip("/\\")
                 if ".." in safe_rel.split(os.sep):
                     safe_rel = os.path.basename(safe_rel)
@@ -901,7 +936,7 @@ async def upload_requirement_files(
                     out_f.write(await f.read())
                 saved_paths.append(temp_path)
 
-    if file and file.filename and file.filename not in [os.path.basename(p) for p in saved_paths]:
+    if file and file.filename and _is_valid_req_filename(file.filename) and file.filename not in [os.path.basename(p) for p in saved_paths]:
         safe_rel = os.path.normpath(file.filename).lstrip("/\\")
         if ".." in safe_rel.split(os.sep):
             safe_rel = os.path.basename(safe_rel)
@@ -914,7 +949,7 @@ async def upload_requirement_files(
     from core.agent_distiller import distill_requirements
     try:
         distill_res = distill_requirements(file_paths=saved_paths, custom_text=custom_text)
-        return {"success": True, "data": distill_res}
+        return {"success": True, "data": distill_res, "saved_files": saved_paths}
     except Exception as e:
         return {"success": False, "error": str(e)}
 
