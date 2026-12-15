@@ -23,7 +23,7 @@ import {
   formatFileBytes,
   getFileTypeBadge,
 } from '@/lib/reqDocFiles';
-import { McuProfile, PinoutItem, ProjectDetail, ProjectSpec, ProjectTemplate } from '@/types/api';
+import { EdaEngine, McuProfile, PinoutItem, ProjectDetail, ProjectSpec, ProjectTemplate } from '@/types/api';
 
 type StartMode = 'docs' | 'template';
 
@@ -37,8 +37,10 @@ export function NewProjectModal() {
   const selectProject = useStudioStore((s) => s.selectProject);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const pushToast = useStudioStore((s) => s.pushToast);
+  const storeEdaEngine = useStudioStore((s) => s.edaEngine);
 
   const [startMode, setStartMode] = useState<StartMode>('docs');
+  const [newEdaEngine, setNewEdaEngine] = useState<EdaEngine>(storeEdaEngine);
   const [selectedTpl, setSelectedTpl] = useState<string>('');
   const [projectName, setProjectName] = useState('');
   const [summary, setSummary] = useState('');
@@ -175,7 +177,10 @@ export function NewProjectModal() {
       if (sp.mcu?.package) setMcuPackage(sp.mcu.package);
       if (sp.mechanical?.width_mm) setWidthMm(String(sp.mechanical.width_mm));
       if (sp.mechanical?.height_mm) setHeightMm(String(sp.mechanical.height_mm));
-      if (sp.mechanical?.layers) setLayers(String(sp.mechanical.layers));
+      if (sp.mechanical?.layers) {
+        const clamped = Math.min(6, Math.max(1, Number(sp.mechanical.layers) || 2));
+        setLayers(String([1, 2, 4, 6].includes(clamped) ? clamped : clamped <= 2 ? 2 : clamped <= 4 ? 4 : 6));
+      }
       if (sp.power?.input_source) setPowerSource(sp.power.input_source);
 
       pushToast(
@@ -211,6 +216,13 @@ export function NewProjectModal() {
     const prof = mcus.find((m) => m.id === val);
     if (prof?.package) setMcuPackage(prof.package);
   };
+
+  // Reset modal form when opened, inheriting current active EDA engine
+  useEffect(() => {
+    if (open) {
+      setNewEdaEngine(storeEdaEngine);
+    }
+  }, [open, storeEdaEngine]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -258,6 +270,7 @@ export function NewProjectModal() {
             pinout_table: extractedPinout.length > 0 ? extractedPinout : undefined,
             source_files: extractedSavedFiles.length > 0 ? extractedSavedFiles : undefined,
             auto_scaffold: autoScaffold,
+            eda_engine: newEdaEngine,
           }),
         },
       );
@@ -282,8 +295,7 @@ export function NewProjectModal() {
     <ModalDialog
       open={open}
       onClose={() => setOpen(false)}
-      title="新建通用 PCB 与固件工程"
-      subtitle="支持直接上传多份需求文档（PDF / Excel / Word）或整个文件夹，自动提取工程与主控参数，也可选用行业模板"
+      title="新建工程"
       maxWidthClass="w-[min(820px,calc(100vw-2rem))]"
       footer={
         <>
@@ -301,7 +313,7 @@ export function NewProjectModal() {
             className="px-4 h-8 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white text-xs font-semibold flex items-center gap-1.5 disabled:opacity-60 cursor-pointer"
           >
             {creating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" aria-hidden="true" />}
-            <span>{creating ? '正在初始化软硬件工程...' : '立即创建工程'}</span>
+            <span>{creating ? '创建中...' : '创建工程'}</span>
           </button>
         </>
       }
@@ -312,11 +324,11 @@ export function NewProjectModal() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
               <Sparkles className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
-              1. 选择起步方式
+              起步方式
             </span>
             <div
               role="toolbar"
-              aria-label="起步方式切换"
+              aria-label="起步方式"
               className="inline-flex p-0.5 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-hairline)] gap-0.5"
             >
               <button
@@ -326,7 +338,7 @@ export function NewProjectModal() {
                 className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md text-[11px] font-semibold cursor-pointer transition"
               >
                 <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-                上传需求文件 / 文件夹自动提取
+                上传文档
               </button>
               <button
                 type="button"
@@ -335,7 +347,7 @@ export function NewProjectModal() {
                 className="inline-flex items-center gap-1.5 px-2.5 h-7 rounded-md text-[11px] font-semibold cursor-pointer transition"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                行业模板起步 ({templates.length})
+                选择模板 ({templates.length})
               </button>
             </div>
           </div>
@@ -362,17 +374,12 @@ export function NewProjectModal() {
                     : 'border-[var(--border-strong)] bg-[var(--surface-panel)]'
                 }`}
               >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span className="w-8 h-8 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)] flex items-center justify-center shrink-0 mt-0.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-8 h-8 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)] flex items-center justify-center shrink-0">
                     <Upload className="w-4 h-4" aria-hidden="true" />
                   </span>
-                  <div className="min-w-0">
-                    <div className="font-semibold text-[var(--ink-primary)]">
-                      拖拽多份需求文档或整个文件夹到这里
-                    </div>
-                    <div className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-                      支持同时导入 PDF、Excel（.xlsx/.xls）、Word（.docx/.doc）、Markdown、TXT；可随时增删列表中的文件
-                    </div>
+                  <div className="font-medium text-[var(--ink-primary)] truncate">
+                    拖拽需求文档或文件夹（PDF / Word / Excel / MD）
                   </div>
                 </div>
 
@@ -405,7 +412,7 @@ export function NewProjectModal() {
                     className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] hover:border-[var(--brand-primary)] text-[var(--ink-primary)] font-medium whitespace-nowrap cursor-pointer"
                   >
                     <FileText className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
-                    选文件（多选）
+                    选文件
                   </button>
                   <button
                     type="button"
@@ -474,20 +481,17 @@ export function NewProjectModal() {
               {/* Multi-line Natural Language Requirement Description + Extract CTA */}
               <div className="space-y-2">
                 <label htmlFor="np-req-desc" className="block text-[11px] font-medium text-[var(--ink-secondary)]">
-                  文字需求描述（可直接输入文字提取，也可与上方上传的文件/文件夹联合交叉提取）
+                  需求描述
                 </label>
                 <textarea
                   id="np-req-desc"
                   rows={2}
                   value={customNote}
                   onChange={(e) => setCustomNote(e.target.value)}
-                  placeholder="例如：主控 STM32F407VET6 (LQFP-100)，板框 85×55mm 4层板，DC 24V 输入，带 RS485、CAN、OLED 显示屏与 SHT30 温湿度采集..."
+                  placeholder="如：STM32F407VET6，85×55mm 4层板，24V 输入，带 RS485、CAN、OLED 与 SHT30..."
                   className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-xs text-[var(--ink-primary)] resize-y"
                 />
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] text-[var(--ink-muted)]">
-                    支持「纯文字描述」「纯文档/文件夹」或「文档 + 文字联合提取」
-                  </span>
+                <div className="flex justify-end">
                   <button
                     type="button"
                     disabled={extracting || (docQueue.length === 0 && !customNote.trim())}
@@ -497,12 +501,12 @@ export function NewProjectModal() {
                     {extracting ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                        正在解析提取参数...
+                        提取中...
                       </>
                     ) : (
                       <>
                         <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                        自动提取核心工程与主控参数
+                        提取参数
                       </>
                     )}
                   </button>
@@ -607,16 +611,16 @@ export function NewProjectModal() {
           )}
         </div>
 
-        {/* Step 2: Core Parameters (Auto-filled from Docs or Templates, Fully Editable) */}
+        {/* Step 2: Core Parameters */}
         <div className="p-4 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-subtle)]/40 space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <span className="font-semibold text-[var(--ink-primary)] flex items-center gap-1.5">
               <Cpu className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
-              2. 核心工程与主控参数（支持自动提取后手工微调）
+              工程参数
             </span>
             {extractedSpec && (
               <span className="px-2 py-0.5 rounded-full bg-[var(--status-ok-bg)] text-[var(--status-ok-ink)] text-[10px] font-semibold">
-                已从文档自动填入
+                已自动填充
               </span>
             )}
           </div>
@@ -630,18 +634,18 @@ export function NewProjectModal() {
                 autoFocus
                 value={projectName}
                 onChange={(e) => setProjectName(e.target.value)}
-                placeholder="例如: esp32c3-sensor 或 猎鹰V2"
+                placeholder="如 esp32c3-sensor"
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--ink-primary)]"
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="np-mcu" className="block text-[var(--ink-secondary)] font-medium">主控芯片（支持自定义）</label>
+              <label htmlFor="np-mcu" className="block text-[var(--ink-secondary)] font-medium">主控芯片</label>
               <input
                 id="np-mcu"
                 list="vulcan-mcu-datalist"
                 value={mcuModel}
                 onChange={(e) => handleMcuChange(e.target.value)}
-                placeholder="选择或输入任意型号"
+                placeholder="选择或输入型号"
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--ink-primary)] font-mono-code"
               />
               <datalist id="vulcan-mcu-datalist">
@@ -653,13 +657,13 @@ export function NewProjectModal() {
               </datalist>
             </div>
             <div className="space-y-1">
-              <label htmlFor="np-pkg" className="block text-[var(--ink-secondary)] font-medium">主控封装</label>
+              <label htmlFor="np-pkg" className="block text-[var(--ink-secondary)] font-medium">封装</label>
               <input
                 id="np-pkg"
                 type="text"
                 value={mcuPackage}
                 onChange={(e) => setMcuPackage(e.target.value)}
-                placeholder="如 QFN-32 / LQFP-48 / TSSOP-20"
+                placeholder="QFN-32 / LQFP-48"
                 className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--ink-primary)] font-mono-code"
               />
             </div>
@@ -691,16 +695,17 @@ export function NewProjectModal() {
               />
             </div>
             <div className="space-y-1">
-              <label htmlFor="np-l" className="block text-[var(--ink-secondary)] font-medium">铜箔层数</label>
+              <label htmlFor="np-l" className="block text-[var(--ink-secondary)] font-medium">层数</label>
               <select
                 id="np-l"
                 value={layers}
                 onChange={(e) => setLayers(e.target.value)}
                 className="w-full px-2.5 py-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)]"
               >
-                <option value="2">2 层板 (嘉立创免费打样友好)</option>
-                <option value="4">4 层板 (高速/完整地平面)</option>
-                <option value="6">6 层板 (高密 BGA)</option>
+                <option value="1">1 层</option>
+                <option value="2">2 层</option>
+                <option value="4">4 层</option>
+                <option value="6">6 层</option>
               </select>
             </div>
             <div className="space-y-1">
@@ -716,27 +721,63 @@ export function NewProjectModal() {
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="np-sum" className="block text-[var(--ink-secondary)] font-medium">需求摘要（可选，用于辅助生成原理图与固件）</label>
+            <label htmlFor="np-sum" className="block text-[var(--ink-secondary)] font-medium">备注</label>
             <input
               id="np-sum"
               type="text"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              placeholder="例如：集成 SHT30 温湿度、OLED 显示屏、Type-C 供电与低功耗按键唤醒"
+              placeholder="可选"
               className="w-full px-3 py-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)]"
             />
           </div>
 
-          <label className="inline-flex items-center gap-2 text-[var(--ink-secondary)] cursor-pointer select-none">
-            <input
-              type="checkbox"
-              checked={autoScaffold}
-              onChange={(e) => setAutoScaffold(e.target.checked)}
-              className="rounded"
-            />
-            <Layers className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
-            <span>创建后自动生成 0-ERC 原理图、PCB 版图、2D/3D 预览及可编译 C99 固件工程</span>
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="inline-flex items-center gap-2">
+              <span className="text-[var(--ink-secondary)] font-medium">EDA 引擎</span>
+              <div
+                role="radiogroup"
+                aria-label="新建工程 EDA 引擎"
+                className="inline-flex items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] p-0.5"
+              >
+                {(
+                  [
+                    { id: 'jlc' as const, label: '嘉立创' },
+                    { id: 'kicad' as const, label: 'KiCad' },
+                  ]
+                ).map((opt) => {
+                  const active = newEdaEngine === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => setNewEdaEngine(opt.id)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                        active
+                          ? 'bg-[var(--brand-primary)] text-[var(--brand-on-primary,#0F0F0F)] font-semibold'
+                          : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-[var(--ink-secondary)] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={autoScaffold}
+                onChange={(e) => setAutoScaffold(e.target.checked)}
+                className="rounded"
+              />
+              <Layers className="w-3.5 h-3.5 text-[var(--brand-primary)]" aria-hidden="true" />
+              <span>创建后自动生成原理图与 PCB</span>
+            </label>
+          </div>
         </div>
       </form>
     </ModalDialog>

@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "source": "docs/设计规范.pdf (60 篇全量企业 PCB 设计规范)",
+  "copper_current_width_mil_per_amp": {
+    "temp_rise_c": 10,
+    "0.5oz": 40.0,
+    "1oz": 20.0,
+    "2oz": 10.0
+  },
+  "trace_width_mil": {
+    "p0_fab_hard_min": 3.0,
+    "std_1oz_min": 4.0,
+    "std_2oz_min": 6.0,
+    "two_layer_recommended": 8.0,
+    "bga_local_min": 3.5,
+    "analog_recommended": 15.0,
+    "analog_min": 8.0,
+    "tvs_surge_min": 10.0
+  },
+  "clearance_mil": {
+    "p0_fab_hard_min": 3.0,
+    "std_1oz_min": 4.0,
+    "std_2oz_min": 6.0,
+    "trace_to_board_edge_recommended": 40.0,
+    "trace_to_board_edge_p1_warn": 12.0,
+    "trace_to_board_edge_p0_hard": 6.0,
+    "trace_to_mount_hole_mm": 1.0,
+    "power_to_power_min": 10.0,
+    "power_retract_from_gnd_min": 10.0,
+    "gnd_retract_from_edge": 20.0,
+    "power_retract_20h": 60.0,
+    "pgnd_to_sgnd_min": 80.0,
+    "analog_digital_split_min": 20.0,
+    "solder_mask_bridge_green_mil": 4.0,
+    "solder_mask_bridge_black_mil": 5.0
+  },
+  "via_rules": {
+    "p0_min_drill_mm": 0.15,
+    "p1_recommended_min_drill_mm": 0.2,
+    "optimal_drill_mm": 0.3,
+    "p0_min_annular_ring_mm": 0.075,
+    "recommended_annular_ring_mm": 0.125,
+    "max_via_types_recommended": 3,
+    "standard_via_sizes_mil": [
+      "8/16",
+      "10/22",
+      "12/24"
+    ],
+    "shield_via_pitch_clock_mil": 250,
+    "shield_via_pitch_hdmi_mil": 150,
+    "edge_stitch_via_pitch_mil": 150
+  },
+  "impedance_targets_ohm": {
+    "single_ended_default": 50,
+    "rf_antenna": 50,
+    "video_analog": 75,
+    "pcie": 85,
+    "usb": 90,
+    "type_c": 90,
+    "hdmi": 100,
+    "dp": 100,
+    "lvds": 100,
+    "edp": 100,
+    "mipi": 100,
+    "ethernet": 100,
+    "sata": 100,
+    "optical": 100,
+    "ddr_se": 50,
+    "ddr_diff": 100,
+    "rs485_can": 120,
+    "tolerance_pct": 10
+  },
+  "length_match_mil": {
+    "diff_intra_default": 5,
+    "usb_intra": 5,
+    "type_c_intra": 6,
+    "hdmi_intra": 5,
+    "dp_intra": 5,
+    "mipi_intra": 5,
+    "mipi_inter": 25,
+    "lvds_inter": 50,
+    "ethernet_intra": 5,
+    "ethernet_inter": 50,
+    "sd_cmd_data": 50,
+    "ddr_dq_dqs": 20,
+    "ddr_addr_clk": 50
+  },
+  "placement_keepout_mm": {
+    "comp_to_edge_recommended": 5.0,
+    "comp_to_edge_p1_warn": 1.5,
+    "comp_off_board_p0_tol": 0.5,
+    "crystal_to_edge_recommended": 10.0,
+    "crystal_to_edge_p1_warn": 4.0,
+    "crystal_to_power_inductor_p1_warn": 5.0,
+    "connector_keepout_same_side": 1.5,
+    "connector_keepout_back": 2.5,
+    "pressfit_tall_keepout": 3.0,
+    "bga_same_side_keepout": 5.0,
+    "bga_compact_keepout": 3.0,
+    "high_to_low_freq_min": 3.0,
+    "esd_to_connector_p1_max": 20.0,
+    "chassis_to_digital_gnd_iso": 2.0
+  },
+  "creepage_mil": {
+    "dc48v_min": 80,
+    "ac220v_min": 300
+  },
+  "dfm_assembly": {
+    "min_fiducial_marks": 3,
+    "preferred_orientations_deg": [
+      0,
+      90,
+      180,
+      270
+    ],
+    "max_polar_orientations": 2
+  },
+  "compiled_at": "2026-12-11 00:09:12"
+}

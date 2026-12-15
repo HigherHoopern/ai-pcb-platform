@@ -349,6 +349,9 @@ def build_with_platformio_or_gcc(
             elapsed = round(time.time() - t0, 2)
             out = ((proc.stdout or "") + "\n" + (proc.stderr or "")).strip()
             if proc.returncode == 0:
+                from core.firmware_diagnostics import parse_compiler_diagnostics
+
+                diagnostics = parse_compiler_diagnostics(out, project_dir=project_dir)
                 # 解析 PlatformIO 输出的 RAM / Flash 占用
                 ram_used, ram_total, flash_used, flash_total = 0, 0, 0, 0
                 m_ram = re.search(r"RAM:\s*\[[^\]]*\]\s*[\d.]+%\s*\(used\s+(\d+)\s+bytes\s+from\s+(\d+)\s+bytes\)", out)
@@ -372,9 +375,15 @@ def build_with_platformio_or_gcc(
                     "ram_pct": round(ram_used * 100.0 / ram_total, 2) if ram_total else 0.0,
                     "elapsed_sec": elapsed,
                     "compiler_output": out[-2500:],
+                    "diagnostics": diagnostics,
+                    "error_count": diagnostics["error_count"],
+                    "warning_count": diagnostics["warning_count"],
                 }
             # 若首次拉取大型工具链包因离线/网络受限失败，且架构支持本地 GCC 交叉验真，提供清晰诊断 + C99 语法验真兜底
             if engine == "pio" and arch != "arm-cortex-m":
+                from core.firmware_diagnostics import parse_compiler_diagnostics
+
+                diagnostics = parse_compiler_diagnostics(out, project_dir=project_dir)
                 return {
                     "success": False,
                     "engine_used": "PlatformIO Core CLI",
@@ -382,6 +391,9 @@ def build_with_platformio_or_gcc(
                     "elapsed_sec": elapsed,
                     "error": f"PlatformIO 构建未通过（若首次下载 {gen.get('pio_platform')} 工具链请保持网络畅通）",
                     "compiler_output": out[-2500:],
+                    "diagnostics": diagnostics,
+                    "error_count": diagnostics["error_count"],
+                    "warning_count": diagnostics["warning_count"],
                 }
             fallback_res = compile_firmware_to_elf(project_dir)
             fallback_res["engine_used"] = "GCC Cross-Verify Fallback (PIO SDK Offline)"

@@ -49,35 +49,58 @@ STANDARD_PACKAGE_FOOTPRINT_MAP: Dict[str, Tuple[str, str]] = {
     "C_0603": ("Capacitor_SMD.pretty", "C_0603_1608Metric.kicad_mod"),
     "R_0805": ("Resistor_SMD.pretty", "R_0805_2012Metric.kicad_mod"),
     "C_0805": ("Capacitor_SMD.pretty", "C_0805_2012Metric.kicad_mod"),
+    "R_1206": ("Resistor_SMD.pretty", "R_1206_3216Metric.kicad_mod"),
+    "C_1206": ("Capacitor_SMD.pretty", "C_1206_3216Metric.kicad_mod"),
+    "R_2512": ("Resistor_SMD.pretty", "R_2512_6332Metric.kicad_mod"),
+    "CP_SMD_8X10": ("Capacitor_SMD.pretty", "CP_Elec_8x10.kicad_mod"),
     "LED_0603": ("LED_SMD.pretty", "LED_0603_1608Metric.kicad_mod"),
     "D_SOD-323": ("Diode_SMD.pretty", "D_SOD-323.kicad_mod"),
+    "D_SOD-523": ("Diode_SMD.pretty", "D_SOD-523.kicad_mod"),
     "D_SMA": ("Diode_SMD.pretty", "D_SMA.kicad_mod"),
+    "D_SMB": ("Diode_SMD.pretty", "D_SMB.kicad_mod"),
     "SOT-23": ("Package_TO_SOT_SMD.pretty", "SOT-23.kicad_mod"),
     "SOT-23-5": ("Package_TO_SOT_SMD.pretty", "SOT-23-5.kicad_mod"),
     "SOT-23-6": ("Package_TO_SOT_SMD.pretty", "SOT-23-6.kicad_mod"),
     "SOT-223": ("Package_TO_SOT_SMD.pretty", "SOT-223-3_TabPin2.kicad_mod"),
     "SOT-89": ("Package_TO_SOT_SMD.pretty", "SOT-89-3.kicad_mod"),
-    # 主流 MCU 与接口芯片真实 JEDEC / IPC 封装
+    # 功率电感 / MOS / 熔断器
+    "IND-10X10": ("Inductor_SMD.pretty", "L_Sunlord_MWSA1004S.kicad_mod"),
+    "IND-5X5": ("Inductor_SMD.pretty", "L_Sunlord_MWSA0503S.kicad_mod"),
+    "PDFN5X6-8L": ("Package_DFN_QFN.pretty", "PQFN-8-EP_6x5mm_P1.27mm_Generic.kicad_mod"),
+    "PDFN3.3X3.3": ("Package_DFN_QFN.pretty", "DFN-8-1EP_3x3mm_P0.5mm_EP1.65x2.38mm.kicad_mod"),
+    "DFN8L-3X4": ("Package_DFN_QFN.pretty", "DFN-8-1EP_3x3mm_P0.5mm_EP1.65x2.38mm.kicad_mod"),
+    # 主流 MCU、快充主控、保护芯片与接口芯片真实 JEDEC / IPC 封装
     "TSSOP-20": ("Package_SO.pretty", "TSSOP-20_4.4x6.5mm_P0.65mm.kicad_mod"),
     "SOIC-8": ("Package_SO.pretty", "SOIC-8_3.9x4.9mm_P1.27mm.kicad_mod"),
+    "SOIC-8-208MIL": ("Package_SO.pretty", "SOIC-8_5.3x5.3mm_P1.27mm.kicad_mod"),
+    "SOIC-8-EP": ("Package_SO.pretty", "SOIC-8-1EP_3.9x4.9mm_P1.27mm_EP2.29x3mm.kicad_mod"),
     "SOP-16": ("Package_SO.pretty", "SOIC-16_3.9x9.9mm_P1.27mm.kicad_mod"),
     "SOIC-16": ("Package_SO.pretty", "SOIC-16_3.9x9.9mm_P1.27mm.kicad_mod"),
     "UFQFPN-20": ("Package_DFN_QFN.pretty", "QFN-20-1EP_3x3mm_P0.4mm_EP1.65x1.65mm.kicad_mod"),
+    "QFN-32-4X4": ("Package_DFN_QFN.pretty", "QFN-32-1EP_4x4mm_P0.4mm_EP2.65x2.65mm.kicad_mod"),
     "UFQFPN-32": ("Package_DFN_QFN.pretty", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm.kicad_mod"),
     "QFN-32": ("Package_DFN_QFN.pretty", "QFN-32-1EP_5x5mm_P0.5mm_EP3.45x3.45mm.kicad_mod"),
+    "QFN-40": ("Package_DFN_QFN.pretty", "QFN-40-1EP_5x5mm_P0.4mm_EP3.6x3.6mm.kicad_mod"),
     "UFQFPN-48": ("Package_DFN_QFN.pretty", "QFN-48-1EP_7x7mm_P0.5mm_EP5.6x5.6mm.kicad_mod"),
     "QFN-48": ("Package_DFN_QFN.pretty", "QFN-48-1EP_7x7mm_P0.5mm_EP5.6x5.6mm.kicad_mod"),
+    "QFN-56": ("Package_DFN_QFN.pretty", "QFN-56-1EP_7x7mm_P0.4mm_EP3.2x3.2mm.kicad_mod"),
+    "QFN-60": ("Package_DFN_QFN.pretty", "QFN-60-1EP_7x7mm_P0.4mm_EP3.4x3.4mm.kicad_mod"),
     "LQFP-32": ("Package_QFP.pretty", "LQFP-32_7x7mm_P0.8mm.kicad_mod"),
     "LQFP-48": ("Package_QFP.pretty", "LQFP-48_7x7mm_P0.5mm.kicad_mod"),
     "LQFP-64": ("Package_QFP.pretty", "LQFP-64_10x10mm_P0.5mm.kicad_mod"),
     "LQFP-100": ("Package_QFP.pretty", "LQFP-100_14x14mm_P0.5mm.kicad_mod"),
     "ESP32-S3-WROOM-1": ("RF_Module.pretty", "ESP32-S3-WROOM-1.kicad_mod"),
     "MODULE-41": ("RF_Module.pretty", "ESP32-S3-WROOM-1.kicad_mod"),
-    # 接插件与调试口
+    # 接插件、按键、测试焊盘与调试口
     "SWD_1X04": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x04_P2.54mm_Vertical.kicad_mod"),
     "PINHEADER_1X02": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x02_P2.54mm_Vertical.kicad_mod"),
     "PINHEADER_1X04": ("Connector_PinHeader_2.54mm.pretty", "PinHeader_1x04_P2.54mm_Vertical.kicad_mod"),
+    "XH-5A": ("Connector_JST.pretty", "JST_XH_B5B-XH-A_1x05_P2.50mm_Vertical.kicad_mod"),
     "USB_C_16P": ("Connector_USB.pretty", "USB_C_Receptacle_HRO_TYPE-C-31-M-12.kicad_mod"),
+    "USB_A_5P": ("Connector_USB.pretty", "USB_A_Connfly_DS1095.kicad_mod"),
+    "FPC-24P": ("Connector_FFC-FPC.pretty", "Jushuo_AFC07-S24FCA-00_1x24-1MP_P0.50_Horizontal.kicad_mod"),
+    "SW_SMD_4X3": ("Button_Switch_SMD.pretty", "SW_SPST_TL3342.kicad_mod"),
+    "PAD_4X4": ("TestPoint.pretty", "TestPoint_Pad_4.0x4.0mm.kicad_mod"),
     "MOUNTING_M2.5": ("MountingHole.pretty", "MountingHole_2.7mm_M2.5_Pad_Via.kicad_mod"),
 }
 
@@ -384,6 +407,135 @@ def parse_footprint_pads(mod_path: str) -> List[Dict[str, Any]]:
     return pads
 
 
+def parse_footprint_bounds(mod_path: str) -> Dict[str, Any]:
+    """
+    解析 .kicad_mod 的真实非对称局部包围盒 (min_x, min_y, max_x, max_y)、
+    是否含通孔 (has_thru_hole) 以及全部有效焊盘编号集合 (pad_numbers)。
+    同时覆盖 Courtyard (F.CrtYd/B.CrtYd) 几何外框与全部焊盘包络，彻底杜绝非居中连接器重叠与板边碰撞。
+    """
+    pads = parse_footprint_pads(mod_path)
+    xs: List[float] = []
+    ys: List[float] = []
+    has_th = False
+    pad_nums: set[str] = set()
+
+    for p in pads:
+        pnum = str(p.get("number") or "").strip()
+        if pnum:
+            pad_nums.add(pnum)
+        ptype = str(p.get("type") or "").lower()
+        if ptype in ("thru_hole", "np_thru_hole"):
+            has_th = True
+        px, py = float(p.get("x", 0.0)), float(p.get("y", 0.0))
+        pw, ph = float(p.get("w", 0.8)), float(p.get("h", 0.8))
+        rot = float(p.get("rot", 0.0)) % 180.0
+        if abs(rot - 90.0) < 15.0:
+            pw, ph = ph, pw
+        xs.extend([px - pw * 0.5, px + pw * 0.5])
+        ys.extend([py - ph * 0.5, py + ph * 0.5])
+
+    # 同步扫描 Courtyard 几何边 (fp_line / fp_rect / fp_poly on F.CrtYd / B.CrtYd)
+    if mod_path and os.path.isfile(mod_path):
+        try:
+            with open(mod_path, "r", encoding="utf8", errors="ignore") as f:
+                text = f.read()
+            for gm in re.finditer(r"\(fp_(?:line|rect|poly)\b", text):
+                blk = _extract_balanced_sexpr(text, gm.start())
+                if "CrtYd" not in blk:
+                    continue
+                for cm in re.finditer(r"\((?:start|end|xy)\s+([\-0-9.]+)\s+([\-0-9.]+)\)", blk):
+                    xs.append(float(cm.group(1)))
+                    ys.append(float(cm.group(2)))
+        except Exception:
+            pass
+
+    if xs and ys:
+        min_x, max_x = min(xs), max(xs)
+        min_y, max_y = min(ys), max(ys)
+    else:
+        min_x, max_x, min_y, max_y = -1.2, 1.2, -1.0, 1.0
+
+    return {
+        "min_x": round(min_x, 3),
+        "min_y": round(min_y, 3),
+        "max_x": round(max_x, 3),
+        "max_y": round(max_y, 3),
+        "width": round(max(0.5, max_x - min_x), 3),
+        "height": round(max(0.5, max_y - min_y), 3),
+        "has_thru_hole": has_th,
+        "pad_numbers": pad_nums,
+    }
+
+
+def expand_pad_nets_for_footprint(
+    pad_nets: Optional[Dict[str, Tuple[int, str]]],
+    fp_pad_numbers: set[str],
+) -> Dict[str, Tuple[int, str]]:
+    """
+    智能对齐通用电路 IR 引脚键与 KiCad 官方封装焊盘编号：
+      1) Type-C 组合引脚（A1B12/B1A12/A4B9/B4A9 或 A1/B12）自动拆分映射至独立物理焊盘 (A1, B12, ...)
+      2) 屏蔽耳/固定脚（13/14/25/26/S1/SHIELD/MP 或多余 GND 脚）自动绑定到封装的 SH / MP 焊盘
+      3) 功率 MOS 合并漏极（PDFN5x6/TDSON-8 仅有焊盘 5 而无 6~8）自动把 6/7/8 归并到 5
+      4) 4 脚双端子轻触开关（封装仅标 1/2，IR 标 1~4）自动将不同有效网络分配到 1 与 2
+    """
+    raw = dict(pad_nets or {})
+    if not raw or not fp_pad_numbers:
+        return raw
+
+    expanded = dict(raw)
+    fp_upper_map = {p.upper(): p for p in fp_pad_numbers}
+
+    # 1. 拆分 Type-C / 连接器组合引脚键（如 A1B12 -> A1 & B12, A4B9 -> A4 & B9）
+    combo_re = re.compile(r"^([AB]\d{1,2})[/_\-]?([AB]\d{1,2})$", re.IGNORECASE)
+    for k, val in list(raw.items()):
+        ku = str(k).strip().upper()
+        if ku in fp_upper_map:
+            expanded[fp_upper_map[ku]] = val
+            continue
+        m_c = combo_re.match(ku)
+        if m_c:
+            for sub in (m_c.group(1).upper(), m_c.group(2).upper()):
+                if sub in fp_upper_map and fp_upper_map[sub] not in expanded:
+                    expanded[fp_upper_map[sub]] = val
+
+    # 2. 合并漏极 MOSFET (5/6/7/8 -> 5)
+    if "5" in fp_pad_numbers and not ({"6", "7", "8"} & fp_pad_numbers) and "5" not in expanded:
+        for dk in ("6", "7", "8"):
+            if dk in raw:
+                expanded["5"] = raw[dk]
+                break
+
+    # 3. 屏蔽耳 / 固定脚 (SH / MP / S1) 自动映射
+    shield_targets = [fp_upper_map[t] for t in ("SH", "MP", "S1", "SHIELD") if t in fp_upper_map]
+    if shield_targets:
+        unmatched_shield_val = None
+        for k, val in raw.items():
+            ku = str(k).strip().upper()
+            if ku not in fp_upper_map:
+                net_up = str(val[1] if isinstance(val, tuple) else "").upper()
+                if ku in ("13", "14", "25", "26", "S1", "S2", "SH", "SH1", "SH2", "MP", "MP1", "MP2", "SHIELD") or "GND" in net_up:
+                    unmatched_shield_val = val
+                    break
+        if unmatched_shield_val is not None:
+            for st in shield_targets:
+                if st not in expanded:
+                    expanded[st] = unmatched_shield_val
+
+    # 4. 2 端子 4 脚开关（封装仅有 1, 2，IR 有 1, 2, 3, 4 且 1/2 可能同网络、3/4 另一网络）
+    if fp_pad_numbers == {"1", "2"} and any(k in raw for k in ("3", "4")):
+        distinct_nets: List[Tuple[int, str]] = []
+        seen_n: set[str] = set()
+        for k in ("1", "2", "3", "4"):
+            if k in raw and raw[k][1] not in seen_n:
+                distinct_nets.append(raw[k])
+                seen_n.add(raw[k][1])
+        if len(distinct_nets) >= 2:
+            expanded["1"] = distinct_nets[0]
+            expanded["2"] = distinct_nets[1]
+
+    return expanded
+
+
 def parse_symbol_pins(sym_file: str, symbol_name: str) -> Dict[str, Any]:
     """从 .kicad_sym 中提取指定符号的完整 S-Expression 块及所有电气引脚坐标"""
     if not sym_file or not os.path.isfile(sym_file):
@@ -576,15 +728,39 @@ def resolve_real_footprint_mod_path(
 
     # 标准化常见简写
     lookup_key = pkg_up
-    if pkg_up in ("0402", "0603", "0805"):
-        if r_up.startswith("C"):
+    if pkg_up in ("0402", "0603", "0805", "1206", "2512"):
+        if r_up.startswith("C") and pkg_up in ("0402", "0603", "0805", "1206"):
             lookup_key = f"C_{pkg_up}"
-        elif r_up.startswith("LED") or r_up.startswith("D"):
-            lookup_key = "LED_0603" if pkg_up == "0603" else f"R_{pkg_up}"
+        elif (r_up.startswith("LED") or r_up.startswith("D")) and pkg_up == "0603":
+            lookup_key = "LED_0603"
         else:
             lookup_key = f"R_{pkg_up}"
+    elif "USB-A" in pkg_up or "USB_A" in pkg_up:
+        lookup_key = "USB_A_5P"
     elif "USB" in pkg_up or "TYPE-C" in pkg_up:
         lookup_key = "USB_C_16P"
+    elif "FPC-24" in pkg_up or "FFC-24" in pkg_up:
+        lookup_key = "FPC-24P"
+    elif "XH-5" in pkg_up or "JST_XH_5" in pkg_up:
+        lookup_key = "XH-5A"
+    elif "CAP-SMD-8X10" in pkg_up or "8X10" in pkg_up and r_up.startswith("C"):
+        lookup_key = "CP_SMD_8X10"
+    elif "IND-10X10" in pkg_up or "10X10" in pkg_up and r_up.startswith("L"):
+        lookup_key = "IND-10X10"
+    elif "IND-5X5" in pkg_up or "5X5" in pkg_up and r_up.startswith("L"):
+        lookup_key = "IND-5X5"
+    elif "PDFN5X6" in pkg_up or "DFN5X6" in pkg_up or "PQFN-8" in pkg_up or "TDSON-8" in pkg_up:
+        lookup_key = "PDFN5X6-8L"
+    elif "PDFN3.3" in pkg_up or "PDFN3X3" in pkg_up or "DFN3X3" in pkg_up:
+        lookup_key = "PDFN3.3X3.3"
+    elif "DFN8L-3X4" in pkg_up or "DFN-8" in pkg_up or "DFN8" in pkg_up:
+        lookup_key = "DFN8L-3X4"
+    elif "SW-SMD" in pkg_up or "TACT" in pkg_up:
+        lookup_key = "SW_SMD_4X3"
+    elif "PAD_4X4" in pkg_up or "TESTPOINT" in pkg_up or "PAD4X4" in pkg_up:
+        lookup_key = "PAD_4X4"
+    elif "SCP-5X4" in pkg_up or "SCP" in pkg_up and r_up.startswith("F"):
+        lookup_key = "SOT-223"
     elif "SOT-23-5" in pkg_up or "SOT23-5" in pkg_up:
         lookup_key = "SOT-23-5"
     elif "SOT-23-6" in pkg_up:
@@ -593,8 +769,12 @@ def resolve_real_footprint_mod_path(
         lookup_key = "SOT-23"
     elif "SOT-223" in pkg_up:
         lookup_key = "SOT-223"
+    elif "SOD-523" in pkg_up:
+        lookup_key = "D_SOD-523"
     elif "SOD-323" in pkg_up:
         lookup_key = "D_SOD-323"
+    elif "SMB" in pkg_up:
+        lookup_key = "D_SMB"
     elif "SMA" in pkg_up:
         lookup_key = "D_SMA"
     elif "LQFP-48" in pkg_up:
@@ -607,18 +787,32 @@ def resolve_real_footprint_mod_path(
         lookup_key = "TSSOP-20"
     elif "UFQFPN-20" in pkg_up or "QFN-20" in pkg_up:
         lookup_key = "UFQFPN-20"
-    elif "UFQFPN-48" in pkg_up or "QFN-48" in pkg_up:
-        lookup_key = "UFQFPN-48"
+    elif "QFN-32-4X4" in pkg_up or ("QFN-32" in pkg_up and "4X4" in pkg_up):
+        lookup_key = "QFN-32-4X4"
     elif "UFQFPN-32" in pkg_up or "QFN-32" in pkg_up:
         lookup_key = "QFN-32"
+    elif "QFN-40" in pkg_up or "QFN40" in pkg_up:
+        lookup_key = "QFN-40"
+    elif "UFQFPN-48" in pkg_up or "QFN-48" in pkg_up:
+        lookup_key = "UFQFPN-48"
+    elif "QFN-56" in pkg_up or "QFN56" in pkg_up:
+        lookup_key = "QFN-56"
+    elif "QFN-60" in pkg_up or "QFN60" in pkg_up:
+        lookup_key = "QFN-60"
+    elif "SOIC-8-EP" in pkg_up or "SOP-8-EP" in pkg_up:
+        lookup_key = "SOIC-8-EP"
+    elif "SOIC-8-208" in pkg_up or "SOP-8-208" in pkg_up:
+        lookup_key = "SOIC-8-208MIL"
     elif "SOIC-8" in pkg_up or "SOP-8" in pkg_up:
         lookup_key = "SOIC-8"
     elif "SOP-16" in pkg_up or "SOIC-16" in pkg_up:
         lookup_key = "SOP-16"
     elif "ESP32-S3" in pkg_up or "MODULE-41" in pkg_up:
         lookup_key = "ESP32-S3-WROOM-1"
-    elif "SWD" in pkg_up or "1X04" in pkg_up:
+    elif "SWD" in pkg_up or "1X04" in pkg_up or "HDR-1X4" in pkg_up:
         lookup_key = "SWD_1X04"
+    elif "HDR-1X2" in pkg_up or "1X02" in pkg_up:
+        lookup_key = "PINHEADER_1X02"
 
     shared_root = get_kicad_shared_root()
     if shared_root and lookup_key in STANDARD_PACKAGE_FOOTPRINT_MAP:
@@ -647,18 +841,20 @@ def instantiate_real_footprint_for_pcb(
     rot_deg: float = 0.0,
     pad_nets: Optional[Dict[str, Tuple[int, str]]] = None,
     locked: bool = False,
-    lcsc_id: str = ""
+    lcsc_id: str = "",
+    side: str = "F",
 ) -> str:
     """
     读取真实的 .kicad_mod 文件并将其转换为可直接嵌入 .kicad_pcb 的合法实例 S-Expression：
-      - 移除仅属于独立库文件的顶层 `(version ...)` / `(generator ...)` / `(generator_version ...)`
-      - 注入 `(at x y rot)`、`(uuid ...)`、可选 `(locked yes)`
-      - 替换 `Reference` 与 `Value` 属性值，并注入 `LCSC` 属性
-      - 为每个 `(pad "num" ...)` 精准绑定 `(net id "net_name")` 与独立 `(uuid ...)`
+      - 支持正/背面贴装 (`side='F'` 或 `'B'`，背面自动完成 F.*↔B.* 图层翻转与局部 Y 轴镜像)
+      - 自动执行焊盘编号智能映射（兼容 Type-C A1B12/A4B9 组合脚、SH/MP 屏蔽耳、PDFN 合并漏极与 4 脚开关）
+      - 注入 `(at x y rot)`、`(uuid ...)`、可选 `(locked yes)` 与 `LCSC` 属性
       - 确保丝印字高 >= 0.85mm 以符合嘉立创与 KiCad DRC 军规
     """
     with open(mod_path, "r", encoding="utf8", errors="ignore") as f:
         raw = f.read().strip()
+
+    is_back = str(side or "F").strip().upper() == "B"
 
     # 1. 先移除独立 .kicad_mod / easyeda2kicad (module ...) 顶层残留的 version / generator / tedit / 顶层 (at 0 0)
     raw = re.sub(r"\n\s*\(version\s+\d+\)", "", raw, count=1)
@@ -686,6 +882,58 @@ def instantiate_real_footprint_for_pcb(
     )
     # 将旧版 (layer F.Cu) 标准化为带引号格式以便后续统一挂载属性
     body = re.sub(r'\(layer\s+F\.Cu\)', '(layer "F.Cu")', body, count=1)
+
+    # 2. 若放置于背面 (B.Cu)，按 KiCad 10 翻转规范交换 F.*↔B.* 图层、对内部局部坐标执行 Y -> -Y 镜像并为背面文字添加 (justify mirror)
+    if is_back:
+        body_head_end = len(body)
+        for tok in ("(property ", "(fp_text ", "(fp_line", "(fp_rect", "(fp_poly", "(fp_circle", "(fp_arc", "(pad "):
+            ti = body.find(tok)
+            if ti != -1 and ti < body_head_end:
+                body_head_end = ti
+        head_part = body[:body_head_end].replace('"F.Cu"', '"B.Cu"')
+        rest_part = body[body_head_end:]
+        # 交换所有 F.* 与 B.* 图层（占位符不含原层名，避免第二次 replace 误改占位符）
+        for fl, bl in (
+            ('"F.Cu"', '"B.Cu"'),
+            ('"F.Paste"', '"B.Paste"'),
+            ('"F.Mask"', '"B.Mask"'),
+            ('"F.SilkS"', '"B.SilkS"'),
+            ('"F.CrtYd"', '"B.CrtYd"'),
+            ('"F.Fab"', '"B.Fab"'),
+        ):
+            rest_part = rest_part.replace(fl, "__TMP_SWAP_LAYER__").replace(bl, fl).replace("__TMP_SWAP_LAYER__", bl)
+
+        def _neg_y(m_xy: re.Match) -> str:
+            kw, xs_v, ys_v, tail = m_xy.group(1), m_xy.group(2), m_xy.group(3), m_xy.group(4) or ""
+            yv = -float(ys_v)
+            if abs(yv) < 1e-6:
+                yv = 0.0
+            return f"({kw} {xs_v} {yv:g}{tail})"
+
+        rest_part = re.sub(
+            r"\((at|start|end|xy|mid|center)\s+([\-0-9.]+)\s+([\-0-9.]+)(\s+[\-0-9.]+)?\)",
+            _neg_y,
+            rest_part,
+        )
+
+        # 为所有背面文字的 (effects ...) 注入 (justify mirror)，避免 nonmirrored_text_on_back_layer 告警
+        mirrored_chunks: List[str] = []
+        epos = 0
+        for em in re.finditer(r"\(effects\b", rest_part):
+            if em.start() < epos:
+                continue
+            mirrored_chunks.append(rest_part[epos : em.start()])
+            eblk = _extract_balanced_sexpr(rest_part, em.start())
+            if "(justify " in eblk:
+                if "mirror" not in eblk:
+                    eblk = re.sub(r"\(justify\s+([^\)]*)\)", r"(justify \1 mirror)", eblk, count=1)
+            else:
+                eblk = eblk[:-1] + " (justify mirror))"
+            mirrored_chunks.append(eblk)
+            epos = em.start() + len(_extract_balanced_sexpr(rest_part, em.start()))
+        mirrored_chunks.append(rest_part[epos:])
+        rest_part = "".join(mirrored_chunks)
+        body = head_part + rest_part
 
     # 3. 替换 Reference 与 Value 属性内容
     body = re.sub(
@@ -716,14 +964,22 @@ def instantiate_real_footprint_for_pcb(
 
     # 若存在 LCSC 编号，附加隐藏属性便于嘉立创 BOM 导出直读
     if lcsc_id:
+        fab_layer = "B.Fab" if is_back else "F.Fab"
+        cu_layer = "B.Cu" if is_back else "F.Cu"
+        just_snip = " (justify mirror)" if is_back else ""
         lcsc_prop = (
-            f'\n\t(property "LCSC" "{lcsc_id}" (at 0 0 0) (layer "F.Fab") (hide yes) '
-            f'(uuid "{uuid.uuid4()}") (effects (font (size 0.8 0.8) (thickness 0.12))))'
+            f'\n\t(property "LCSC" "{lcsc_id}" (at 0 0 0) (layer "{fab_layer}") (hide yes) '
+            f'(uuid "{uuid.uuid4()}") (effects (font (size 0.8 0.8) (thickness 0.12)){just_snip}))'
         )
-        body = body.replace('\n\t(layer "F.Cu")', f'\n\t(layer "F.Cu"){lcsc_prop}', 1)
+        body = body.replace(f'\n\t(layer "{cu_layer}")', f'\n\t(layer "{cu_layer}"){lcsc_prop}', 1)
 
-    # 4. 为所有 (pad "num" ...) 或 easyeda2kicad 的 (pad num ...) 注入对应的 (net id "name") 与 (uuid ...)
-    pad_nets = pad_nets or {}
+    # 4. 收集封装实际焊盘编号并执行智能引脚映射，再绑定 (net id "name") 与 (uuid ...)
+    fp_pad_nums: set[str] = set()
+    for pm_scan in re.finditer(r'\(pad\s+(?:"([^"]*)"|([^\s\)]+))\s+', body):
+        pn = pm_scan.group(1) if pm_scan.group(1) is not None else pm_scan.group(2)
+        if pn:
+            fp_pad_nums.add(str(pn).strip())
+    pad_nets = expand_pad_nets_for_footprint(pad_nets, fp_pad_nums)
     out_chunks: List[str] = []
     pos = 0
     for pm in re.finditer(r'\(pad\s+(?:"([^"]*)"|([^\s\)]+))\s+', body):

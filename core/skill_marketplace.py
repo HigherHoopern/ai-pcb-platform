@@ -4,7 +4,7 @@
 
 支持能力：
   1. 扫描本地 `skills/` 目录下的所有已安装 Skill 插件（兼容内置蒸馏技能与社区安装技能）
-  2. 提供主流 Skill 社区（Skills.sh / GitHub Anthropic Skills / ClawHub / KiCad & STM32 社区）精选市场目录
+  2. 提供平台内置精选硬件/嵌入式规范库（离线一键安装）与主流外部 Skill 社区导航（Skills.sh / GitHub Anthropic Skills / ClawHub / Smithery）
   3. 支持一键从市场目录安装，或通过 GitHub 仓库 URL / Raw SKILL.md 链接 / `owner/repo` 标识符在线下载安装
   4. 支持 VS Code 插件风格的启用/禁用（Enable/Disable）、卸载（Uninstall）及向 PCB/固件 Copilot 自动注入激活的 Skill 知识上下文
 """
@@ -43,7 +43,7 @@ EXTERNAL_SKILL_SITES: List[Dict[str, str]] = [
         "name": "ClawHub / Awesome Agent Skills",
         "url": "https://github.com/topics/agent-skills",
         "badge": "开源社区",
-        "desc": "GitHub 开源社区维护的硬件、嵌入式 C、KiCad 与自动化调试 Skill 集合"
+        "desc": "GitHub 开源社区维护的硬件、嵌入式 C、PCB/EDA 与自动化调试 Skill 集合"
     },
     {
         "id": "smithery",
@@ -54,20 +54,34 @@ EXTERNAL_SKILL_SITES: List[Dict[str, str]] = [
     }
 ]
 
-# 内置精选主流社区可一键安装的硬件/嵌入式 Skill 插件市场目录
+# 平台内置精选可一键安装的硬件/嵌入式规范库（离线落盘，不依赖外网，不含占位下载量与虚假外链）
 MARKETPLACE_CATALOG: List[Dict[str, Any]] = [
+    {
+        "id": "enterprise-schematic-standard",
+        "title": "企业级电子原理图设计规范与工业降额标准 (GB/T 4728 · IPC-2612)",
+        "publisher": "Vulcan Studio 内置规范库",
+        "version": "1.0.0",
+        "category": "pcb",
+        "icon": "fa-solid fa-diagram-project",
+        "color": "indigo",
+        "source_site": "平台内置精选",
+        "source_url": "",
+        "tags": ["原理图规范", "GB/T 4728", "器件降额", "DFT测试点", "Layout批注"],
+        "summary": "涵盖模块化分图、左进右出/上正下地、禁四线十字交叉节点、电容/电阻/电感工业降额、AGND/PGND单点汇接、DFT测试点与图面Layout批注规范。",
+        "skill_md": "见 skills/enterprise-schematic-standard/SKILL.md",
+        "cheatsheet_md": "见 skills/enterprise-schematic-standard/cheatsheet.md",
+        "patterns_md": "见 skills/enterprise-schematic-standard/patterns.md",
+    },
     {
         "id": "jlcpcb-smt-dfm-pro",
         "title": "嘉立创 PCB/SMT 制造与 DFM 进阶军规",
-        "publisher": "JLCPCB-Community / skills.sh",
+        "publisher": "Vulcan Studio 内置规范库",
         "version": "2.4.0",
         "category": "jlc",
         "icon": "fa-solid fa-industry",
         "color": "sky",
-        "downloads": "18.4k",
-        "stars": "1.2k",
-        "source_site": "skills.sh",
-        "source_url": "https://skills.sh/jlcpcb/jlcpcb-smt-dfm-pro",
+        "source_site": "平台内置精选",
+        "source_url": "",
         "tags": ["嘉立创", "DFM", "SMT基础库", "拼板V-Cut"],
         "summary": "涵盖嘉立创 1~6 层板最小线宽线距、过孔塞孔、0402/0603 基础库免换料费选型、Mark 点与工艺边设计规范。",
         "skill_md": """---
@@ -82,7 +96,7 @@ description: 嘉立创 (JLCPCB) PCB 制造与 SMT 贴片可制造性设计 (DFM)
 
 ## 2. 板框与免费/特价打样线
 - **免费/特价区间**：长宽均 `≤ 100mm × 100mm`，层数选择 `2 层` 或 `4 层`，板厚 `1.6mm`（微型穿戴板可选 `1.0mm`）。
-- **板边安全间距**：铜皮与走线距离 `Edge.Cuts` 板框线必须 `≥ 0.30mm`（V-Cut 拼板处需 `≥ 0.45mm`）。
+- **板边安全间距**：铜皮与走线距离板框层 (`BoardOutline`) 必须 `≥ 0.30mm`（V-Cut 拼板处需 `≥ 0.45mm`）。
 
 ## 3. 走线与过孔免加价工艺极限
 - **双面板常规线宽/线距**：信号线推荐 `≥ 0.20mm (8mil)`，电源主干线 `≥ 0.50mm (20mil)`，安全间距 `≥ 0.15mm (6mil)`。
@@ -116,15 +130,13 @@ description: 嘉立创 (JLCPCB) PCB 制造与 SMT 贴片可制造性设计 (DFM)
     {
         "id": "stm32-hal-ll-driver-expert",
         "title": "STM32 CMSIS / LL / HAL 零警告 C99 驱动专家",
-        "publisher": "Embedded-Agent-Skills / GitHub",
+        "publisher": "Vulcan Studio 内置规范库",
         "version": "3.1.0",
         "category": "firmware",
         "icon": "fa-solid fa-microchip",
         "color": "emerald",
-        "downloads": "24.1k",
-        "stars": "1.9k",
-        "source_site": "GitHub",
-        "source_url": "https://github.com/anthropics/skills/tree/main/stm32-hal-ll-driver-expert",
+        "source_site": "平台内置精选",
+        "source_url": "",
         "tags": ["STM32", "C99", "零警告", "非阻塞状态机"],
         "summary": "专为 arm-none-eabi-gcc -Wall -Wextra -ffreestanding 打造，内置按键时间戳消抖、ADC EMA 滤波、PWM 软启动与看门狗安全架构。",
         "skill_md": """---
@@ -174,60 +186,61 @@ static inline bool gpio_debounce_falling_edge(bool pin_low, uint32_t now_ms, uin
 """
     },
     {
-        "id": "kicad-10-high-speed-emc",
-        "title": "KiCad 10 高速信号布线与 EMC/法拉第笼屏蔽设计",
-        "publisher": "KiCad-Skill-Registry / ClawHub",
-        "version": "1.8.2",
+        "id": "lceda-pro-high-speed-emc",
+        "title": "嘉立创 EDA 专业版高速信号布线与 EMC/法拉第笼屏蔽设计",
+        "publisher": "Vulcan Studio 内置规范库",
+        "version": "2.0.0",
         "category": "pcb",
         "icon": "fa-solid fa-shield-halved",
         "color": "purple",
-        "downloads": "14.7k",
-        "stars": "960",
-        "source_site": "ClawHub",
-        "source_url": "https://github.com/topics/kicad-skills",
-        "tags": ["KiCad 10", "EMC/ESD", "法拉第屏蔽笼", "差分阻抗"],
-        "summary": "针对 KiCad 10 的法拉第接地缝合孔圈、USB 90Ω 差分线、晶振包地禁布区与 TVS 二极管先保护后滤波布局规范。",
+        "source_site": "平台内置精选",
+        "source_url": "",
+        "tags": ["嘉立创EDA专业版", "EMC/ESD", "法拉第屏蔽笼", "差分阻抗"],
+        "summary": "面向嘉立创 EDA 专业版 V4.1+ (.eprj3) 与 JLC7628 四层阻抗叠层，涵盖法拉第接地缝合孔圈、USB 90Ω 差分线、晶振包地禁布区与 TVS 先保护后滤波规范。",
         "skill_md": """---
-name: kicad-10-high-speed-emc
-description: KiCad 10 高速接口布线、法拉第笼屏蔽过孔环与 EMC/ESD 抗干扰设计规范
+name: lceda-pro-high-speed-emc
+description: 嘉立创 EDA 专业版 V4.1+ 高速接口阻抗布线、法拉第笼屏蔽过孔环与 EMC/ESD 抗干扰设计规范
 ---
 
-# KiCad 10 高速信号与 EMC/ESD 屏蔽设计指南
+# 嘉立创 EDA 专业版高速信号与 EMC/ESD 屏蔽设计指南 (v2.0.0)
 
 ## 1. 板边法拉第屏蔽笼 (Faraday Cage Stitching Vias)
-- 沿 PCB 四周距离板边 `1.2mm ~ 1.5mm` 处布置接地缝合过孔环（孔径 `0.3mm/0.6mm`，间距 `2.5mm ~ 3.0mm`），抑制板边边缘辐射并提升抗静电能力。
+- 沿 PCB 四周距离 `BoardOutline` 板框 `1.2mm ~ 1.5mm` 处布置接地缝合过孔环（4 层板推荐 `0.25mm/0.50mm` 或 `0.30mm/0.60mm`，间距 `2.5mm ~ 3.0mm`），抑制板边边缘辐射并提升抗静电能力。
+- 4 层板（如嘉立创 `4L-JLC7628`）务必保持 `Inner1` 为完整无割裂 `GND` 参考平面，避免高速差分线跨分割走线。
 
 ## 2. ESD TVS 防护器件布局顺序
-- 外部接口（USB / 按键 / 传感器线束）进入板内时，走线必须遵循：**连接器焊盘 → ESD TVS 二极管 → 限流/滤波电阻 → MCU 引脚**，严禁 T 型分支绕过 TVS。
-""",
-        "cheatsheet_md": """# ⚡ EMC 与高速布线参数速查卡
+- 外部接口（USB-C / USB-A / 按键 / 通信线束）进入板内时，走线必须严格遵循：**连接器焊盘 → ESD TVS 二极管 → 限流/滤波电阻 → 主控/协议芯片引脚**，严禁 T 型分支绕过 TVS。
 
-| 信号类型 | 走线规则 | 关键间距与屏蔽要求 |
+## 3. 晶振与高速时钟包地隔离
+- 无源晶振与负载电容紧贴 MCU 摆放（距离 `< 5mm`），底部禁止走任何其他信号线，外围做完整 GND 包地并就近打接地过孔连至内层地平面。
+""",
+        "cheatsheet_md": """# ⚡ 嘉立创专业版 EMC 与高速阻抗参数速查卡 (4L-JLC7628)
+
+| 信号类型 | 走线与阻抗规则 | 关键间距与屏蔽要求 |
 | :--- | :--- | :--- |
-| **USB 2.0 D+/D-** | `90Ω` 差分阻抗，等长误差 `≤ 1.25mm` | 差分对内间距恒定，下方保持完整 GND 参考平面 |
-| **SWD (SWDIO/SWCLK)** | 平行走线长度 `< 50mm`，远离 DC-DC 电感 | 串联 `22Ω~100Ω` 阻尼电阻抑制过冲 |
-| **模拟 ADC 采样线** | 远离 PWM 走线 `≥ 3W` 距离 | 采用 RC 低通滤波（如 `1kΩ + 100nF`）靠近 MCU 引脚 |
+| **USB 2.0 D+/D-** | `90Ω` 差分阻抗（JLC7628 约 `0.16mm` 线宽 / `0.15mm` 间距），等长误差 `≤ 1.25mm` | 差分对内间距恒定，下方 `Inner1` 保持完整 GND 参考平面 |
+| **50Ω 单端高速/射频** | `50Ω` 单端（JLC7628 约 `0.28~0.30mm` 线宽） | 远离功率电感与开关节点 `≥ 3W` |
+| **SWD (SWDIO/SWCLK)** | 平行走线长度 `< 50mm`，远离 DC-DC 电感 | 可串联 `22Ω~100Ω` 阻尼电阻抑制过冲 |
+| **模拟 ADC / NTC 采样线** | 远离 PWM 与 SW 开关节点 `≥ 3W` 距离 | 采用 RC 低通滤波（如 `1kΩ + 100nF`）靠近 MCU 引脚 |
 """,
-        "patterns_md": """# 🧩 KiCad 10 零 DRC 违规布线模式
+        "patterns_md": """# 🧩 嘉立创 EDA 专业版零 DRC 违例布线模式
 
-- **禁止锐角走线（Acid Trap Prevention）**：所有拐角强制采用 `45°` 折线或圆弧过渡。
-- **双面 GND 铜皮缝合**：顶层与底层 `GND` 覆铜通过不少于 16 个缝合过孔低感互联，消灭孤岛死铜。
+- **禁止锐角走线（Acid Trap Prevention）**：所有拐角强制采用 `45°` 折线或圆弧过渡，配合 Freerouting 推挤优化器自动消除锐角与冗余过孔。
+- **多层 GND 铜皮缝合**：完成布线导回 `.ses` 后，在 `Inner1` 与 `BottomLayer` 铺设内缩 `≥ 0.45mm` 的 `GND` 铜皮并通过阵列过孔低感互联，调用 `eda.pcb_Drc.checkDetailed()` 复核零孤岛、零间距违例。
 """
     },
     {
         "id": "power-dcdc-buck-boost-layout",
         "title": "开关电源 DC-DC Buck/Boost 功率环路与热设计",
-        "publisher": "TI-ADI-AppNotes / Smithery",
+        "publisher": "Vulcan Studio 内置规范库",
         "version": "2.1.0",
         "category": "pcb",
         "icon": "fa-solid fa-bolt",
         "color": "amber",
-        "downloads": "11.9k",
-        "stars": "840",
-        "source_site": "Smithery.ai",
-        "source_url": "https://smithery.ai/skills/power-dcdc-buck-boost-layout",
+        "source_site": "平台内置精选",
+        "source_url": "",
         "tags": ["DC-DC", "电源完整性", "热过孔阵列", "纹波抑制"],
-        "summary": "提炼自 TI/ADI 电源应用笔记：涵盖最小化高 dI/dt 热回路、SW 节点降噪、FB 反馈线开尔文采样及散热焊盘过孔阵列。",
+        "summary": "提炼自开关电源应用工程规范：涵盖最小化高 dI/dt 热回路、SW 节点降噪、FB 反馈线开尔文采样及散热焊盘过孔阵列。",
         "skill_md": """---
 name: power-dcdc-buck-boost-layout
 description: 开关电源 DC-DC 升降压拓扑 PCB 功率环路布局、纹波控制与热过孔设计规范
@@ -260,15 +273,13 @@ description: 开关电源 DC-DC 升降压拓扑 PCB 功率环路布局、纹波�
     {
         "id": "esp32-freertos-iot-stack",
         "title": "ESP32-S3 / C3 FreeRTOS 固件架构与天线净空规范",
-        "publisher": "Espressif-Community / skills.sh",
+        "publisher": "Vulcan Studio 内置规范库",
         "version": "1.9.5",
         "category": "firmware",
         "icon": "fa-solid fa-wifi",
         "color": "teal",
-        "downloads": "16.2k",
-        "stars": "1.1k",
-        "source_site": "skills.sh",
-        "source_url": "https://skills.sh/espressif/esp32-freertos-iot-stack",
+        "source_site": "平台内置精选",
+        "source_url": "",
         "tags": ["ESP32-C3/S3", "FreeRTOS", "RF天线净空", "Strapping引脚"],
         "summary": "涵盖 ESP32 系列 Strapping 启动引脚防呆、2.4GHz PCB 板载天线 `15mm` 净空区规范及多任务非阻塞事件队列模板。",
         "skill_md": """---
@@ -298,15 +309,13 @@ description: ESP32-C3 / ESP32-S3 硬件 Strapping 引脚约束、RF 天线净空
     {
         "id": "misra-c99-safety-statemachine",
         "title": "MISRA-C99 工业级安全状态机与故障自愈规范",
-        "publisher": "Embedded-Safety-Hub / Anthropic-Skills",
+        "publisher": "Vulcan Studio 内置规范库",
         "version": "2.0.1",
         "category": "firmware",
-        "icon": "fa-solid fa-Check-double",
+        "icon": "fa-solid fa-check-double",
         "color": "indigo",
-        "downloads": "9.8k",
-        "stars": "720",
-        "source_site": "GitHub",
-        "source_url": "https://github.com/anthropics/skills",
+        "source_site": "平台内置精选",
+        "source_url": "",
         "tags": ["MISRA-C99", "表驱动状态机", "零动态内存", "故障安全"],
         "summary": "遵循工业与车载嵌入式安全准则：禁止 malloc/递归、强制显式位宽类型 (`uint32_t`)、传感器断线/短路越界检测与报警锁存恢复。",
         "skill_md": """---
@@ -388,10 +397,28 @@ def _parse_skill_header(skill_dir: str, skill_name: str) -> Dict[str, str]:
     if os.path.exists(skill_md_p):
         try:
             with open(skill_md_p, "r", encoding="utf8", errors="ignore") as f:
-                txt = f.read(2000)
-            m_desc = re.search(r"^description:\s*(.+)$", txt, re.MULTILINE)
+                txt = f.read(3000)
+            m_desc = re.search(r"^description:\s*(.*)$", txt, re.MULTILINE)
             if m_desc:
-                desc = m_desc.group(1).strip().strip("'\"")
+                raw_d = m_desc.group(1).strip().strip("'\"")
+                if raw_d in (">-", ">", "|-", "|", ""):
+                    # 解析 YAML 多行块标量（缩进续行）
+                    after = txt[m_desc.end() :].splitlines()
+                    block_lines: List[str] = []
+                    for ln in after:
+                        if not ln.strip():
+                            if block_lines:
+                                break
+                            continue
+                        if ln.startswith((" ", "\t")):
+                            block_lines.append(ln.strip())
+                        else:
+                            break
+                    joined = " ".join(block_lines).strip()
+                    if joined:
+                        desc = joined[:220] + ("…" if len(joined) > 220 else "")
+                elif raw_d:
+                    desc = raw_d
             m_h1 = re.search(r"^#\s+(.+)$", txt, re.MULTILINE)
             if m_h1:
                 title = m_h1.group(1).strip()
@@ -579,7 +606,7 @@ description: 从外部社区 ({raw_input}) 安装的软硬件协同开发规范�
 
 ## 1. 核心设计规范与约束
 1. **SSOT 硬件引脚一致性**：在修改 PCB 网络或嵌入式 C 固件时，始终以 `spec.json`、`pinout.json` 与 `bsp_pinout.h` 为唯一事实源。
-2. **可制造性 (DFM) 与电气安全**：遵循 KiCad 10 0-DRC 规则与嘉立创 SMT 基础库选型规范。
+2. **可制造性 (DFM) 与电气安全**：遵循嘉立创 EDA 专业版原生 0-DRC 规则与嘉立创 SMT 基础库选型规范。
 3. **固件零警告构建**：遵循 C99 `-Wall -Wextra -ffreestanding` 规范，确保非阻塞状态机与边界检查。
 """
 
@@ -597,7 +624,7 @@ description: 从外部社区 ({raw_input}) 安装的软硬件协同开发规范�
     patterns_md = f"""# 🧩 [{title_display}] 推荐工程模式 (Patterns)
 
 1. **模块化分层模式**：硬件原理图按「供电 → 主控 → 传感器 → 驱动接口」分区布局；固件按 `bsp_hal` 与 `app_state_machine` 解耦。
-2. **闭环验证模式**：每次变更后执行 `kicad-cli pcb drc` 与 `arm-none-eabi-gcc` 双重自动化校验。
+2. **闭环验证模式**：每次变更后执行嘉立创 EDA 原生 DRC (`eda.pcb_Drc.checkDetailed`) 与 `arm-none-eabi-gcc` 双重自动化校验。
 """
 
     sdir = os.path.join(SKILLS_ROOT, slug)

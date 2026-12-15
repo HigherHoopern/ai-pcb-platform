@@ -3,12 +3,12 @@ import {
   LayoutGrid,
   Cpu,
   CircuitBoard,
-  Code2,
+  Factory,
+  Crown,
   ShieldCheck,
   Workflow,
   BookOpen,
   Settings,
-  Users,
   ExternalLink,
   Package,
   PanelLeftClose,
@@ -23,15 +23,19 @@ import {
   FilePlus2,
   FolderPlus,
   RefreshCw,
-  TerminalSquare,
   HelpCircle,
   Save,
   Loader2,
+  KeyRound,
+  LogOut,
+  Zap,
 } from 'lucide-react';
 import { NavTabId, useStudioStore } from '@/store/useStudioStore';
 import { apiFetch, triggerFileDownload } from '@/lib/apiClient';
 import { FileTreeNode } from '@/types/api';
 import { ModalDialog } from '@/components/ui/ModalDialog';
+import { SidebarPalettePicker } from '@/components/ui/SidebarPalettePicker';
+import { SidebarUserFooter } from '@/components/ui/SidebarUserFooter';
 
 interface NavItem {
   id: NavTabId;
@@ -55,8 +59,11 @@ export function SidebarNav() {
   const activeProjectDir = useStudioStore((s) => s.activeProjectDir);
   const activeDetail = useStudioStore((s) => s.activeDetail);
   const refreshActiveDetail = useStudioStore((s) => s.refreshActiveDetail);
-  const setAdminUsersModalOpen = useStudioStore((s) => s.setAdminUsersModalOpen);
   const pushToast = useStudioStore((s) => s.pushToast);
+  const palette = useStudioStore((s) => s.palette);
+  const setPalette = useStudioStore((s) => s.setPalette);
+  const setChangePwModalOpen = useStudioStore((s) => s.setChangePwModalOpen);
+  const logout = useStudioStore((s) => s.logout);
 
   // Collapsible sidebar section dropdowns (mirrors legacy VS Code accordion groups!)
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
@@ -79,6 +86,7 @@ export function SidebarNav() {
   const [previewEditable, setPreviewEditable] = useState(false);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewSaving, setPreviewSaving] = useState(false);
+  const [exportingEasyEda, setExportingEasyEda] = useState(false);
 
   const toggleSection = (key: SectionKey) => {
     setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -88,19 +96,58 @@ export function SidebarNav() {
     setExpandedDirs((prev) => ({ ...prev, [relPath]: !prev[relPath] }));
   };
 
-  const isAdmin = user?.role === 'admin';
   const score = latestAudit?.overall_score;
   const scoreTone: 'ok' | 'warn' | 'err' | undefined =
     score === undefined ? undefined : score >= 90 ? 'ok' : score >= 70 ? 'warn' : 'err';
 
+  const tianboQuota = useStudioStore((s) => s.tianboQuota);
+  const fabRem = tianboQuota?.remaining_count ?? user?.tianbo_free_fab_remaining ?? 5;
+  const fabLim = tianboQuota?.monthly_limit ?? user?.tianbo_free_fab_limit ?? 5;
+  const isPro = user?.plan_tier === 'pro';
+
+  const hasFwElf = Boolean(activeDetail?.firmware?.binaries?.elf);
+  const hwWf = activeDetail?.hardware?.workflow;
+  const isAwaitingSchLock = Boolean(
+    (hwWf?.schematic_generated || activeDetail?.hardware?.sch_2d_svg) &&
+      !hwWf?.schematic_locked &&
+      !hwWf?.pcb_routed &&
+      !activeDetail?.hardware?.pcb_2d_svg,
+  );
+  const hasHwReady = Boolean(
+    activeDetail?.hardware?.primary_pcb ||
+      activeDetail?.hardware?.primary_eprj3 ||
+      (activeDetail?.hardware?.pcb_files?.length ?? 0) > 0 ||
+      (activeDetail?.hardware?.sch_files?.length ?? 0) > 0 ||
+      (activeDetail?.pinout?.length ?? 0) > 0,
+  );
+
   const designItems: NavItem[] = [
-    { id: 'dashboard', label: '项目工作台', icon: <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { id: 'spec', label: '规格与芯片引脚', icon: <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { id: 'pcb', label: 'PCB 硬件设计', icon: <CircuitBoard className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { id: 'firmware', label: 'C 固件与仿真', icon: <Code2 className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    { id: 'dashboard', label: '工作台', icon: <LayoutGrid className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    { id: 'spec', label: '规格与引脚', icon: <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    {
+      id: 'pcb',
+      label: '原理图与 PCB',
+      icon: <CircuitBoard className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      badge: isAwaitingSchLock ? '待锁图' : undefined,
+      badgeTone: isAwaitingSchLock ? 'warn' : undefined,
+    },
+    {
+      id: 'firmware',
+      label: '固件设计',
+      icon: <FileCode2 className="w-4 h-4 shrink-0" aria-hidden="true" />,
+      badge: hasFwElf ? 'ELF' : hasHwReady ? 'C99' : undefined,
+      badgeTone: hasFwElf ? 'ok' : undefined,
+    },
+    {
+      id: 'fab',
+      label: '免费打板',
+      icon: <Factory className="w-4 h-4 shrink-0 text-emerald-500" aria-hidden="true" />,
+      badge: `${fabRem}/${fabLim}`,
+      badgeTone: fabRem > 0 ? 'ok' : 'warn',
+    },
     {
       id: 'verify',
-      label: '质检与签核',
+      label: '质检签核',
       icon: <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />,
       badge: score !== undefined ? `${score}分` : undefined,
       badgeTone: scoreTone,
@@ -108,18 +155,25 @@ export function SidebarNav() {
   ];
 
   const systemItems: NavItem[] = [
-    { id: 'pipeline', label: '自动构建流水线', icon: <Workflow className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { id: 'skills', label: '规范库与知识蒸馏', icon: <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" /> },
-    { id: 'settings', label: '系统与模型设置', icon: <Settings className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    {
+      id: 'billing',
+      label: '订阅与额度',
+      icon: <Crown className="w-4 h-4 shrink-0 text-amber-500" aria-hidden="true" />,
+      badge: isPro ? 'Pro' : 'Std',
+      badgeTone: isPro ? 'warn' : 'ok',
+    },
+    { id: 'pipeline', label: '自动流水线', icon: <Workflow className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    { id: 'skills', label: '设计规范', icon: <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    { id: 'settings', label: '系统设置', icon: <Settings className="w-4 h-4 shrink-0" aria-hidden="true" /> },
   ];
 
-  const handleOpenLocalTool = async (action: 'kicad' | 'vscode' | 'finder') => {
+  const handleOpenLocalTool = async (action: 'lceda' | 'vscode' | 'finder') => {
     if (!activeProjectDir) {
       pushToast('请先选择或创建一个工程', 'warn');
       return;
     }
     const labels: Record<string, string> = {
-      kicad: '桌面 KiCad',
+      lceda: '嘉立创 EDA 专业版',
       vscode: '桌面 VS Code',
       finder: '本地目录 (Finder)',
     };
@@ -133,8 +187,8 @@ export function SidebarNav() {
       );
       if (res.success) {
         pushToast(res.message || `已打开${labels[action]}`, 'success');
-      } else if (res.cloud_only && action === 'kicad') {
-        pushToast('当前为远端云端环境，正在导出工程包供本机 KiCad 打开...', 'info');
+      } else if (res.cloud_only && action === 'lceda') {
+        pushToast('当前为远端云端环境，正在导出嘉立创工程包供本机打开...', 'info');
         await handleExportBundle();
       } else {
         pushToast(res.error || `未能唤起${labels[action]}`, 'warn');
@@ -150,7 +204,7 @@ export function SidebarNav() {
       return;
     }
     try {
-      pushToast('正在打包全套软硬件交付包 (KiCad + Gerber + BOM + C 源码)...', 'info');
+      pushToast('正在打包全套软硬件交付包 (嘉立创 .eprj3 + Gerber + BOM/CPL + C 源码)...', 'info');
       const res = await apiFetch<{ success?: boolean; bundle?: { bundle_zip?: string; bundle_name?: string }; error?: string }>(
         '/api/projects/export_bundle',
         {
@@ -204,7 +258,7 @@ export function SidebarNav() {
 
   const handleClickTreeFile = async (node: FileTreeNode) => {
     const ext = (node.ext || '').toLowerCase();
-    if (ext === '.kicad_pcb' || ext === '.kicad_sch' || ext === '.svg') {
+    if (ext === '.eprj3' || ext === '.esch2' || ext === '.epcb2' || ext === '.kicad_pcb' || ext === '.kicad_sch' || ext === '.svg') {
       setActiveTab('pcb');
       return;
     }
@@ -321,9 +375,10 @@ export function SidebarNav() {
   const renderSectionHeader = (
     key: SectionKey,
     title: string,
+    isCollapsed: boolean,
     extraActions?: React.ReactNode,
   ) => {
-    if (collapsed) return null;
+    if (isCollapsed) return null;
     const isOpen = openSections[key];
     return (
       <div className="flex items-center justify-between gap-1 px-2 pt-2.5 pb-1">
@@ -345,7 +400,7 @@ export function SidebarNav() {
     );
   };
 
-  const renderNavItems = (items: NavItem[]) =>
+  const renderNavItems = (items: NavItem[], isCollapsed: boolean) =>
     items.map((item) => {
       const active = activeTab === item.id;
       return (
@@ -353,9 +408,9 @@ export function SidebarNav() {
           key={item.id}
           type="button"
           onClick={() => setActiveTab(item.id)}
-          title={collapsed ? item.label : undefined}
+          title={isCollapsed ? item.label : undefined}
           aria-current={active ? 'page' : undefined}
-          className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
+          className={`w-full flex items-center ${isCollapsed ? 'justify-center px-0' : 'justify-between px-3'} gap-2 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
             active
               ? 'bg-[var(--brand-soft)] text-[var(--brand-ink)] font-semibold'
               : 'text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]'
@@ -363,9 +418,9 @@ export function SidebarNav() {
         >
           <span className="flex items-center gap-2.5 min-w-0">
             {item.icon}
-            {!collapsed && <span className="truncate">{item.label}</span>}
+            {!isCollapsed && <span className="truncate">{item.label}</span>}
           </span>
-          {!collapsed && item.badge && (
+          {!isCollapsed && item.badge && (
             <span
               className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono-code font-semibold shrink-0 ${
                 item.badgeTone === 'ok'
@@ -384,15 +439,18 @@ export function SidebarNav() {
 
   const treeChildren = activeDetail?.file_tree?.children || [];
 
-  const navBody = (
+  const renderNavBody = (isMobile = false) => {
+    const isCollapsed = !isMobile && collapsed;
+    return (
     <div className="h-full flex flex-col justify-between p-2">
       <nav aria-label="主工作区导航" className="space-y-0.5 overflow-y-auto flex-1 pr-0.5">
         {/* 1. 工程目录文件树 (Explorer Accordion) */}
-        {!collapsed && (
+        {!isCollapsed && (
           <div className="pb-1.5 border-b border-[var(--border-hairline)]">
             {renderSectionHeader(
               'explorer',
               `目录${activeDetail?.file_tree?.root_name ? ` · ${activeDetail.file_tree.root_name}` : ''}`,
+              isCollapsed,
               <>
                 <button
                   type="button"
@@ -436,85 +494,110 @@ export function SidebarNav() {
 
         {/* 2. 设计工作流 (Collapsible Dropdown Group) */}
         <div className="space-y-0.5">
-          {renderSectionHeader('design', '设计工作流')}
-          {(collapsed || openSections.design) && renderNavItems(designItems)}
+          {renderSectionHeader('design', '设计工作流', isCollapsed)}
+          {(isCollapsed || openSections.design) && renderNavItems(designItems, isCollapsed)}
         </div>
 
         {/* 3. 构建与配置 (Collapsible Dropdown Group) */}
         <div className="space-y-0.5">
-          {renderSectionHeader('system', '构建与配置')}
-          {(collapsed || openSections.system) && (
-            <>
-              {renderNavItems(systemItems)}
-              {isAdmin && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    setAdminUsersModalOpen(true);
-                  }}
-                  title={collapsed ? '用户管理' : undefined}
-                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-                >
-                  <Users className="w-4 h-4 shrink-0 text-amber-500" aria-hidden="true" />
-                  {!collapsed && <span className="truncate">用户管理</span>}
-                </button>
-              )}
-            </>
-          )}
+          {renderSectionHeader('system', '构建与配置', isCollapsed)}
+          {(isCollapsed || openSections.system) && renderNavItems(systemItems, isCollapsed)}
         </div>
 
-        {/* 4. 外部工具 (Collapsible Dropdown Group) */}
         <div className="space-y-0.5 pt-1 border-t border-[var(--border-hairline)]">
-          {renderSectionHeader('tools', '外部工具')}
-          {(collapsed || openSections.tools) && (
+          {renderSectionHeader('tools', '工具', isCollapsed)}
+          {(isCollapsed || openSections.tools) && (
             <>
               <button
                 type="button"
-                onClick={() => void handleOpenLocalTool('kicad')}
-                title={collapsed ? '用 KiCad 打开当前 PCB' : undefined}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                disabled={exportingEasyEda}
+                onClick={async () => {
+                  if (!activeProjectDir) {
+                    pushToast('请先选择工程', 'warn');
+                    return;
+                  }
+                  setExportingEasyEda(true);
+                  pushToast('正在生成原生 .eprj3 工程并打包嘉立创工程包...', 'info');
+                  try {
+                    const res = await apiFetch<{
+                      success?: boolean;
+                      project_format?: string;
+                      easyeda_zip?: string;
+                      eprj3_file?: string;
+                      eprj2_path?: string;
+                      epro2_path?: string;
+                      size_kb?: number;
+                      error?: string;
+                      easyeda?: { easyeda_zip?: string; eprj3_file?: string; eprj2_path?: string; epro2_path?: string; size_kb?: number; error?: string };
+                    }>(
+                      '/api/pcb/export_easyeda',
+                      { method: 'POST', body: JSON.stringify({ project_dir: activeProjectDir, project_format: 'eprj3' }) },
+                    );
+                    const zipPath = res.easyeda_zip || res.easyeda?.easyeda_zip;
+                    const errMsg = res.error || res.easyeda?.error;
+                    if (res.success && zipPath) {
+                      const fileName = zipPath.split('/').pop() || 'EasyEDA_Pro_Project.zip';
+                      triggerFileDownload(zipPath, fileName);
+                      const sizeKb = res.size_kb ?? res.easyeda?.size_kb;
+                      const hasEprj3 = Boolean(res.eprj3_file || res.easyeda?.eprj3_file);
+                      const hasNative = hasEprj3 || Boolean(res.eprj2_path || res.easyeda?.eprj2_path || res.epro2_path || res.easyeda?.epro2_path);
+                      const fmtTag = hasEprj3 ? '（含原生 .eprj3/.epro2）' : hasNative ? '（含原生工程）' : '';
+                      pushToast(
+                        sizeKb ? `已导出嘉立创工程包${fmtTag}：${fileName} (${sizeKb} KB)` : `已导出嘉立创工程包${fmtTag}：${fileName}`,
+                        'success',
+                      );
+                    } else {
+                      pushToast(errMsg || '导出嘉立创工程包失败', 'error');
+                    }
+                  } catch (e) {
+                    pushToast(e instanceof Error ? e.message : '导出失败', 'error');
+                  } finally {
+                    setExportingEasyEda(false);
+                  }
+                }}
+                title={isCollapsed ? '导出嘉立创包' : undefined}
+                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer disabled:opacity-50`}
               >
-                <ExternalLink className="w-4 h-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
-                {!collapsed && <span className="truncate">用 KiCad 打开</span>}
+                <ExternalLink className="w-4 h-4 shrink-0 text-[var(--brand-ink)]" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">{exportingEasyEda ? '正在导出...' : '导出嘉立创包'}</span>}
               </button>
               <button
                 type="button"
-                onClick={() => void handleOpenLocalTool('vscode')}
-                title={collapsed ? '用 VS Code 打开工程' : undefined}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                onClick={() => setActiveTab('fab')}
+                title={isCollapsed ? '申请打板' : undefined}
+                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer`}
               >
-                <TerminalSquare className="w-4 h-4 shrink-0 text-sky-500" aria-hidden="true" />
-                {!collapsed && <span className="truncate">用 VS Code 打开</span>}
+                <Factory className="w-4 h-4 shrink-0 text-[var(--status-ok-ink)]" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">申请打板</span>}
               </button>
               <button
                 type="button"
                 onClick={() => void handleOpenLocalTool('finder')}
-                title={collapsed ? '在 Finder 中打开目录' : undefined}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                title={isCollapsed ? '本地目录' : undefined}
+                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer`}
               >
-                <FolderOpen className="w-4 h-4 shrink-0 text-amber-500" aria-hidden="true" />
-                {!collapsed && <span className="truncate">打开本地目录</span>}
+                <FolderOpen className="w-4 h-4 shrink-0 text-[var(--status-warn-ink)]" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">本地目录</span>}
               </button>
               <button
                 type="button"
                 onClick={() => void handleExportBundle()}
-                title={collapsed ? '导出交付包 ZIP' : undefined}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+                title={isCollapsed ? '交付包 ZIP' : undefined}
+                className={`w-full flex items-center ${isCollapsed ? 'justify-center px-0' : 'gap-2.5 px-3'} py-2 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer`}
               >
-                <Package className="w-4 h-4 shrink-0 text-[var(--brand-primary)]" aria-hidden="true" />
-                {!collapsed && <span className="truncate">导出交付包 ZIP</span>}
+                <Package className="w-4 h-4 shrink-0 text-[var(--brand-ink)]" aria-hidden="true" />
+                {!isCollapsed && <span className="truncate">交付包 ZIP</span>}
               </button>
             </>
           )}
         </div>
       </nav>
 
-      {/* 5. 帮助文档 (Collapsible Dropdown Group pinned at bottom) + Sidebar Collapse */}
-      <div className="pt-1.5 mt-1.5 border-t border-[var(--border-hairline)] space-y-0.5 shrink-0">
-        {!collapsed && (
+      {/* 5. 侧边栏底部：帮助文档 + 5套界面配色选择器 + 收起侧栏 + 用户信息卡片 */}
+      <div className="pt-1.5 mt-1.5 border-t border-[var(--border-hairline)] space-y-1.5 shrink-0">
+        {!isCollapsed && (
           <div>
-            {renderSectionHeader('help', '帮助文档')}
+            {renderSectionHeader('help', '帮助文档', isCollapsed)}
             {openSections.help && (
               <div className="space-y-0.5 pb-1">
                 <a
@@ -533,34 +616,64 @@ export function SidebarNav() {
                   className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
                 >
                   <CircuitBoard className="w-3.5 h-3.5 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
-                  <span className="truncate">PCB 设计说明 ↗</span>
-                </a>
-                <a
-                  href="/static/user_guide.html#firmware"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)]"
-                >
-                  <Code2 className="w-3.5 h-3.5 shrink-0 text-[var(--ink-muted)]" aria-hidden="true" />
-                  <span className="truncate">固件开发说明 ↗</span>
+                  <span className="truncate">设计指南 ↗</span>
                 </a>
               </div>
             )}
           </div>
         )}
 
-        <button
-          type="button"
-          onClick={() => setCollapsed(!collapsed)}
-          aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
-          className="hidden lg:flex w-full items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
-        >
-          {collapsed ? <PanelLeftOpen className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
-          {!collapsed && <span>收起侧栏</span>}
-        </button>
+        <SidebarPalettePicker
+          palette={palette}
+          onSelect={setPalette}
+          collapsed={isCollapsed}
+        />
+
+        {!isMobile && (
+          <button
+            type="button"
+            onClick={() => setCollapsed(!collapsed)}
+            aria-label={collapsed ? '展开侧边栏' : '折叠侧边栏'}
+            title={collapsed ? '展开侧边栏' : '收起侧栏'}
+            className="hidden lg:flex w-full items-center justify-center gap-1.5 py-1.5 rounded-lg text-[11px] text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink-primary)] cursor-pointer"
+          >
+            {collapsed ? <PanelLeftOpen className="w-4 h-4" aria-hidden="true" /> : <PanelLeftClose className="w-4 h-4" aria-hidden="true" />}
+            {!collapsed && <span>收起侧栏</span>}
+          </button>
+        )}
+
+        <SidebarUserFooter
+          displayName={user?.display_name || user?.username || '账号'}
+          username={user?.username}
+          badgeText={isPro ? 'Pro' : '标准'}
+          subtitle={user?.username ? `@${user.username}` : isPro ? '专业版' : '标准版'}
+          collapsed={isCollapsed}
+          actions={[
+            {
+              id: 'billing-shortcut',
+              label: isPro ? '专业版订阅与额度' : '标准版订阅与额度',
+              icon: isPro ? <Crown className="w-3.5 h-3.5 text-[var(--brand-ink)]" /> : <Zap className="w-3.5 h-3.5 text-[var(--brand-ink)]" />,
+              onClick: () => setActiveTab('billing'),
+            },
+            {
+              id: 'change-pw',
+              label: '修改密码',
+              icon: <KeyRound className="w-3.5 h-3.5" />,
+              onClick: () => setChangePwModalOpen(true),
+            },
+            {
+              id: 'logout',
+              label: '退出登录',
+              icon: <LogOut className="w-3.5 h-3.5" />,
+              tone: 'danger',
+              onClick: () => void logout(),
+            },
+          ]}
+        />
       </div>
     </div>
-  );
+    );
+  };
 
   return (
     <>
@@ -570,14 +683,14 @@ export function SidebarNav() {
           collapsed ? 'w-14' : 'w-56'
         }`}
       >
-        {navBody}
+        {renderNavBody(false)}
       </aside>
 
       {/* Mobile / tablet overlay drawer (<1024px) */}
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-40 flex">
           <div
-            className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
           <aside className="relative z-10 w-64 max-w-[82vw] h-full bg-[var(--surface-panel)] border-r border-[var(--border-strong)] shadow-2xl flex flex-col">
@@ -592,7 +705,7 @@ export function SidebarNav() {
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto">{navBody}</div>
+            <div className="flex-1 overflow-y-auto">{renderNavBody(true)}</div>
           </aside>
         </div>
       )}

@@ -36,6 +36,10 @@ venv/
 config/auth_secret.key
 config/users.json
 config/user_state/
+config/turbopcb.db
+config/turbopcb.db-wal
+config/turbopcb.db-shm
+desktop-client/src-tauri/target/
 *.key
 
 # Multi-tenant & Dynamic user workspaces
@@ -80,3 +84,4 @@ docs/*.pdf
 # Frontend (React + Vite + TypeScript)
 frontend/node_modules/
 frontend/dist/
+frontend/dist-admin/

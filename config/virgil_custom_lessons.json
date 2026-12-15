@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "updated_at": "2026-12-10 17:52:35",
+  "lessons": [
+    {
+      "id": "EXP-PWR-001",
+      "domain": "power_mosfet_packaging",
+      "severity": "P1",
+      "title": "紧凑板卡优先 PDFN3333 (3.3×3.3mm) 或双管合封，避免冗余堆叠 DFN-8 (5×6mm)",
+      "applies_to": [
+        "power",
+        "buck",
+        "buck-boost",
+        "pd",
+        "compact",
+        "mosfet"
+      ],
+      "rule_summary": "DFN-8(5×6) 占板面积过大，多颗堆叠将严重阻碍整板小型化；紧凑板应按电流分级优先选用 PDFN3333 或双管合封。（适用边界：适用于 ≤100W 紧凑便携板 / 端口 ≤5A 路径开关；>140W 超高持续单管电流场景除外）",
+      "dos": [
+        "USB VBUS 端口开关管（≤5A）与 BMS 保护管优先 PDFN3333 (3.3×3.3mm) 或双 N-CH 合封",
+        "≤100W Buck/Buck-Boost 开关管优选低 Rds(on)（≤4~8mΩ）+ 低 Qg 的 PDFN3333 或半桥合封"
+      ],
+      "donts": [
+        "避免在 100mm 以内紧凑板上全盘一刀切堆叠 DFN-8 (5×6mm)"
+      ],
+      "verification_checklist": [
+        "USB VBUS 端口开关管（≤5A）与 BMS 保护管优先 PDFN3333 (3.3×3.3mm) 或双 N-CH 合封",
+        "≤100W Buck/Buck-Boost 开关管优选低 Rds(on)（≤4~8mΩ）+ 低 Qg 的 PDFN3333 或半桥合封"
+      ],
+      "source": "eco_review_distill",
+      "enabled": true,
+      "created_at": "2026-12-08"
+    },
+    {
+      "id": "EXP-PWR-002",
+      "domain": "buck_mosfet_thermal",
+      "severity": "P0",
+      "title": "Buck 功率 NMOS 必须落实三维散热过孔阵与热敏器件物理隔离",
+      "applies_to": [
+        "power",
+        "buck",
+        "buck-boost",
+        "mosfet",
+        "dcdc"
+      ],
+      "rule_summary": "Buck 功率 NMOS 同时承担导通损耗与高频开关损耗，缩小封装后必须通过 Drain 散热过孔阵、扩展铜皮与热隔离确保满载温升可控。（适用边界：适用于 ≥20W 同步 Buck / Buck-Boost 开关电源功率级）",
+      "dos": [
+        "在功率管 Drain 焊盘布置 0.3/0.55mm、间距 0.8~1.0mm 的散热过孔阵连通内层/底层散热铜岛",
+        "功率 MOS 与主电感距电解电容、MCU、晶振及非测温 NTC 保持 ≥5~8mm 热隔离"
+      ],
+      "donts": [
+        "严禁电解电容紧贴高热 Buck 功率 MOS 摆放或使 Drain 焊盘孤立无散热过孔"
+      ],
+      "verification_checklist": [
+        "在功率管 Drain 焊盘布置 0.3/0.55mm、间距 0.8~1.0mm 的散热过孔阵连通内层/底层散热铜岛",
+        "功率 MOS 与主电感距电解电容、MCU、晶振及非测温 NTC 保持 ≥5~8mm 热隔离"
+      ],
+      "source": "eco_review_distill",
+      "enabled": true,
+      "created_at": "2026-12-08"
+    },
+    {
+      "id": "EXP-PWR-003",
+      "domain": "buck_mosfet_emi",
+      "severity": "P0",
+      "title": "Buck 开关功率级 EMI 抑制铁律（栅极阻尼 R_G / SW RC Snubber / 最小热回路 / L2 地屏蔽）",
+      "applies_to": [
+        "power",
+        "buck",
+        "buck-boost",
+        "mosfet",
+        "dcdc",
+        "emi"
+      ],
+      "rule_summary": "Buck 高频 di/dt 与 dv/dt 是整板 EMI 首要来源，须在原理图预留 R_G 与 SW Snubber，在 PCB 最小化热回路与 SW 铜皮并保持 L2 完整地屏蔽。（适用边界：适用于 ≥30W 高频 Buck / Buck-Boost 功率开关电路）",
+      "dos": [
+        "每颗 Buck 开关管栅极串联 0Ω~4.7Ω 阻尼电阻 R_G，SW 节点对 PGND 预留 RC Snubber（2.2Ω + 1nF/50V）",
+        "功率输入 100nF+10uF MLCC 同层 <5mm 紧贴 MOS 构成最小热回路，SW 铜皮最小化，L2 保持完整无割裂 GND 平面"
+      ],
+      "donts": [
+        "严禁对 SW 开关节点大面积铺铜或让 I2C/SPI/CC/NTC 走线贴邻穿越 SW 与电感下方"
+      ],
+      "verification_checklist": [
+        "每颗 Buck 开关管栅极串联 0Ω~4.7Ω 阻尼电阻 R_G，SW 节点对 PGND 预留 RC Snubber（2.2Ω + 1nF/50V）",
+        "功率输入 100nF+10uF MLCC 同层 <5mm 紧贴 MOS 构成最小热回路，SW 铜皮最小化，L2 保持完整无割裂 GND 平面"
+      ],
+      "source": "eco_review_distill",
+      "enabled": true,
+      "created_at": "2026-12-10"
+    },
+    {
+      "id": "EXP-PCB-004",
+      "domain": "routing_stackup_dsn",
+      "severity": "P0",
+      "title": "Freerouting v2.6 保护内层地平面严禁使用 (keepout)/(wire_keepout)，必须声明 (type power) + (plane \"GND\")；背面 SMD 须避让正面通孔脚",
+      "applies_to": [
+        "general",
+        "4-layer",
+        "power",
+        "buck",
+        "pcb",
+        "routing",
+        "dsn",
+        "freerouting",
+        "compact"
+      ],
+      "rule_summary": "实测 Freerouting v2.6 中，对内层施加整板 (keepout) 或 (wire_keepout) 都会同时封死穿层通孔 (via)，导致 SES 打出 0 颗过孔并残留数百条未连接飞线；正确做法是将 L2 (Inner1) 声明为 (layer Inner1 (type power)) 并搭配 (plane \"GND\" (polygon Inner1 ...))。此外背面 0603/SMD 器件若落在正面 Type-C/USB-A 金属壳穿孔脚下方会直接触发安全间距 DRC 违例。（适用边界：适用于所有 4/6 层 Freerouting 自动布线与双面贴装板卡）",
+      "dos": [
+        "保护 L2 (Inner1) 完整 GND 参考地平面时，在 DSN 中将 Inner1 改为 (layer Inner1 (type power)) 并添加 (plane \"GND\" (polygon Inner1 ...))，既实现 L2 零信号走线又 100% 放行穿层通孔与 GND 单跳扇出",
+        "在双面贴装布局时，把正面 Type-C/USB-A/排针等通孔器件的全部外壳固定脚与 NPTH 定位柱区域在背面 (BottomLayer) 纳入禁摆区（both=True）",
+        "布线导出后必须核验 SES 过孔数 > 0、drc.json 未连接=0、物理违例=0，且 render_3d_top/bottom.png 与 board.glb 时间戳晚于最新 PCB"
+      ],
+      "donts": [
+        "严禁在 Specctra DSN 中对 Inner1/Inner2/BottomLayer 施加整板 (keepout ...) 或 (wire_keepout ...) 导致 Freerouting v2.6 封死通孔",
+        "严禁在 Type-C 16P 穿孔壳脚正下方背面摆放 0603/0402 器件"
+      ],
+      "verification_checklist": [
+        "确认 DSN 使用 (layer Inner1 (type power)) + (plane \"GND\" ...) 保护 L2 地平面，且 SES 过孔数 > 0",
+        "确认 drc.json 中 violations_count == 0 且 unconnected_count == 0",
+        "确认 2D/3D 正反图与 GLB 均为本次改板最新时间戳且目视无异常"
+      ],
+      "source": "bench_6306_eco_forensic_audit",
+      "enabled": true,
+      "created_at": "2026-12-08"
+    }
+  ]
+}

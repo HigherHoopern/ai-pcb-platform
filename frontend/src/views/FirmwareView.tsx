@@ -14,11 +14,15 @@ import {
   FilePlus2,
   Trash2,
   PackagePlus,
+  Cpu,
+  AlertCircle,
+  Terminal,
 } from 'lucide-react';
 import { useStudioStore } from '@/store/useStudioStore';
 import { FirmwareSimulatorPanel } from '@/components/firmware/FirmwareSimulatorPanel';
+import { PyocdDebugPanel } from '@/components/firmware/PyocdDebugPanel';
 import { apiFetch } from '@/lib/apiClient';
-import { FirmwareFileItem, ProjectDetail } from '@/types/api';
+import { CompilerDiagnosticItem, CompilerDiagnosticsPayload, FirmwareFileItem, ProjectDetail } from '@/types/api';
 
 function getFileKey(f: FirmwareFileItem): string {
   return f.abs_path || f.path || f.rel_path || f.name;
@@ -39,6 +43,7 @@ export function FirmwareView() {
   const triggerCrossProbe = useStudioStore((s) => s.triggerCrossProbe);
   const setActiveDetail = useStudioStore((s) => s.setActiveDetail);
   const refreshActiveDetail = useStudioStore((s) => s.refreshActiveDetail);
+  const setActiveTab = useStudioStore((s) => s.setActiveTab);
   const setCopilotOpen = useStudioStore((s) => s.setCopilotOpen);
   const setCopilotDraft = useStudioStore((s) => s.setCopilotDraft);
   const pushToast = useStudioStore((s) => s.pushToast);
@@ -49,9 +54,13 @@ export function FirmwareView() {
   const [loadingFile, setLoadingFile] = useState(false);
   const [busyAction, setBusyAction] = useState('');
   const [buildLog, setBuildLog] = useState('');
+  const [buildDiagnostics, setBuildDiagnostics] = useState<CompilerDiagnosticsPayload | null>(null);
+  const [showRawBuildLog, setShowRawBuildLog] = useState(true);
   const [showSim, setShowSim] = useState(false);
   const [showPioPanel, setShowPioPanel] = useState(false);
+  const [showPyocdPanel, setShowPyocdPanel] = useState(false);
   const [pioLibInput, setPioLibInput] = useState('');
+  const [pendingJump, setPendingJump] = useState<{ line: number; column?: number | null } | null>(null);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -123,27 +132,82 @@ export function FirmwareView() {
     }
   }, [crossProbe, files, selectedFile, code]);
 
+  // Execute pending file:line jump once file content is loaded in the editor
+  useEffect(() => {
+    if (!pendingJump || loadingFile || !textareaRef.current) return;
+    const lines = code.split('\n');
+    const targetLine = Math.max(1, Math.min(pendingJump.line, lines.length));
+    let offset = 0;
+    for (let i = 0; i < targetLine - 1; i++) {
+      offset += lines[i].length + 1;
+    }
+    const lineLen = lines[targetLine - 1]?.length ?? 0;
+    const colOffset = pendingJump.column ? Math.max(0, Math.min(pendingJump.column - 1, lineLen)) : 0;
+    const startPos = offset + colOffset;
+    const endPos = offset + lineLen;
+    const ta = textareaRef.current;
+    ta.focus();
+    ta.setSelectionRange(startPos, Math.max(startPos, endPos));
+    // Scroll textarea smoothly to target line (line-height ~20px from leading-5)
+    ta.scrollTop = Math.max(0, (targetLine - 4) * 20);
+    setPendingJump(null);
+  }, [pendingJump, loadingFile, code]);
+
+  const handleJumpToDiagnostic = (diag: CompilerDiagnosticItem) => {
+    const rawTarget = (diag.firmware_rel_path || diag.file || '').replace(/\\/g, '/').replace(/^firmware\//, '');
+    const baseName = diag.filename || rawTarget.split('/').pop() || '';
+    const matched =
+      files.find((f) => {
+        const rel = (f.rel_path || '').replace(/\\/g, '/').replace(/^firmware\//, '');
+        return rel === rawTarget || (rawTarget && rel.endsWith(`/${rawTarget}`));
+      }) ||
+      files.find((f) => f.name === baseName);
+
+    if (matched) {
+      const targetKey = getFileKey(matched);
+      if (selectedFile !== targetKey) {
+        setSelectedFile(targetKey);
+      }
+      if (diag.line && diag.line > 0) {
+        setPendingJump({ line: diag.line, column: diag.column });
+      }
+    } else if (rawTarget) {
+      pushToast(`未在固件文件树中找到 ${rawTarget}`, 'warn');
+    }
+  };
+
+  const handleAskVirgilFixDiagnostics = () => {
+    if (!buildDiagnostics) return;
+    const snippet =
+      buildDiagnostics.fix_prompt_snippet ||
+      `请帮我修复以下固件编译报错（${buildDiagnostics.error_count} Error / ${buildDiagnostics.warning_count} Warning）：\n${buildLog.slice(-2000)}`;
+    setCopilotDraft(snippet);
+    setCopilotOpen(true);
+  };
+
   const lineCount = useMemo(() => Math.max(1, code.split('\n').length), [code]);
 
   const handleSave = async (andCompile = false) => {
     if (!selectedFile || !activeProjectDir) return;
     setBusyAction(andCompile ? '保存并编译中' : '保存中');
     try {
-      const res = await apiFetch<{ success?: boolean; build?: { log?: string }; error?: string }>(
-        '/api/projects/save_source',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            project_dir: activeProjectDir,
-            path: selectedFile,
-            content: code,
-            auto_compile: andCompile,
-          }),
-        },
-      );
+      const res = await apiFetch<{
+        success?: boolean;
+        build?: { log?: string; diagnostics?: CompilerDiagnosticsPayload };
+        error?: string;
+      }>('/api/projects/save_source', {
+        method: 'POST',
+        body: JSON.stringify({
+          project_dir: activeProjectDir,
+          path: selectedFile,
+          content: code,
+          auto_compile: andCompile,
+        }),
+      });
       if (res.success) {
         setDirty(false);
         if (res.build?.log) setBuildLog(res.build.log);
+        if (res.build?.diagnostics) setBuildDiagnostics(res.build.diagnostics);
         pushToast(andCompile ? '源码已保存并触发编译校验' : '源码已保存', 'success');
         if (andCompile) await refreshActiveDetail();
       } else {
@@ -162,7 +226,14 @@ export function FirmwareView() {
     try {
       const res = await apiFetch<{
         success?: boolean;
-        build?: { success?: boolean; log?: string; error?: string; engine_used?: string };
+        build?: {
+          success?: boolean;
+          log?: string;
+          compiler_output?: string;
+          error?: string;
+          engine_used?: string;
+          diagnostics?: CompilerDiagnosticsPayload;
+        };
         detail?: ProjectDetail;
       }>('/api/firmware/pio_build', {
         method: 'POST',
@@ -170,11 +241,18 @@ export function FirmwareView() {
       });
       if (res.detail) setActiveDetail(res.detail);
       else await refreshActiveDetail();
-      setBuildLog(res.build?.log || res.build?.error || (res.success ? '编译成功' : '编译未通过'));
+      const rawOut = res.build?.log || res.build?.compiler_output || res.build?.error || (res.success ? '编译成功' : '编译未通过');
+      setBuildLog(rawOut);
+      if (res.build?.diagnostics) {
+        setBuildDiagnostics(res.build.diagnostics);
+        if (res.build.diagnostics.error_count > 0) {
+          setShowRawBuildLog(false);
+        }
+      }
       pushToast(
         res.success
           ? `固件编译成功 (${res.build?.engine_used || 'GCC/PlatformIO'})`
-          : res.build?.error || '编译存在告警或环境缺失，请查看下方日志',
+          : res.build?.diagnostics?.summary || res.build?.error || '编译存在告警或错误，请查看结构化诊断',
         res.success ? 'success' : 'warn',
       );
     } catch (e) {
@@ -188,16 +266,19 @@ export function FirmwareView() {
     if (!activeProjectDir) return;
     setBusyAction('正在生成完整 C99 固件骨架');
     try {
-      const res = await apiFetch<{ success?: boolean; detail?: ProjectDetail; build?: { log?: string }; error?: string }>(
-        '/api/scaffold/firmware',
-        {
-          method: 'POST',
-          body: JSON.stringify({ project_dir: activeProjectDir, overwrite: true }),
-        },
-      );
+      const res = await apiFetch<{
+        success?: boolean;
+        detail?: ProjectDetail;
+        build?: { log?: string; diagnostics?: CompilerDiagnosticsPayload };
+        error?: string;
+      }>('/api/scaffold/firmware', {
+        method: 'POST',
+        body: JSON.stringify({ project_dir: activeProjectDir, overwrite: true }),
+      });
       if (res.detail) setActiveDetail(res.detail);
       else await refreshActiveDetail();
       if (res.build?.log) setBuildLog(res.build.log);
+      if (res.build?.diagnostics) setBuildDiagnostics(res.build.diagnostics);
       pushToast('已按当前 MCU 架构重新生成全套 C99 驱动骨架与状态机工程', 'success');
     } catch (e) {
       pushToast(e instanceof Error ? e.message : '生成骨架失败', 'error');
@@ -318,8 +399,69 @@ export function FirmwareView() {
     return <div className="p-10 text-center text-xs text-[var(--ink-muted)]">请先选择或新建一个工程</div>;
   }
 
+  const pinCount = detail.pinout?.length ?? 0;
+  const hasPcb = Boolean(
+    detail.hardware?.primary_pcb ||
+      detail.hardware?.primary_eprj3 ||
+      (detail.hardware?.pcb_files?.length ?? 0) > 0,
+  );
+  const hasSch = Boolean((detail.hardware?.sch_files?.length ?? 0) > 0);
+  const hwConfirmedReady = hasPcb || hasSch || pinCount > 0;
+
   return (
     <div className="h-full flex flex-col p-4 gap-3 text-xs">
+      {/* Hardware-to-Firmware Stage Handoff Banner */}
+      <div
+        className={`shrink-0 rounded-xl border px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 ${
+          hwConfirmedReady
+            ? 'border-emerald-500/30 bg-[var(--status-ok-bg)]/35'
+            : 'border-amber-500/35 bg-[var(--status-warn-bg)]/40'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2 min-w-0">
+          {hwConfirmedReady ? (
+            <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" aria-hidden="true" />
+          ) : (
+            <AlertTriangle className="w-4 h-4 text-amber-500 shrink-0" aria-hidden="true" />
+          )}
+          <span className="font-semibold text-[var(--ink-primary)]">
+            {hwConfirmedReady
+              ? `硬件契约已就绪（${detail.spec?.mcu?.model || 'MCU'} · ${pinCount} 引脚${hasPcb ? ' · PCB 已生成' : ''}）`
+              : '尚未检测到已确认的硬件引脚与原理图'}
+          </span>
+          <span className="text-[11px] text-[var(--ink-secondary)]">
+            {hwConfirmedReady
+              ? '本工作台与 PCB 设计完全隔离，基于已确认硬件与 bsp_pinout.h 独立编写/编译/烧录 C99 程序（绝不改动 PCB 文件）'
+              : '建议先在「原理图与 PCB」完成并确认硬件设计，再回来自动绑定引脚编写 C 语言嵌入式程序'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {!hwConfirmedReady && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('pcb')}
+              className="px-2.5 h-7 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-[11px] font-medium text-[var(--ink-primary)] cursor-pointer"
+            >
+              先去确认硬件 PCB
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setCopilotDraft(
+                '请基于当前已确认的硬件规格（spec.json / schematic_ir.json）与 bsp_pinout.h 引脚定义，设计完整的嵌入式 C99 外设驱动与状态机主程序，并通过 ARM-GCC 0 Error / 0 Warning 编译验真。',
+              );
+              setCopilotOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 h-7 rounded-lg bg-[var(--brand-soft)] border border-[var(--brand-primary)]/40 text-[var(--brand-ink)] hover:bg-[var(--brand-primary)] hover:text-white font-semibold transition cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>维吉尔设计 C 固件</span>
+          </button>
+        </div>
+      </div>
+
       {/* Compact Single-Row Firmware Toolbar */}
       <div
         role="toolbar"
@@ -327,7 +469,7 @@ export function FirmwareView() {
         className="shrink-0 rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
       >
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-semibold text-[var(--ink-primary)]">嵌入式固件工坊</span>
+          <span className="font-semibold text-[var(--ink-primary)]">固件设计</span>
           <span className="px-2 py-0.5 rounded-md bg-[var(--brand-soft)] text-[var(--brand-ink)] font-mono-code text-[11px] font-semibold">
             {detail.spec?.mcu?.model || 'MCU'} · {fw?.mcu_arch || 'C99'}
           </span>
@@ -347,6 +489,20 @@ export function FirmwareView() {
           >
             {busyAction ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Hammer className="w-3.5 h-3.5" aria-hidden="true" />}
             <span>{busyAction || '多架构编译构建'}</span>
+          </button>
+
+          <button
+            type="button"
+            aria-pressed={showPyocdPanel}
+            onClick={() => setShowPyocdPanel((v) => !v)}
+            className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-lg border font-medium cursor-pointer ${
+              showPyocdPanel
+                ? 'border-[var(--brand-primary)] bg-[var(--brand-soft)] text-[var(--brand-ink)]'
+                : 'border-[var(--border-hairline)] bg-[var(--surface-panel)] text-[var(--ink-primary)]'
+            }`}
+          >
+            <Cpu className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
+            pyOCD 烧录 / 调试
           </button>
 
           <button
@@ -499,6 +655,14 @@ export function FirmwareView() {
         </div>
       )}
 
+      {/* Optional Cross-Platform pyOCD Flash & Live SWD Debug Panel */}
+      {showPyocdPanel && (
+        <PyocdDebugPanel
+          projectDir={activeProjectDir}
+          onClose={() => setShowPyocdPanel(false)}
+        />
+      )}
+
       {/* Optional Logic Analyzer / Simulator */}
       {showSim && (
         <FirmwareSimulatorPanel
@@ -637,7 +801,115 @@ export function FirmwareView() {
             )}
           </div>
 
-          {buildLog && (
+          {/* Structured Compiler & Linker Diagnostics Panel */}
+          {buildDiagnostics && (
+            <div className="border-t border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3.5 py-2.5 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                  <span className="font-semibold text-[var(--ink-primary)]">结构化编译诊断</span>
+                  {buildDiagnostics.error_count === 0 && buildDiagnostics.warning_count === 0 ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--status-ok-bg)] text-[var(--status-ok-ink)] font-semibold">
+                      <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                      0 Error · 0 Warning
+                    </span>
+                  ) : (
+                    <>
+                      {buildDiagnostics.error_count > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--status-err-bg)] text-[var(--status-err-ink)] font-semibold">
+                          <AlertCircle className="w-3 h-3" aria-hidden="true" />
+                          {buildDiagnostics.error_count} Error
+                        </span>
+                      )}
+                      {buildDiagnostics.warning_count > 0 && (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[var(--status-warn-bg)] text-[var(--status-warn-ink)] font-semibold">
+                          <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                          {buildDiagnostics.warning_count} Warning
+                        </span>
+                      )}
+                    </>
+                  )}
+                  <span className="text-[var(--ink-muted)]">{buildDiagnostics.summary}</span>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  {(buildDiagnostics.error_count > 0 || buildDiagnostics.warning_count > 0) && (
+                    <button
+                      type="button"
+                      onClick={handleAskVirgilFixDiagnostics}
+                      className="inline-flex items-center gap-1 px-2.5 h-7 rounded-md bg-[var(--brand-soft)] text-[var(--brand-ink)] font-semibold text-[11px] cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                      让维吉尔自动修复编译报错
+                    </button>
+                  )}
+                  {buildLog && (
+                    <button
+                      type="button"
+                      onClick={() => setShowRawBuildLog((v) => !v)}
+                      className="inline-flex items-center gap-1 px-2 h-7 rounded-md border border-[var(--border-hairline)] text-[11px] text-[var(--ink-secondary)] hover:bg-[var(--surface-subtle)] cursor-pointer"
+                    >
+                      <Terminal className="w-3 h-3" aria-hidden="true" />
+                      {showRawBuildLog ? '隐藏原始日志' : '展开原始日志'}
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {(buildDiagnostics.errors.length > 0 || buildDiagnostics.warnings.length > 0) && (
+                <div className="max-h-44 overflow-y-auto space-y-1.5 pr-0.5">
+                  {[...buildDiagnostics.errors, ...buildDiagnostics.warnings].slice(0, 30).map((item, idx) => {
+                    const isErr = item.severity === 'error';
+                    const locLabel = item.file
+                      ? `${item.firmware_rel_path || item.file}${item.line ? `:${item.line}` : ''}${item.column ? `:${item.column}` : ''}`
+                      : '<linker>';
+                    return (
+                      <div
+                        key={`${item.code}-${locLabel}-${idx}`}
+                        className={`rounded-lg border px-2.5 py-1.5 text-[11px] space-y-1 ${
+                          isErr
+                            ? 'border-rose-500/35 bg-[var(--status-err-bg)]/40'
+                            : 'border-amber-500/35 bg-[var(--status-warn-bg)]/35'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                            <span
+                              className={`px-1.5 py-0.5 rounded font-mono-code text-[10px] font-bold uppercase ${
+                                isErr
+                                  ? 'bg-rose-500/20 text-[var(--status-err-ink)]'
+                                  : 'bg-amber-500/20 text-[var(--status-warn-ink)]'
+                              }`}
+                            >
+                              {item.severity}
+                            </span>
+                            <span className="font-mono-code text-[10px] text-[var(--ink-muted)]">{item.code}</span>
+                            {item.file ? (
+                              <button
+                                type="button"
+                                onClick={() => handleJumpToDiagnostic(item)}
+                                title="点击跳转到对应源文件行号"
+                                className="font-mono-code text-[11px] text-[var(--brand-ink)] hover:underline cursor-pointer truncate"
+                              >
+                                {locLabel}
+                              </button>
+                            ) : (
+                              <span className="font-mono-code text-[11px] text-[var(--ink-muted)]">{locLabel}</span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="font-mono-code text-[var(--ink-primary)] break-all">{item.message}</div>
+                        {item.suggested_fix && (
+                          <div className="text-[var(--ink-secondary)]">💡 {item.suggested_fix}</div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {buildLog && (!buildDiagnostics || showRawBuildLog) && (
             <div className="border-t border-slate-800 bg-[#070b14] text-slate-300 px-3.5 py-2 max-h-32 overflow-y-auto font-mono-code text-[11px] whitespace-pre-wrap">
               {buildLog}
             </div>

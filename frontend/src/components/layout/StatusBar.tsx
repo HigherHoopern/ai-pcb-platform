@@ -1,28 +1,30 @@
-import { Cpu, CheckCircle2, AlertTriangle, Sparkles } from 'lucide-react';
+import { Layers, CheckCircle2, AlertTriangle, Factory, Crown, Zap } from 'lucide-react';
 import { useStudioStore } from '@/store/useStudioStore';
-import { sanitizeModelDisplay } from '@/lib/format';
 
 export function StatusBar() {
+  const user = useStudioStore((s) => s.user);
   const detail = useStudioStore((s) => s.activeDetail);
-  const preflight = useStudioStore((s) => s.preflight);
+  const billingOverview = useStudioStore((s) => s.billingOverview);
+  const tianboQuota = useStudioStore((s) => s.tianboQuota);
   const setActiveTab = useStudioStore((s) => s.setActiveTab);
 
-  const pinCount = detail?.pinout?.length ?? 0;
+  const layers = detail?.spec?.mechanical?.layers ?? 2;
   const drcErr = (detail?.hardware?.drc?.violations_count ?? 0) + (detail?.hardware?.drc?.unconnected_count ?? 0);
-  const unbound = detail?.firmware?.pin_coverage?.unbound ?? 0;
-  const mem = detail?.firmware?.memory_usage;
-  const mcu = detail?.spec?.mcu?.model || '--';
-  const modelName = sanitizeModelDisplay(preflight?.active_llm?.model || preflight?.active_llm?.provider_name);
+  const sub = billingOverview?.subscription;
+  const isPro = (sub?.plan_tier || user?.plan_tier) === 'pro';
+  const fabRem = tianboQuota?.remaining_count ?? 5;
+  const fabLim = tianboQuota?.monthly_limit ?? 5;
 
   return (
     <footer className="h-7 shrink-0 w-full border-t border-[var(--border-hairline)] bg-[var(--surface-panel)] px-3 flex items-center justify-between gap-4 text-[11px] text-[var(--ink-muted)] select-none overflow-hidden">
-      <div className="flex items-center gap-3 min-w-0 overflow-hidden">
+      <div className="flex items-center gap-3 min-w-0">
         <button
           type="button"
           onClick={() => setActiveTab('spec')}
-          className="hover:text-[var(--ink-primary)] truncate cursor-pointer"
+          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)] cursor-pointer font-mono-code"
         >
-          引脚定义 ({pinCount})
+          <Layers className="w-3 h-3 text-sky-500" aria-hidden="true" />
+          <span>{layers}层</span>
         </button>
 
         <button
@@ -37,43 +39,33 @@ export function StatusBar() {
           ) : (
             <AlertTriangle className="w-3 h-3" aria-hidden="true" />
           )}
-          <span>{drcErr} 项 DRC</span>
+          <span>{drcErr} DRC</span>
         </button>
-
-        {unbound > 0 && (
-          <button
-            type="button"
-            onClick={() => setActiveTab('firmware')}
-            className="hidden sm:inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 shrink-0 cursor-pointer"
-          >
-            <AlertTriangle className="w-3 h-3" aria-hidden="true" />
-            <span>{unbound} 个引脚待写驱动</span>
-          </button>
-        )}
-
-        {mem && mem.flash_pct !== undefined && (
-          <span className="hidden md:inline font-mono-code truncate">
-            Flash {mem.flash_pct}% · RAM {mem.ram_pct ?? 0}%
-          </span>
-        )}
       </div>
 
       <div className="flex items-center gap-3 shrink-0">
         <button
           type="button"
-          onClick={() => setActiveTab('spec')}
-          className="inline-flex items-center gap-1 font-mono-code hover:text-[var(--ink-primary)] cursor-pointer"
+          onClick={() => setActiveTab('fab')}
+          className="hidden sm:inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 hover:underline cursor-pointer"
         >
-          <Cpu className="w-3 h-3 text-[var(--brand-primary)]" aria-hidden="true" />
-          <span className="truncate max-w-[140px]">{mcu}</span>
+          <Factory className="w-3 h-3" aria-hidden="true" />
+          <span>打板 {fabRem}/{fabLim}</span>
         </button>
+
         <button
           type="button"
-          onClick={() => setActiveTab('settings')}
-          className="hidden sm:inline-flex items-center gap-1 hover:text-[var(--ink-primary)] cursor-pointer"
+          onClick={() => setActiveTab('billing')}
+          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)] cursor-pointer font-mono-code"
         >
-          <Sparkles className="w-3 h-3 text-[var(--brand-primary)]" aria-hidden="true" />
-          <span className="truncate max-w-[150px]">{modelName}</span>
+          {isPro ? (
+            <Crown className="w-3 h-3 text-amber-500" aria-hidden="true" />
+          ) : (
+            <Zap className="w-3 h-3 text-sky-500" aria-hidden="true" />
+          )}
+          <span>
+            {sub ? `${sub.used_tokens_display}/${sub.included_tokens_display}` : '0/1.000B'}
+          </span>
         </button>
       </div>
     </footer>

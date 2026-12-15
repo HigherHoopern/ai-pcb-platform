@@ -376,16 +376,11 @@ export function SkillsView() {
     <div className="max-w-7xl mx-auto p-4 sm:p-5 space-y-4 text-xs">
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-base font-bold text-[var(--ink-primary)]">规范库与知识蒸馏（Skill 中心）</h1>
-            <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand-ink)] font-mono-code text-[11px] font-semibold">
-              已启用 {installed.filter((s) => s.enabled !== false).length}/{installed.length}
-            </span>
-          </div>
-          <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-            把 PDF 手册、芯片 Datasheet、Word/Excel/Markdown 资料一键蒸馏成结构化 Skill，自动注入 AI 原理图、PCB 与固件协同设计
-          </p>
+        <div className="flex items-center gap-2">
+          <h1 className="text-base font-bold text-[var(--ink-primary)]">设计规范</h1>
+          <span className="px-2 py-0.5 rounded-full bg-[var(--brand-soft)] text-[var(--brand-ink)] font-mono-code text-[11px] font-semibold">
+            {installed.filter((s) => s.enabled !== false).length}/{installed.length}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -396,7 +391,7 @@ export function SkillsView() {
             className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white font-semibold cursor-pointer"
           >
             <Upload className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>资料蒸馏成 Skill</span>
+            <span>资料蒸馏</span>
             {distillPanelOpen ? <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" /> : <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />}
           </button>
 
@@ -407,7 +402,7 @@ export function SkillsView() {
             className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] text-[var(--ink-primary)] font-medium cursor-pointer"
           >
             <Link2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>从 GitHub / URL 导入</span>
+            <span>URL 导入</span>
           </button>
 
           <button
@@ -421,7 +416,7 @@ export function SkillsView() {
         </div>
       </div>
 
-      {/* Knowledge-to-Skill Distiller Card (Directly Visible!) */}
+      {/* Knowledge-to-Skill Distiller Card */}
       {distillPanelOpen && (
         <div className="rounded-xl border border-[var(--brand-primary)]/35 bg-[var(--surface-panel)] p-4 space-y-3 shadow-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -429,14 +424,7 @@ export function SkillsView() {
               <span className="w-7 h-7 rounded-lg bg-[var(--brand-soft)] text-[var(--brand-ink)] flex items-center justify-center">
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
               </span>
-              <div>
-                <div className="font-semibold text-[var(--ink-primary)]">
-                  资料蒸馏引擎（Knowledge-to-Skill Distiller）
-                </div>
-                <div className="text-[11px] text-[var(--ink-muted)]">
-                  上传 PDF（支持带书签目录全书）/ Word / Excel / Markdown / TXT，自动萃取 <code className="font-mono-code">SKILL.md</code> + <code className="font-mono-code">cheatsheet.md</code> + <code className="font-mono-code">patterns.md</code>
-                </div>
-              </div>
+              <div className="font-semibold text-[var(--ink-primary)]">资料蒸馏</div>
             </div>
             {distilling && (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--brand-soft)] text-[var(--brand-ink)] font-mono-code text-[11px] font-semibold">

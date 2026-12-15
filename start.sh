@@ -1,65 +1,86 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# AI-PCB Platform (Vulcan Studio) 本地一键启动脚本 (start.sh)
+# TurboPCB 前后端一键启动脚本 (start.sh)
 # 特性：
-#   1. 优先使用项目独立虚拟环境 (.venv)；若不存在则自动新建并安装全部依赖
-#   2. 自动隔离外部终端残留的其他项目 VIRTUAL_ENV，彻底杜绝串环境报错
-#   3. 自动检查并初始化前端依赖 (frontend/node_modules) 及构建产物 (frontend/dist)
-#   4. 纯本地运行前后端，绝不启动任何 Docker 容器
+#   1. 严格在项目独立 Python 3 虚拟环境 (.venv) 中运行后端（不存在则自动创建并装齐依赖）
+#   2. 自动隔离外部终端残留的其他虚拟环境 (VIRTUAL_ENV)，避免串环境报错
+#   3. 默认一键同时启动：
+#        - 后端云端核心服务 (FastAPI + Uvicorn + WSS，运行于 Python3 .venv -> 127.0.0.1:18960)
+#        - 前端独立工作台服务 (React 19 + Vite，支持 API/WSS 代理 -> 127.0.0.1:15160)
+#   4. 自动加载根目录 .env 密钥配置（DeepSeek / Kimi / Qwen / Gemini / Opus / 天博 Webhook）
+#   5. 纯本地运行前后端，不启动任何 Docker 容器
+#
 # 用法：
-#   ./start.sh          启动前后端一体化本地工作台 (http://127.0.0.1:8989)
-#   ./start.sh --dev    同时启动后端 (8989) + 前端 Vite 热更新服务 (5173)
+#   ./start.sh              一键启动前后端分离本地服务 (前端 15160 + 后端 18960)
+#   ./start.sh --prod       单端口构建托管模式（打包 frontend/dist 并仅由 18960 托管）
+#   ./start.sh --reinstall  强制重新同步 Python 3 虚拟环境与前端依赖
+#   NO_BROWSER=1 ./start.sh 启动时不自动打开系统浏览器
 # ==============================================================================
 
 set -euo pipefail
 
-# 获取脚本所在绝对路径
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 VENV_DIR="${SCRIPT_DIR}/.venv"
 VENV_PYTHON="${VENV_DIR}/bin/python"
 VENV_PIP="${VENV_DIR}/bin/pip"
 REQ_FILE="${SCRIPT_DIR}/requirements.txt"
 REQ_STAMP="${VENV_DIR}/.requirements.sha256"
+ENV_FILE="${SCRIPT_DIR}/.env"
 
 FRONTEND_DIR="${SCRIPT_DIR}/frontend"
 FRONTEND_DIST_INDEX="${FRONTEND_DIR}/dist/index.html"
+ADMIN_DIST_HTML="${FRONTEND_DIR}/dist-admin/admin.html"
 PID_FILE="${SCRIPT_DIR}/.server.pid"
 FE_PID_FILE="${SCRIPT_DIR}/.frontend.pid"
 LOG_FILE="${SCRIPT_DIR}/server.log"
 FE_LOG_FILE="${SCRIPT_DIR}/frontend.log"
 
-PORT=8989
-FE_PORT=5173
-HOST="127.0.0.1"
-URL="http://${HOST}:${PORT}"
-FE_URL="http://${HOST}:${FE_PORT}"
+HOST="${TURBOPCB_HOST:-127.0.0.1}"
+PORT="${TURBOPCB_BACKEND_PORT:-18960}"
+FE_PORT="${TURBOPCB_FRONTEND_PORT:-15160}"
+export TURBOPCB_HOST="${HOST}"
+export TURBOPCB_BACKEND_PORT="${PORT}"
+export TURBOPCB_FRONTEND_PORT="${FE_PORT}"
+BACKEND_URL="http://${HOST}:${PORT}"
+FRONTEND_URL="http://${HOST}:${FE_PORT}"
 
-DEV_MODE=0
+# 默认启动前后端双服务；传入 --prod 时改为单端口生产托管
+SEPARATE_FRONTEND=1
 FORCE_REINSTALL=0
 for arg in "$@"; do
     case "${arg}" in
+        --prod|--single)
+            SEPARATE_FRONTEND=0
+            ;;
         --dev|-d)
-            DEV_MODE=1
+            SEPARATE_FRONTEND=1
             ;;
         --reinstall)
             FORCE_REINSTALL=1
             ;;
+        -h|--help)
+            sed -n '2,20p' "$0"
+            exit 0
+            ;;
     esac
 done
 
-# ANSI 颜色输出
 GREEN="\033[92m"
 CYAN="\033[96m"
 YELLOW="\033[93m"
 RED="\033[91m"
 RESET="\033[0m"
 
-echo -e "\n${CYAN}======================================================${RESET}"
-echo -e "${CYAN}        AI-PCB Platform 本地虚拟环境启动管理器        ${RESET}"
-echo -e "${CYAN}======================================================${RESET}"
-echo -e "  [*] 运行模式: 纯本地进程（不启动 Docker 容器）"
+echo -e "\n${CYAN}==============================================================${RESET}"
+echo -e "${CYAN}   TurboPCB 通用 PCB 设计平台 — 前后端一键启动 (Python3 venv)   ${RESET}"
+echo -e "${CYAN}==============================================================${RESET}"
+if [ "${SEPARATE_FRONTEND}" -eq 1 ]; then
+    echo -e "  [*] 运行模式: 前后端分离双进程 (后端 ${PORT} [Python3 .venv] + 前端 ${FE_PORT} [Vite])"
+else
+    echo -e "  [*] 运行模式: 单端口生产托管 (后端 ${PORT} [Python3 .venv] 托管 frontend/dist)"
+fi
 
-# 补充常见本地工具路径（兼容 Finder 双击或非交互式 shell）
+# 补充常见工具目录（兼容非交互式 Shell / 桌面快捷启动）
 for extra_path in \
     "${HOME}/.local/bin" \
     "${HOME}/Library/pnpm" \
@@ -76,12 +97,20 @@ if [ -d "${HOME}/.nvm/versions/node" ]; then
     fi
 fi
 
+# 加载根目录 .env 环境变量（若存在）
+if [ -f "${ENV_FILE}" ]; then
+    set -a
+    # shellcheck disable=SC1090
+    source "${ENV_FILE}" 2>/dev/null || true
+    set +a
+    echo -e "  [${GREEN}✓ OK${RESET}] 已加载环境配置文件: .env"
+fi
+
 # ------------------------------------------------------------------------------
-# 1. 隔离外部其他项目的虚拟环境，准备并激活本项目独立 .venv
+# 1. 隔离外部虚拟环境并准备/激活本项目独立 Python 3 虚拟环境 (.venv)
 # ------------------------------------------------------------------------------
 if [ -n "${VIRTUAL_ENV:-}" ] && [ "${VIRTUAL_ENV}" != "${VENV_DIR}" ]; then
-    echo -e "  [${YELLOW}! INFO${RESET}] 检测到外部终端激活了其他虚拟环境 (${VIRTUAL_ENV})，已自动隔离并切换至本项目 .venv"
-    # 从 PATH 中剥离外部虚拟环境 bin 目录
+    echo -e "  [${YELLOW}! INFO${RESET}] 检测到外部虚拟环境 (${VIRTUAL_ENV})，已隔离并切换至本项目 .venv"
     EXT_BIN="${VIRTUAL_ENV}/bin"
     PATH=":${PATH}:"
     PATH="${PATH//:${EXT_BIN}:/:}"
@@ -91,7 +120,7 @@ if [ -n "${VIRTUAL_ENV:-}" ] && [ "${VIRTUAL_ENV}" != "${VENV_DIR}" ]; then
     unset VIRTUAL_ENV
 fi
 
-pick_base_python() {
+pick_base_python3() {
     local cand
     for cand in \
         "/opt/miniconda3/bin/python3" \
@@ -101,7 +130,7 @@ pick_base_python() {
         "$(command -v python3 2>/dev/null || true)" \
         "/usr/bin/python3"; do
         if [ -n "${cand}" ] && [ -x "${cand}" ]; then
-            if "${cand}" -c "import sys; assert sys.version_info >= (3, 9)" >/dev/null 2>&1; then
+            if "${cand}" -c "import sys; assert sys.version_info >= (3, 10)" >/dev/null 2>&1; then
                 echo "${cand}"
                 return 0
             fi
@@ -111,25 +140,25 @@ pick_base_python() {
 }
 
 if [ ! -x "${VENV_PYTHON}" ]; then
-    echo -e "  [*] 未检测到本项目虚拟环境 (.venv)，正在新建虚拟环境..."
-    BASE_PYTHON="$(pick_base_python || true)"
+    echo -e "  [*] 未检测到项目 Python 3 虚拟环境 (.venv)，正在创建..."
+    BASE_PYTHON="$(pick_base_python3 || true)"
     if [ -z "${BASE_PYTHON}" ]; then
-        echo -e "  [${RED}✗ ERROR${RESET}] 未找到 Python 3.9+ 基础解释器，请先安装 Python！"
+        echo -e "  [${RED}✗ ERROR${RESET}] 未找到 Python 3.10+ 解释器，请先安装 Python 3！"
         exit 1
     fi
-    echo -e "  [*] 使用基础解释器创建独立虚拟环境: ${BASE_PYTHON} -> ${VENV_DIR}"
+    echo -e "  [*] 创建虚拟环境: ${BASE_PYTHON} -m venv ${VENV_DIR}"
     "${BASE_PYTHON}" -m venv "${VENV_DIR}"
-    echo -e "  [${GREEN}✓ OK${RESET}] 项目独立虚拟环境 (.venv) 创建完成！"
+    echo -e "  [${GREEN}✓ OK${RESET}] Python 3 独立虚拟环境 (.venv) 创建完成"
 else
-    echo -e "  [${GREEN}✓ OK${RESET}] 检测到项目虚拟环境: ${VENV_DIR}"
+    VENV_PY_VER="$("${VENV_PYTHON}" --version 2>&1 || true)"
+    echo -e "  [${GREEN}✓ OK${RESET}] 已定位项目 Python 3 虚拟环境: ${VENV_DIR} (${VENV_PY_VER})"
 fi
 
-# 激活项目独立虚拟环境（供前后端脚本与子进程统一继承）
+# 激活项目独立 Python 3 虚拟环境
 # shellcheck disable=SC1091
 source "${VENV_DIR}/bin/activate"
 export VIRTUAL_ENV="${VENV_DIR}"
 
-# 校验/安装 Python 依赖（缺核心包、requirements.txt 变更或 --reinstall 时自动安装至本项目 .venv）
 calc_req_hash() {
     if command -v shasum >/dev/null 2>&1; then
         shasum -a 256 "${REQ_FILE}" | awk '{print $1}'
@@ -140,8 +169,26 @@ calc_req_hash() {
     fi
 }
 
+python_deps_ready() {
+    "${VENV_PYTHON}" - "${REQ_FILE}" >/dev/null 2>&1 <<'PYDEPS'
+import sys
+from importlib.metadata import version
+from packaging.requirements import Requirement
+
+import fastapi, uvicorn, websockets, multipart, httpx, requests, fitz, docx, pandas, openpyxl, PIL, pycparser, sqlite3
+
+with open(sys.argv[1], encoding="utf-8") as requirements:
+    for line in requirements:
+        entry = line.partition("#")[0].strip()
+        if entry:
+            req = Requirement(entry)
+            if (not req.marker or req.marker.evaluate()) and version(req.name) not in req.specifier:
+                sys.exit(1)
+PYDEPS
+}
+
 NEED_PIP_INSTALL=${FORCE_REINSTALL}
-if ! "${VENV_PYTHON}" -c "import fastapi, uvicorn, multipart, httpx, requests, fitz, docx, pandas, openpyxl, PIL, pycparser" >/dev/null 2>&1; then
+if ! python_deps_ready; then
     NEED_PIP_INSTALL=1
 fi
 if [ -f "${REQ_FILE}" ]; then
@@ -172,35 +219,33 @@ install_python_deps() {
 }
 
 if [ "${NEED_PIP_INSTALL}" -eq 1 ] && [ -f "${REQ_FILE}" ]; then
-    # 若非强制联网重装，优先尝试从同版本宿主机基础 Python 将依赖独立克隆进 .venv/lib/（仍 100% 隔离，无需漫长下载）
     if [ "${FORCE_REINSTALL}" -eq 0 ] && [ -f "${SCRIPT_DIR}/scripts/bootstrap_venv.py" ]; then
-        BASE_PYTHON_CLONE="$(pick_base_python || true)"
+        BASE_PYTHON_CLONE="$(pick_base_python3 || true)"
         if [ -n "${BASE_PYTHON_CLONE}" ]; then
-            echo -e "  [*] 正在将基础依赖独立装入本地虚拟环境 (.venv/lib/)..."
+            echo -e "  [*] 正在快速克隆宿主机基础依赖至项目 .venv..."
             "${BASE_PYTHON_CLONE}" "${SCRIPT_DIR}/scripts/bootstrap_venv.py" "${VENV_DIR}" "${REQ_FILE}" || true
         fi
     fi
 
-    # 校验 .venv 是否已完全独立满足全部核心依赖；如有缺失（如全新机器），自动通过 uv/pip 联网补全
-    if ! "${VENV_PYTHON}" -c "import fastapi, uvicorn, multipart, httpx, requests, fitz, docx, pandas, openpyxl, PIL, pycparser, pytest" >/dev/null 2>&1 || [ "${FORCE_REINSTALL}" -eq 1 ]; then
-        echo -e "  [*] 正在项目虚拟环境 (.venv) 中联网安装/补全缺失的 Python 依赖..."
+    if ! python_deps_ready || [ "${FORCE_REINSTALL}" -eq 1 ]; then
+        echo -e "  [*] 正在项目虚拟环境 (.venv) 中安装/更新 Python 依赖..."
         if ! install_python_deps "https://pypi.tuna.tsinghua.edu.cn/simple"; then
-            echo -e "  [${YELLOW}! WARN${RESET}] 清华源安装失败，尝试阿里云镜像源..."
+            echo -e "  [${YELLOW}! WARN${RESET}] 清华源失败，切换阿里云镜像源..."
             if ! install_python_deps "https://mirrors.aliyun.com/pypi/simple"; then
-                echo -e "  [${YELLOW}! WARN${RESET}] 镜像源安装失败，回退默认 PyPI 源重试..."
+                echo -e "  [${YELLOW}! WARN${RESET}] 镜像源失败，回退官方 PyPI..."
                 install_python_deps ""
             fi
         fi
     fi
     calc_req_hash > "${REQ_STAMP}"
-    echo -e "  [${GREEN}✓ OK${RESET}] Python 独立虚拟环境依赖同步完成！"
+    echo -e "  [${GREEN}✓ OK${RESET}] Python 3 虚拟环境依赖同步完成"
 else
     [ -f "${REQ_FILE}" ] && calc_req_hash > "${REQ_STAMP}"
-    echo -e "  [${GREEN}✓ OK${RESET}] Python 独立虚拟环境核心依赖已全部就绪"
+    echo -e "  [${GREEN}✓ OK${RESET}] Python 3 虚拟环境依赖已全部就绪"
 fi
 
 # ------------------------------------------------------------------------------
-# 2. 检查前端本地独立环境 (frontend/node_modules 与 frontend/dist)
+# 2. 检查前端 Node 环境与依赖 (frontend/node_modules)
 # ------------------------------------------------------------------------------
 PKG_MGR=""
 if command -v pnpm >/dev/null 2>&1; then
@@ -210,73 +255,97 @@ elif command -v npm >/dev/null 2>&1; then
 fi
 
 if [ -d "${FRONTEND_DIR}" ] && [ -f "${FRONTEND_DIR}/package.json" ]; then
-    NEED_FE_BUILD=0
-    if [ ! -f "${FRONTEND_DIST_INDEX}" ]; then
-        NEED_FE_BUILD=1
-    elif [ -d "${FRONTEND_DIR}/src" ]; then
-        # 若 frontend/src 下有比 dist/index.html 更新的文件，自动增量重新打包
-        if find "${FRONTEND_DIR}/src" -type f -newer "${FRONTEND_DIST_INDEX}" 2>/dev/null | grep -q .; then
-            NEED_FE_BUILD=1
-        fi
-    fi
-
-    if [ "${DEV_MODE}" -eq 1 ] || [ "${NEED_FE_BUILD}" -eq 1 ]; then
-        if [ -z "${PKG_MGR}" ]; then
-            if [ ! -f "${FRONTEND_DIST_INDEX}" ]; then
-                echo -e "  [${YELLOW}! WARN${RESET}] 未检测到 pnpm/npm，前端将自动回退旧版内置静态界面"
-            fi
-        else
-            if [ ! -d "${FRONTEND_DIR}/node_modules" ]; then
-                echo -e "  [*] 未检测到前端依赖环境 (frontend/node_modules)，正在使用 ${PKG_MGR} 初始化..."
-                (
-                    cd "${FRONTEND_DIR}"
-                    npm_config_registry=https://registry.npmmirror.com "${PKG_MGR}" install
-                )
-            fi
-            if [ "${NEED_FE_BUILD}" -eq 1 ]; then
-                echo -e "  [*] 正在构建最新 React/TypeScript 前端产物 (frontend/dist)..."
-                (
-                    cd "${FRONTEND_DIR}"
-                    "${PKG_MGR}" run build
-                )
-                echo -e "  [${GREEN}✓ OK${RESET}] 前端构建完成！"
-            fi
+    if [ -z "${PKG_MGR}" ]; then
+        if [ "${SEPARATE_FRONTEND}" -eq 1 ]; then
+            echo -e "  [${YELLOW}! WARN${RESET}] 未检测到 pnpm/npm，自动切换为后端 ${PORT} 托管已构建前端模式"
+            SEPARATE_FRONTEND=0
         fi
     else
-        echo -e "  [${GREEN}✓ OK${RESET}] 前端构建产物 (frontend/dist) 已是最新"
+        if [ ! -d "${FRONTEND_DIR}/node_modules" ] || [ "${FORCE_REINSTALL}" -eq 1 ]; then
+            echo -e "  [*] 正在使用 ${PKG_MGR} 安装前端依赖 (frontend/node_modules)..."
+            (
+                cd "${FRONTEND_DIR}"
+                npm_config_registry=https://registry.npmmirror.com "${PKG_MGR}" install
+            )
+            echo -e "  [${GREEN}✓ OK${RESET}] 前端依赖安装完成"
+        fi
+
+        # 单端口 --prod 模式或尚无 dist/dist-admin 产物时，自动打包供后端端口直出
+        NEED_FE_BUILD=0
+        if [ ! -f "${FRONTEND_DIST_INDEX}" ] || [ ! -f "${ADMIN_DIST_HTML}" ]; then
+            NEED_FE_BUILD=1
+        elif [ "${SEPARATE_FRONTEND}" -eq 0 ] && [ -d "${FRONTEND_DIR}/src" ]; then
+            if find "${FRONTEND_DIR}/src" -type f -newer "${FRONTEND_DIST_INDEX}" 2>/dev/null | grep -q .; then
+                NEED_FE_BUILD=1
+            fi
+        fi
+        if [ "${NEED_FE_BUILD}" -eq 1 ]; then
+            echo -e "  [*] 正在构建前端静态产物 (frontend/dist)..."
+            (
+                cd "${FRONTEND_DIR}"
+                "${PKG_MGR}" run build
+            )
+            echo -e "  [${GREEN}✓ OK${RESET}] 前端构建完成"
+        fi
     fi
 fi
 
 # ------------------------------------------------------------------------------
-# 3. 启动后端服务（严格运行在项目 .venv 虚拟环境中）
+# 3. 启动 TurboPCB 后端服务（严格在 Python 3 .venv 中运行）
 # ------------------------------------------------------------------------------
 backend_running=0
+PID=""
 if [ -f "${PID_FILE}" ]; then
     PID="$(cat "${PID_FILE}" 2>/dev/null || true)"
     if [ -n "${PID}" ] && ps -p "${PID}" >/dev/null 2>&1; then
         backend_running=1
     fi
 fi
-
-PORT_PID="$(lsof -ti:${PORT} 2>/dev/null | head -n 1 || true)"
+PORT_PID="$(lsof -tiTCP:"${PORT}" -sTCP:LISTEN 2>/dev/null | head -n 1 || true)"
 if [ -n "${PORT_PID}" ]; then
     backend_running=1
     PID="${PORT_PID}"
 fi
 
-if [ "${backend_running}" -eq 1 ]; then
-    echo -e "  [${YELLOW}! INFO${RESET}] 后端服务已在运行中 (PID: ${PID})"
-else
-    echo -e "  [*] 正在使用项目虚拟环境 (.venv) 启动后端服务 (端口: ${PORT})..."
-    nohup "${VENV_PYTHON}" "${SCRIPT_DIR}/web/server.py" > "${LOG_FILE}" 2>&1 &
-    SERVER_PID=$!
-    echo "${SERVER_PID}" > "${PID_FILE}"
+spawn_detached() {
+    local workdir="$1"
+    local logfile="$2"
+    local pidfile="$3"
+    shift 3
+    "${VENV_PYTHON}" -c '
+import os, sys, subprocess
+workdir, logfile, pidfile = sys.argv[1], sys.argv[2], sys.argv[3]
+cmd = sys.argv[4:]
+with open(logfile, "wb") as lf:
+    proc = subprocess.Popen(
+        cmd,
+        cwd=workdir,
+        stdin=subprocess.DEVNULL,
+        stdout=lf,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+        close_fds=True,
+        env=os.environ.copy(),
+    )
+with open(pidfile, "w", encoding="utf8") as pf:
+    pf.write(str(proc.pid))
+' "${workdir}" "${logfile}" "${pidfile}" "$@"
+}
 
-    max_retries=30
-    count=0
+if [ "${backend_running}" -eq 1 ]; then
+    echo -e "  [${YELLOW}! INFO${RESET}] TurboPCB 后端已在运行中 (PID: ${PID}, 端口: ${PORT})"
+else
+    echo -e "  [*] 正在 Python 3 虚拟环境中启动后端服务 (${HOST}:${PORT})..."
+    spawn_detached "${SCRIPT_DIR}" "${LOG_FILE}" "${PID_FILE}" \
+        "${VENV_PYTHON}" -m uvicorn web.server:app \
+        --host "${HOST}" \
+        --port "${PORT}" \
+        --app-dir "${SCRIPT_DIR}"
+    SERVER_PID="$(cat "${PID_FILE}" 2>/dev/null || true)"
+
     started=0
-    while [ ${count} -lt ${max_retries} ]; do
-        if curl --noproxy '*' -fsS "${URL}/api/auth/me" >/dev/null 2>&1; then
+    for _ in $(seq 1 40); do
+        if curl --noproxy '*' -fsS "${BACKEND_URL}/api/health" >/dev/null 2>&1; then
             started=1
             break
         fi
@@ -284,53 +353,92 @@ else
             break
         fi
         sleep 0.5
-        count=$((count + 1))
     done
 
     if [ "${started}" -eq 1 ]; then
-        echo -e "  [${GREEN}✓ SUCCESS${RESET}] 后端服务启动成功 (PID: ${SERVER_PID})"
+        echo -e "  [${GREEN}✓ SUCCESS${RESET}] TurboPCB 后端启动成功 (PID: ${SERVER_PID}, .venv Python)"
     else
-        echo -e "  [${RED}✗ ERROR${RESET}] 后端服务启动失败，请检查日志: ${LOG_FILE}"
-        tail -n 25 "${LOG_FILE}" || true
+        echo -e "  [${RED}✗ ERROR${RESET}] 后端服务启动失败，最近日志 (${LOG_FILE})："
+        tail -n 30 "${LOG_FILE}" || true
+        rm -f "${PID_FILE}"
         exit 1
     fi
 fi
 
 # ------------------------------------------------------------------------------
-# 4. 可选：--dev 模式下同步启动前端 Vite 热更新开发服务器
+# 4. 启动 TurboPCB 独立前端服务 (Vite + React 19, 默认端口 15160)
 # ------------------------------------------------------------------------------
-OPEN_URL="${URL}"
-if [ "${DEV_MODE}" -eq 1 ] && [ -n "${PKG_MGR}" ] && [ -d "${FRONTEND_DIR}" ]; then
+OPEN_URL="${BACKEND_URL}"
+if [ "${SEPARATE_FRONTEND}" -eq 1 ] && [ -n "${PKG_MGR}" ] && [ -d "${FRONTEND_DIR}" ]; then
     fe_running=0
-    FE_PORT_PID="$(lsof -ti:${FE_PORT} 2>/dev/null | head -n 1 || true)"
+    FE_PID=""
+    if [ -f "${FE_PID_FILE}" ]; then
+        FE_PID="$(cat "${FE_PID_FILE}" 2>/dev/null || true)"
+        if [ -n "${FE_PID}" ] && ps -p "${FE_PID}" >/dev/null 2>&1; then
+            fe_running=1
+        fi
+    fi
+    FE_PORT_PID="$(lsof -tiTCP:"${FE_PORT}" -sTCP:LISTEN 2>/dev/null | head -n 1 || true)"
     if [ -n "${FE_PORT_PID}" ]; then
         fe_running=1
-        echo -e "  [${YELLOW}! INFO${RESET}] 前端开发服务器已在运行中 (PID: ${FE_PORT_PID})"
+        FE_PID="${FE_PORT_PID}"
     fi
 
-    if [ "${fe_running}" -eq 0 ]; then
-        echo -e "  [*] 正在启动前端 Vite 热更新服务 (端口: ${FE_PORT})..."
-        (
-            cd "${FRONTEND_DIR}"
-            nohup "${PKG_MGR}" run dev -- --host "${HOST}" --port "${FE_PORT}" > "${FE_LOG_FILE}" 2>&1 &
-            echo $! > "${FE_PID_FILE}"
-        )
-        sleep 1.5
-        echo -e "  [${GREEN}✓ SUCCESS${RESET}] 前端热更新服务已启动: ${CYAN}${FE_URL}${RESET}"
+    if [ "${fe_running}" -eq 1 ]; then
+        echo -e "  [${YELLOW}! INFO${RESET}] TurboPCB 前端已在运行中 (PID: ${FE_PID}, 端口: ${FE_PORT})"
+    else
+        echo -e "  [*] 正在启动前端工作台服务 (${HOST}:${FE_PORT})..."
+        VITE_BIN="${FRONTEND_DIR}/node_modules/.bin/vite"
+        if [ -x "${VITE_BIN}" ]; then
+            spawn_detached "${FRONTEND_DIR}" "${FE_LOG_FILE}" "${FE_PID_FILE}" \
+                "${VITE_BIN}" --host "${HOST}" --port "${FE_PORT}" --strictPort
+        elif [ "${PKG_MGR}" = "pnpm" ]; then
+            spawn_detached "${FRONTEND_DIR}" "${FE_LOG_FILE}" "${FE_PID_FILE}" \
+                pnpm exec vite --host "${HOST}" --port "${FE_PORT}" --strictPort
+        else
+            spawn_detached "${FRONTEND_DIR}" "${FE_LOG_FILE}" "${FE_PID_FILE}" \
+                npm run dev -- --host "${HOST}" --port "${FE_PORT}" --strictPort
+        fi
+        FE_PID="$(cat "${FE_PID_FILE}" 2>/dev/null || true)"
+
+        fe_started=0
+        for _ in $(seq 1 30); do
+            if curl --noproxy '*' -fsS "${FRONTEND_URL}" >/dev/null 2>&1; then
+                fe_started=1
+                break
+            fi
+            if [ -n "${FE_PID}" ] && ! ps -p "${FE_PID}" >/dev/null 2>&1; then
+                break
+            fi
+            sleep 0.5
+        done
+
+        if [ "${fe_started}" -eq 1 ]; then
+            echo -e "  [${GREEN}✓ SUCCESS${RESET}] TurboPCB 前端启动成功 (PID: ${FE_PID})"
+        else
+            echo -e "  [${RED}✗ ERROR${RESET}] 前端服务启动失败，最近日志 (${FE_LOG_FILE})："
+            tail -n 30 "${FE_LOG_FILE}" || true
+            rm -f "${FE_PID_FILE}"
+            exit 1
+        fi
     fi
-    OPEN_URL="${FE_URL}"
+    OPEN_URL="${FRONTEND_URL}"
 fi
 
-echo -e "  [${GREEN}✓ READY${RESET}]   Python 虚拟环境: ${VENV_PYTHON}"
-echo -e "  [${GREEN}✓ READY${RESET}]   前后端工作台地址: ${CYAN}${URL}${RESET}"
-if [ "${DEV_MODE}" -eq 1 ]; then
-    echo -e "  [${GREEN}✓ READY${RESET}]   前端热更新地址:   ${CYAN}${FE_URL}${RESET}"
+echo -e "\n  [${GREEN}✓ READY${RESET}]   Python 3 虚拟环境: ${VENV_PYTHON}"
+if [ "${SEPARATE_FRONTEND}" -eq 1 ]; then
+    echo -e "  [${GREEN}✓ READY${RESET}]   前端工作台地址:    ${CYAN}${FRONTEND_URL}${RESET} (推荐访问)"
+    echo -e "  [${GREEN}✓ READY${RESET}]   独立管理后台:      ${CYAN}${FRONTEND_URL}/admin${RESET} (云端直出: ${BACKEND_URL}/admin)"
+    echo -e "  [${GREEN}✓ READY${RESET}]   后端 API / WSS:    ${CYAN}${BACKEND_URL}${RESET} (${BACKEND_URL}/api/health)"
+    echo -e "  [${GREEN}✓ READY${RESET}]   前端运行日志:      ${FE_LOG_FILE}"
+else
+    echo -e "  [${GREEN}✓ READY${RESET}]   一体化工作台地址:  ${CYAN}${BACKEND_URL}${RESET}"
+    echo -e "  [${GREEN}✓ READY${RESET}]   独立管理后台:      ${CYAN}${BACKEND_URL}/admin${RESET}"
 fi
-echo -e "  [${GREEN}✓ READY${RESET}]   后端运行日志:     ${LOG_FILE}"
-echo -e "\n  [💡 提示] 停止服务请执行: ${YELLOW}./stop.sh${RESET}"
-echo -e "  [💡 提示] 如需前端热更新开发模式请执行: ${YELLOW}./start.sh --dev${RESET}"
+echo -e "  [${GREEN}✓ READY${RESET}]   后端运行日志:      ${LOG_FILE}"
+echo -e "\n  [💡 停止服务] ${YELLOW}./stop.sh${RESET}"
+echo -e "  [💡 单端口模式] ${YELLOW}./start.sh --prod${RESET}"
 
-# 自动在浏览器中打开工作台（设置 NO_BROWSER=1 可跳过）
 if [ "${NO_BROWSER:-0}" != "1" ]; then
     if command -v open >/dev/null 2>&1; then
         open "${OPEN_URL}"
@@ -339,4 +447,4 @@ if [ "${NO_BROWSER:-0}" != "1" ]; then
     fi
 fi
 
-echo -e "${CYAN}======================================================${RESET}\n"
+echo -e "${CYAN}==============================================================${RESET}\n"

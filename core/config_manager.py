@@ -48,8 +48,8 @@ def get_default_settings() -> Dict[str, Any]:
             "providers": {
                 "ollama": {
                     "id": "ollama",
-                    "name": "本地 vLLM / Qwen3.8-27B (cloud-vllm-cluster.internal)",
-                    "base_url": "http://cloud-vllm-cluster.internal:8012/v1",
+                    "name": "本地 vLLM / Qwen3.8-27B (100.113.144.63:8012)",
+                    "base_url": "http://100.113.144.63:8012/v1",
                     "api_key": "EMPTY",
                     "default_model": "Qwen3.8-27B",
                     "models": [
@@ -73,7 +73,8 @@ def get_default_settings() -> Dict[str, Any]:
                 },
                 "deepseek": {
                     "id": "deepseek",
-                    "name": "DeepSeek 官方 API",
+                    "name": "DeepSeek 官方 API (标准版国内模型)",
+                    "tier": "standard",
                     "base_url": "https://api.deepseek.com/v1",
                     "api_key": "",
                     "default_model": "deepseek-chat",
@@ -82,9 +83,59 @@ def get_default_settings() -> Dict[str, Any]:
                         "deepseek-reasoner"
                     ]
                 },
+                "kimi": {
+                    "id": "kimi",
+                    "name": "Kimi 月之暗面 API (标准版国内模型)",
+                    "tier": "standard",
+                    "base_url": "https://api.moonshot.cn/v1",
+                    "api_key": "",
+                    "default_model": "kimi-k2-0905-preview",
+                    "models": [
+                        "kimi-k2-0905-preview",
+                        "moonshot-v1-128k"
+                    ]
+                },
+                "qwen": {
+                    "id": "qwen",
+                    "name": "Qwen 通义千问 DashScope (标准版国内模型)",
+                    "tier": "standard",
+                    "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+                    "api_key": "",
+                    "default_model": "qwen3-max",
+                    "models": [
+                        "qwen3-max",
+                        "qwen3-coder-plus",
+                        "qwen-plus"
+                    ]
+                },
+                "gemini": {
+                    "id": "gemini",
+                    "name": "Google Gemini API (专业版海外旗舰)",
+                    "tier": "pro",
+                    "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+                    "api_key": "",
+                    "default_model": "gemini-2.5-pro",
+                    "models": [
+                        "gemini-2.5-pro",
+                        "gemini-3-pro-preview"
+                    ]
+                },
+                "anthropic": {
+                    "id": "anthropic",
+                    "name": "Anthropic Claude Opus API (专业版海外旗舰)",
+                    "tier": "pro",
+                    "base_url": "https://api.anthropic.com/v1",
+                    "api_key": "",
+                    "default_model": "claude-opus-4-6",
+                    "models": [
+                        "claude-opus-4-6",
+                        "claude-sonnet-4-6"
+                    ]
+                },
                 "openai": {
                     "id": "openai",
-                    "name": "OpenAI / 兼容网关",
+                    "name": "OpenAI / 兼容网关 (专业版海外)",
+                    "tier": "pro",
                     "base_url": "https://api.openai.com/v1",
                     "api_key": "",
                     "default_model": "gpt-4o",
@@ -96,13 +147,16 @@ def get_default_settings() -> Dict[str, Any]:
                 },
                 "anthropic_compat": {
                     "id": "anthropic_compat",
-                    "name": "Claude / OpenRouter 网关",
+                    "name": "OpenRouter 海外统一聚合网关 (Gemini / Opus)",
+                    "tier": "pro",
                     "base_url": "https://openrouter.ai/api/v1",
                     "api_key": "",
-                    "default_model": "anthropic/claude-3.7-sonnet",
+                    "default_model": "anthropic/claude-opus-4.6",
                     "models": [
-                        "anthropic/claude-3.7-sonnet",
+                        "anthropic/claude-opus-4.6",
+                        "anthropic/claude-sonnet-4.6",
                         "google/gemini-2.5-pro",
+                        "google/gemini-3-pro-preview",
                         "deepseek/deepseek-r1"
                     ]
                 }
@@ -246,13 +300,17 @@ def save_settings(new_settings: Dict[str, Any]) -> Dict[str, Any]:
 
 def resolve_llm_config(task_type: str = "req_distill", override: Dict[str, Any] = None) -> Dict[str, Any]:
     """根据任务类型解析当前应当使用的 LLM Provider、Base URL、API Key 与 Model Name"""
-    if override and override.get("base_url") and override.get("model_name"):
+    override_model = (override.get("model_name") or override.get("model")) if isinstance(override, dict) else None
+    if override and override.get("base_url") and override_model:
         return {
             "provider_id": override.get("provider_id", "custom"),
             "provider_name": override.get("provider_name", "Custom Provider"),
             "base_url": override["base_url"].rstrip("/"),
             "api_key": override.get("api_key", ""),
-            "model_name": override["model_name"],
+            "model_name": override_model,
+            "api_protocol": override.get("api_protocol", "openai"),
+            "thinking_level": override.get("thinking_level", ""),
+            "model_tier": override.get("model_tier", ""),
             "temperature": float(override.get("temperature", 0.2))
         }
 
@@ -280,7 +338,7 @@ def resolve_llm_config(task_type: str = "req_distill", override: Dict[str, Any] 
     return {
         "provider_id": target_pid,
         "provider_name": p_info.get("name", target_pid),
-        "base_url": (p_info.get("base_url") or "http://cloud-vllm-cluster.internal:8012/v1").rstrip("/"),
+        "base_url": (p_info.get("base_url") or "http://100.113.144.63:8012/v1").rstrip("/"),
         "api_key": api_key,
         "model_name": model_name,
         "temperature": float(temp)

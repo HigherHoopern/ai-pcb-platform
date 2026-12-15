@@ -1,17 +1,17 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Xter AI-PCB Studio",
-  "version": "2.0.0",
-  "identifier": "com.xter.aipcb.studio",
+  "productName": "Vulcan Studio",
+  "version": "1.0.0",
+  "identifier": "com.turbopcb.studio",
   "build": {
     "frontendDist": "../../dist-client",
-    "beforeBuildCommand": "python3 ../scripts/build_client_dist.py"
+    "beforeBuildCommand": "python3 ../scripts/build_client_dist.py --build-vite"
   },
   "app": {
     "withGlobalTauri": true,
     "windows": [
       {
-        "title": "Xter AI-PCB Studio v2.0 — 软硬件协同智能研发工作台 (Cloud-Connected Desktop Edition)",
+        "title": "Vulcan Studio",
         "width": 1520,
         "height": 940,
         "minWidth": 1200,
@@ -28,8 +28,8 @@
     "active": true,
     "targets": ["dmg", "app", "nsis", "msi"],
     "category": "DeveloperTool",
-    "shortDescription": "AI-PCB Hardware & C99 Firmware Co-Design Studio",
-    "longDescription": "Lightweight Cross-Platform Desktop Client for Xter AI-PCB Cloud Platform. Connects to remote Cloud AI/EDA Server while bridging local KiCad 10 and VS Code.",
+    "shortDescription": "Vulcan Studio — AI PCB 设计平台 (1-6 层 + 嘉立创 EDA Pro CLI)",
+    "longDescription": "Vulcan Studio 跨平台桌面客户端，连接Vulcan Studio 云端并桥接本地嘉立创 EDA Pro (lceda-pro CLI) 进行 1-6 层原理图与 PCB 协同设计。",
     "macOS": {
       "minimumSystemVersion": "11.0"
     },

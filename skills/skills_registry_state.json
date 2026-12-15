@@ -1,15 +1,29 @@
 {
   "enabled_map": {
+    "enterprise-schematic-standard": true,
     "pcb-design-skill": true,
     "pcb-design-instruction": true,
-    "stm32-hal-ll-driver-expert": true
+    "stm32-hal-ll-driver-expert": true,
+    "power-mosfet-thermal-emi-playbook": true
   },
   "installed_meta": {
+    "enterprise-schematic-standard": {
+      "publisher": "Vulcan Studio 工业标准底座 (GB/T 4728 · IPC-2612)",
+      "category": "pcb",
+      "source_url": "config/schematic_spec_kb/schematic_rules.json",
+      "version": "1.0.0"
+    },
     "pcb-design-skill": {
       "publisher": "嘉立创 × Qwen3.8-27B 蒸馏引擎",
       "category": "pcb",
       "source_url": "docs/嘉立创 从设计到量产：电子工程师PCB智造实战指南_YD.pdf",
       "version": "2.5.0"
+    },
+    "power-mosfet-thermal-emi-playbook": {
+      "publisher": "TurboPCB 实战经验沉淀库",
+      "category": "pcb",
+      "source_url": "config/virgil_custom_lessons.json",
+      "version": "1.0.0"
     }
   }
 }

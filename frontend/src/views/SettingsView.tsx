@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, XCircle, Save, Zap, Lock, Loader2, GitBranch } from 'lucide-react';
+import { CheckCircle2, XCircle, Save, Zap, Loader2, GitBranch } from 'lucide-react';
 import { apiFetch } from '@/lib/apiClient';
 import { useStudioStore } from '@/store/useStudioStore';
 import { sanitizeModelDisplay } from '@/lib/format';
@@ -51,6 +51,7 @@ export function SettingsView() {
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
+    if (!isAdmin) return;
     apiFetch<ConfigPayload>('/api/config')
       .then((res) => {
         const llm = res.settings?.llm;
@@ -139,12 +140,7 @@ export function SettingsView() {
   return (
     <div className="max-w-6xl mx-auto p-4 sm:p-5 space-y-5 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-base font-bold text-[var(--ink-primary)]">系统设置与工具链状态</h1>
-          <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-            查看本机 / 云端 EDA 与编译环境健康度，配置全局大模型与分场景算力路由
-          </p>
-        </div>
+        <h1 className="text-base font-bold text-[var(--ink-primary)]">系统设置</h1>
         {isAdmin && (
           <button
             type="button"
@@ -158,16 +154,9 @@ export function SettingsView() {
         )}
       </div>
 
-      {!isAdmin && (
-        <div className="p-3 rounded-xl border border-amber-300 dark:border-amber-800 bg-[var(--status-warn-bg)] text-[var(--status-warn-ink)] flex items-center gap-2 font-medium">
-          <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>当前以普通用户身份登录，全局大模型算力密钥已脱敏锁定（只读）。如需调整模型请联系系统管理员。</span>
-        </div>
-      )}
-
       {/* Toolchain Health Grid */}
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3">
-        <div className="font-semibold text-[var(--ink-primary)]">宿主机 EDA 与嵌入式工具链状态</div>
+        <div className="font-semibold text-[var(--ink-primary)]">工具链状态</div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
           {(preflight?.tools || []).map((t) => (
             <div
@@ -183,14 +172,16 @@ export function SettingsView() {
                 )}
               </div>
               <div className="text-[11px] font-mono-code text-[var(--ink-muted)] truncate">
-                {t.status ? t.desc || t.version || '已就绪' : '未安装（自动启用纯 Python 云端兜底）'}
+                {t.status ? t.desc || t.version || '就绪' : '云端兜底'}
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* LLM Providers */}
+      {/* LLM Providers & Routing — Admin Only (Hidden from regular users!) */}
+      {isAdmin && (
+      <>
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
         <div className="lg:col-span-4 space-y-2">
           <div className="font-semibold text-[var(--ink-primary)]">大模型服务商</div>
@@ -291,16 +282,11 @@ export function SettingsView() {
         </div>
       </div>
 
-      {/* Per-Task Model Routing (Preserves & Edits llm.routing!) */}
+      {/* Per-Task Model Routing */}
       <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--surface-panel)] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
-            <GitBranch className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
-            <span>分场景模型路由</span>
-          </div>
-          <span className="text-[11px] text-[var(--ink-muted)]">
-            可为需求解析、资料蒸馏成 Skill 与架构检查分别指定独立模型
-          </span>
+        <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
+          <GitBranch className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
+          <span>分场景路由</span>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {Object.entries(routing).map(([rKey, rCfg]) => (
@@ -341,6 +327,8 @@ export function SettingsView() {
           ))}
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 }

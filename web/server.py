@@ -18,9 +18,9 @@ import json
 import shutil
 import subprocess
 from typing import Optional
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request, Response
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 
 PLATFORM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if PLATFORM_ROOT not in sys.path:
@@ -34,9 +34,12 @@ from core.user_auth import (
     DEFAULT_TOKEN_TTL_SECONDS,
     ensure_default_admin_user,
     extract_user_from_request,
+    verify_auth_token,
     authenticate_user,
     list_all_users,
+    get_account_role,
     create_user_account,
+    admin_update_user,
     admin_reset_user_password,
     change_own_password,
     admin_toggle_user_active,
@@ -66,6 +69,7 @@ from core.agent_runner import (
     kill_agent_task
 )
 from core.project_manager import (
+    get_account_project_inventory,
     list_projects,
     get_project_details,
     register_project_dir,
@@ -74,6 +78,7 @@ from core.project_manager import (
     sync_project_bsp_header,
     save_project_ssot,
     render_project_3d,
+    export_project_3d_step,
     verify_project_firmware,
     save_project_source_file,
     open_local_desktop_tool,
@@ -106,11 +111,78 @@ from core.pipeline_orchestrator import (
 from core.copilot_engine import (
     get_copilot_history,
     run_copilot_turn,
+    stream_copilot_turn,
     clear_copilot_history,
-    rollback_copilot_snapshot
+    rollback_copilot_snapshot,
+    list_copilot_sessions,
+    new_copilot_session,
+    switch_copilot_session,
+    delete_copilot_session,
 )
 
-app = FastAPI(title="AI-PCB Platform v2.0 (Cloud & Desktop Dual-Mode)")
+from core.turbopcb_db import ensure_db_initialized, get_db_backend_info
+from core.storage_adapter import STORAGE_ADAPTER
+from core.billing_engine import (
+    PLAN_CATALOG,
+    QuotaExceededError,
+    PlanUpgradeRequiredError,
+    get_or_create_subscription,
+    get_account_billing_overview,
+    change_subscription_plan,
+    recharge_wallet,
+    update_subscription_preferences,
+    list_all_subscriptions_admin,
+    list_model_weights,
+    set_model_weight,
+    adjust_user_bonus_tokens,
+    bind_user_phone,
+    admin_get_daily_token_usage,
+    admin_get_user_project_usage,
+    admin_list_token_usage_logs,
+    PaymentGatewayAdapter,
+)
+from core.model_router import (
+    list_available_models,
+    list_available_gemini_models,
+    resolve_model_for_user,
+    get_tier_model_configs,
+    get_tier_model_config,
+    save_tier_model_config,
+    _resolve_gemini_env_keys,
+    _normalize_gemini_model_name,
+    _normalize_thinking_level,
+    _split_gemini_model_and_thinking,
+)
+from core.stackup_engine import (
+    MAX_SUPPORTED_LAYERS,
+    validate_layer_count,
+    list_stackup_templates,
+    get_stackup_template,
+    recommend_stackup,
+)
+from core.schematic_ir import load_schematic_ir, save_schematic_ir
+from core.jlc_eda_cli import (
+    EDA_BRIDGE_HUB,
+    probe_local_lceda_cli,
+    get_jlc_eda_status,
+    get_project_workflow_state,
+    run_jlc_schematic_stage,
+    confirm_schematic_lock,
+    run_jlc_place_route_stage,
+)
+from core.tianbo_fab import (
+    TIANBO_FREE_MONTHLY_QUOTA,
+    calculate_tianbo_surcharge,
+    get_monthly_fab_quota,
+    check_project_fab_eligibility,
+    submit_tianbo_fab_order,
+    list_fab_orders,
+    cancel_fab_order,
+    admin_update_fab_order_status,
+    TianboErpAdapter,
+)
+
+app = FastAPI(title="TurboPCB Cloud Platform v1.0 (JLCEDA CLI & Tianbo Fab Edition)")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -128,14 +200,28 @@ if os.path.isdir(FRONTEND_ASSETS_DIR):
     from fastapi.staticfiles import StaticFiles
     app.mount("/assets", StaticFiles(directory=FRONTEND_ASSETS_DIR), name="frontend-assets")
 
+ADMIN_DIST_DIR = os.path.join(PLATFORM_ROOT, "frontend", "dist-admin")
+ADMIN_ASSETS_DIR = os.path.join(ADMIN_DIST_DIR, "assets")
+if os.path.isdir(ADMIN_ASSETS_DIR):
+    from fastapi.staticfiles import StaticFiles
+    app.mount("/admin/assets", StaticFiles(directory=ADMIN_ASSETS_DIR), name="admin-assets")
+
 ensure_default_admin_user()
+ensure_db_initialized()
 
 PUBLIC_AUTH_PATHS = {
     "/",
+    "/admin",
+    "/admin/",
     "/favicon.ico",
     "/api/auth/login",
+    "/api/auth/register",
     "/api/auth/logout",
     "/api/auth/me",
+    "/api/billing/plans",
+    "/api/billing/webhook/payment",
+    "/api/tianbo/webhook/status",
+    "/api/health",
 }
 
 ADMIN_ONLY_EXACT_PATHS = {
@@ -165,7 +251,13 @@ def _is_local_loopback_request(request: Request) -> bool:
 @app.middleware("http")
 async def vulcan_auth_middleware(request: Request, call_next):
     path = request.url.path
-    if request.method == "OPTIONS" or path in PUBLIC_AUTH_PATHS or path.startswith("/static/") or path.startswith("/assets/"):
+    if (
+        request.method == "OPTIONS"
+        or path in PUBLIC_AUTH_PATHS
+        or path.startswith("/static/")
+        or path.startswith("/assets/")
+        or path.startswith("/admin/assets/")
+    ):
         return await call_next(request)
 
     if os.environ.get("VULCAN_DISABLE_AUTH", "0") == "1":
@@ -284,9 +376,75 @@ def api_auth_change_password(data: dict, request: Request, response: Response):
     return res
 
 
+@app.post("/api/auth/register")
+def api_auth_register(data: dict, response: Response):
+    """新用户自助订阅注册（默认开通标准版或专业版体验订阅，含 1 Billion Token 周期额度与天博每月 5 次免费打板）"""
+    username = str(data.get("username") or "").strip()
+    password = str(data.get("password") or "")
+    display_name = str(data.get("display_name") or username).strip()
+    plan_tier = "pro" if str(data.get("plan_tier") or "standard").strip().lower() == "pro" else "standard"
+    created = create_user_account(
+        username=username,
+        password=password,
+        display_name=display_name,
+        role="user",
+        max_projects=30,
+        plan_tier=plan_tier,
+    )
+    if not created.get("success"):
+        return JSONResponse(created, status_code=400)
+    auth_res = authenticate_user(username, password)
+    if not auth_res.get("success"):
+        return JSONResponse(auth_res, status_code=401)
+    response.set_cookie(
+        key=AUTH_COOKIE_NAME,
+        value=auth_res["token"],
+        max_age=DEFAULT_TOKEN_TTL_SECONDS,
+        path="/",
+        httponly=True,
+        samesite="lax",
+    )
+    return {
+        **auth_res,
+        "message": f"注册成功！已开通 {PLAN_CATALOG[plan_tier]['name']}（含 1 Billion Token 额度 + 天博每月 5 次免费打板）。",
+    }
+
+
+@app.get("/api/health")
+def api_health():
+    return {
+        "success": True,
+        "platform": "TurboPCB",
+        "max_layers": MAX_SUPPORTED_LAYERS,
+        "tianbo_monthly_free_fab": TIANBO_FREE_MONTHLY_QUOTA,
+        "cloud_mode": os.environ.get("XTER_CLOUD_MODE", "0") == "1" or os.environ.get("TURBOPCB_CLOUD_MODE", "0") == "1",
+        "database": get_db_backend_info(),
+        "storage": STORAGE_ADAPTER.describe(),
+    }
+
+
+@app.post("/api/auth/bind_phone")
+def api_auth_bind_phone(data: dict):
+    uname, role = _active_auth_user_tuple()
+    res = bind_user_phone(uname, str(data.get("phone_number") or ""), role=role)
+    if not res.get("success"):
+        return JSONResponse(res, status_code=400)
+    return res
+
+
 @app.get("/api/admin/users")
 def api_admin_list_users():
     return {"success": True, "users": list_all_users()}
+
+
+@app.get("/api/admin/users/{username}/projects")
+def api_admin_user_projects(username: str):
+    uname = username.strip().lower()
+    role = get_account_role(uname)
+    if role is None:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    inventory = get_account_project_inventory(uname, role)
+    return {"success": True, **admin_get_user_project_usage(uname, inventory)}
 
 
 @app.post("/api/admin/users/create")
@@ -297,6 +455,29 @@ def api_admin_create_user(data: dict):
         display_name=str(data.get("display_name") or ""),
         role=str(data.get("role") or "user"),
         max_projects=int(data.get("max_projects") or 20),
+        plan_tier=str(data.get("plan_tier") or "standard"),
+        phone_number=str(data.get("phone_number") or ""),
+        bonus_tokens=int(data.get("bonus_tokens") or 0),
+        wallet_balance_cny=float(data.get("wallet_balance_cny") or 0.0),
+    )
+
+
+@app.post("/api/admin/users/update")
+def api_admin_update_user(data: dict):
+    return admin_update_user(
+        target_username=str(data.get("username") or ""),
+        display_name=data.get("display_name") if "display_name" in data else None,
+        role=data.get("role") if "role" in data else None,
+        active=data.get("active") if "active" in data else None,
+        max_projects=int(data["max_projects"]) if data.get("max_projects") is not None else None,
+        plan_tier=data.get("plan_tier") if "plan_tier" in data else None,
+        phone_number=data.get("phone_number") if "phone_number" in data else None,
+        new_password=data.get("new_password") if "new_password" in data else None,
+        bonus_tokens=int(data["bonus_tokens"]) if data.get("bonus_tokens") is not None else None,
+        delta_bonus_tokens=int(data["delta_bonus_tokens"]) if data.get("delta_bonus_tokens") is not None else None,
+        reset_cycle_usage=bool(data.get("reset_cycle_usage", False)),
+        wallet_delta_cny=float(data["wallet_delta_cny"]) if data.get("wallet_delta_cny") is not None else None,
+        note=str(data.get("note") or ""),
     )
 
 
@@ -436,34 +617,48 @@ def get_preflight():
         llm_cfg["api_key"] = "****"
         llm_cfg["base_url"] = "https://cloud-managed-llm.internal/v1"
 
+    jlc_probe = probe_local_lceda_cli()
+    cur_u = get_current_user_ctx()
+    bridge_st = EDA_BRIDGE_HUB.get_status(cur_u["username"]) if cur_u else {"connected": False, "lceda_cli_ready": False}
+    jlc_ready = bool(bridge_st.get("connected") and bridge_st.get("lceda_cli_ready")) or bool(jlc_probe.get("cli_ready"))
+    jlc_ver = (
+        bridge_st.get("lceda_version")
+        or jlc_probe.get("detected_version")
+        or ("桌面端待连接" if not jlc_probe.get("desktop_app_installed") else "需升级 V4.1.60+")
+    )
+
     tools = [
         {
-            "id": "kicad",
-            "name": "KiCad CLI 引擎",
-            "status": bool(kicad_exe),
-            "version": kicad_ver,
-            "desc": f"{kicad_ver} 官方 EDA 内核" if kicad_exe else "未安装 kicad-cli"
+            "id": "lceda_cli",
+            "name": "嘉立创 EDA 专业版 CLI (lceda-pro)",
+            "status": jlc_ready,
+            "version": jlc_ver,
+            "desc": (
+                "桌面端 WSS 实时桥接已就绪"
+                if (bridge_st.get("connected") and bridge_st.get("lceda_cli_ready"))
+                else (jlc_probe.get("hint", "")[:80] if not jlc_ready else f"lceda-pro {jlc_ver} 已就绪")
+            ),
         },
         {
-            "id": "gcc",
-            "name": "ARM 交叉编译器",
-            "status": bool(gcc_exe),
-            "version": gcc_ver,
-            "desc": gcc_ver if gcc_exe else "未安装 arm-none-eabi-gcc"
+            "id": "kicad",
+            "name": "云端回退 EDA 引擎 (1~6层 DRC)",
+            "status": True,
+            "version": kicad_ver if kicad_exe else "Pure-Python Fallback",
+            "desc": f"{kicad_ver} 云端合成与 DRC 回退引擎" if kicad_exe else "内置纯 Python 1~6 层几何 DRC 引擎"
         },
         {
             "id": "python",
-            "name": "Python 3 运行时",
+            "name": "TurboPCB 云端内核",
             "status": sys.version_info >= (3, 8),
-            "version": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
-            "desc": f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
+            "version": f"Python {sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+            "desc": "1~6层叠层 / 1B Token 计量 / 天博打板引擎"
         },
         {
             "id": "git",
-            "name": "Git & LFS",
+            "name": "版本追踪 (Git)",
             "status": bool(shutil.which("git")),
             "version": "已就绪" if shutil.which("git") else "未安装",
-            "desc": "工程与版本控制"
+            "desc": "工程快照与差异追踪"
         }
     ]
     clean_output = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]", "", res.stdout or "")
@@ -658,6 +853,13 @@ def api_create_project(data: dict, request: Request):
 
     if data.get("spec"):
         spec = data["spec"]
+        req_layers = int(((spec.get("mechanical") or {}).get("layers")) or 2)
+        ok_l, norm_l, msg_l = validate_layer_count(req_layers)
+        if not ok_l:
+            raise HTTPException(status_code=400, detail=msg_l)
+        spec.setdefault("mechanical", {})["layers"] = norm_l
+        tpl_stack = get_stackup_template(norm_l, str(spec["mechanical"].get("stackup_code") or ""))
+        spec["mechanical"]["stackup_code"] = tpl_stack["code"]
     elif tpl and tpl.get("spec"):
         spec = tpl["spec"]
         spec["project_name"] = raw_name
@@ -668,7 +870,11 @@ def api_create_project(data: dict, request: Request):
         if data.get("height_mm"):
             spec["mechanical"]["height_mm"] = float(data["height_mm"])
         if data.get("layers"):
-            spec["mechanical"]["layers"] = int(data["layers"])
+            ok_l, norm_l, msg_l = validate_layer_count(int(data["layers"]))
+            if not ok_l:
+                raise HTTPException(status_code=400, detail=msg_l)
+            spec["mechanical"]["layers"] = norm_l
+            spec["mechanical"]["stackup_code"] = get_stackup_template(norm_l, str(data.get("stackup_code") or ""))["code"]
         if data.get("power_source"):
             spec["power"]["input_source"] = data["power_source"]
         mcu_val = data.get("mcu") or data.get("mcu_model")
@@ -677,16 +883,21 @@ def api_create_project(data: dict, request: Request):
             prof = match_mcu_profile(mcu_val)
             spec["mcu"]["package"] = data.get("mcu_package") or prof.get("package", "TSSOP-20")
     else:
+        ok_l, norm_l, msg_l = validate_layer_count(int(data.get("layers", 2)))
+        if not ok_l:
+            raise HTTPException(status_code=400, detail=msg_l)
+        tpl_stack = get_stackup_template(norm_l, str(data.get("stackup_code") or ""))
         mcu_model = data.get("mcu") or data.get("mcu_model") or "STM32G030F6P6"
         prof = match_mcu_profile(mcu_model)
         spec = {
             "project_name": raw_name,
-            "project_summary": data.get("summary", "新建软硬件协同工程"),
+            "project_summary": data.get("summary", "TurboPCB 通用 PCB 电路板设计工程"),
             "mechanical": {
                 "width_mm": float(data.get("width_mm", 50.0)),
                 "height_mm": float(data.get("height_mm", 35.0)),
-                "thickness_mm": float(data.get("thickness_mm", 1.6)),
-                "layers": int(data.get("layers", 2)),
+                "thickness_mm": float(data.get("thickness_mm", tpl_stack["thickness_mm"])),
+                "layers": norm_l,
+                "stackup_code": tpl_stack["code"],
                 "fillet_mm": 1.5,
                 "mounting_holes": "四角 M2.5 定位孔",
                 "height_limits": "正面限高 ≤ 8.0mm",
@@ -744,6 +955,14 @@ def api_create_project(data: dict, request: Request):
                 except Exception:
                     pass
 
+    from core.jlc_eda_cli import normalize_eda_engine
+    req_eda_engine = normalize_eda_engine(
+        data.get("eda_engine") or data.get("eda_mode") or (spec.get("eda_engine") if isinstance(spec, dict) else None),
+        default="jlc",
+    )
+    if isinstance(spec, dict):
+        spec["eda_engine"] = req_eda_engine
+
     with open(os.path.join(out_dir, "spec.json"), "w", encoding="utf8") as f:
         json.dump(spec, f, indent=2, ensure_ascii=False)
     with open(os.path.join(out_dir, "pinout.json"), "w", encoding="utf8") as f:
@@ -755,8 +974,8 @@ def api_create_project(data: dict, request: Request):
             lambda: generate_firmware_scaffold(out_dir, overwrite=True),
             lambda: compile_firmware_to_elf(out_dir),
             lambda: generate_hardware_scaffold(out_dir, overwrite=True),
-            lambda: render_project_2d_svg(out_dir),
-            lambda: render_project_3d(out_dir),
+            lambda: render_project_2d_svg(out_dir, eda_mode=req_eda_engine),
+            lambda: render_project_3d(out_dir, eda_mode=req_eda_engine),
         ):
             try:
                 _step_fn()
@@ -1178,7 +1397,15 @@ def serve_project_file(path: str = Query(...)):
     safe_p = sanitize_user_file_path(path)
     if not safe_p or not os.path.isfile(safe_p):
         raise HTTPException(status_code=404, detail=f"文件不存在: {path}")
-    return FileResponse(safe_p, filename=os.path.basename(safe_p))
+    low = safe_p.lower()
+    media_type = None
+    if low.endswith(".glb"):
+        media_type = "model/gltf-binary"
+    elif low.endswith(".gltf"):
+        media_type = "model/gltf+json"
+    elif low.endswith((".step", ".stp")):
+        media_type = "application/step"
+    return FileResponse(safe_p, filename=os.path.basename(safe_p), media_type=media_type)
 
 
 @app.get("/api/projects/read_source")
@@ -1332,12 +1559,14 @@ def get_bot_img():
 async def run_drc(request: Request):
     board_path = ""
     project_dir = ""
+    req_eda_mode = ""
     ctype = request.headers.get("content-type", "")
     if "application/json" in ctype:
         try:
             body = await request.json()
             board_path = body.get("board_path") or body.get("pcb_path") or ""
             project_dir = body.get("project_dir") or ""
+            req_eda_mode = body.get("eda_mode") or body.get("eda_engine") or ""
         except Exception:
             pass
     else:
@@ -1345,6 +1574,7 @@ async def run_drc(request: Request):
             form = await request.form()
             board_path = str(form.get("board_path") or "")
             project_dir = str(form.get("project_dir") or "")
+            req_eda_mode = str(form.get("eda_mode") or form.get("eda_engine") or "")
         except Exception:
             pass
 
@@ -1356,21 +1586,87 @@ async def run_drc(request: Request):
     except (PermissionError, ValueError) as pe:
         return {"success": False, "error": str(pe)}
 
-    if not board_path:
-        settings = load_settings()
-        active_dir = project_dir or settings.get("workspace", {}).get("active_project_dir", "")
+    settings = load_settings()
+    active_dir = project_dir or settings.get("workspace", {}).get("active_project_dir", "")
+
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_lceda_native_pcb_drc_and_export,
+    )
+    eff_engine = get_project_eda_engine(active_dir, req_eda_mode or None)
+    explicit_kicad = bool(board_path and str(board_path).lower().endswith(".kicad_pcb"))
+
+    # 嘉立创原生 .eprj3 工程：仅在引擎为 jlc 且未显式指定 .kicad_pcb 时走原生 CLI
+    native_eprj3 = (
+        board_path
+        if (board_path and str(board_path).lower().endswith(".eprj3") and os.path.isfile(board_path))
+        else (find_project_native_eprj3(active_dir) if (active_dir and eff_engine == "jlc") else "")
+    )
+    if eff_engine == "jlc" and native_eprj3 and not explicit_kicad:
+        out_dir = os.path.join(active_dir, "hardware", "out")
+        os.makedirs(out_dir, exist_ok=True)
+        drc_json_path = os.path.join(out_dir, "drc.json")
+        live_ran = False
+        live_msg = ""
+        if _should_use_native_lceda_direct():
+            try:
+                nat_res = run_lceda_native_pcb_drc_and_export(
+                    active_dir,
+                    eprj3_file=native_eprj3,
+                    run_drc=True,
+                    export_fab=False,
+                    export_preview=False,
+                )
+                live_ran = bool(nat_res.get("success"))
+                live_msg = str(nat_res.get("error") or "")
+            except Exception as e:
+                live_msg = str(e)
+        d = {}
+        if os.path.exists(drc_json_path):
+            try:
+                with open(drc_json_path, "r", encoding="utf8") as f:
+                    d = json.load(f)
+            except Exception:
+                d = {}
+        violations = d.get("violations", []) if isinstance(d, dict) else []
+        unconnected = d.get("unconnected_items", d.get("unconnected", [])) if isinstance(d, dict) else []
+        v_cnt = int(d.get("violations_count", len(violations))) if isinstance(d, dict) else len(violations)
+        u_cnt = int(d.get("unconnected_count", len(unconnected))) if isinstance(d, dict) else len(unconnected)
+        drc_payload = {
+            "board_path": native_eprj3,
+            "violations_count": v_cnt,
+            "unconnected_count": u_cnt,
+            "violations": violations[:30],
+            "unconnected": unconnected[:30],
+            "source": d.get("source", "lceda_pro_native") if isinstance(d, dict) else "lceda_pro_native",
+        }
+        return {
+            "success": True if (live_ran or os.path.exists(drc_json_path)) else False,
+            "board_path": native_eprj3,
+            "execution_mode": "local_lceda_cli_native",
+            "violations_count": v_cnt,
+            "unconnected_count": u_cnt,
+            "violations": violations[:30],
+            "unconnected": unconnected[:30],
+            "drc": drc_payload,
+            "raw": live_msg or f"嘉立创 EDA 专业版原生 DRC 完成: {v_cnt} 违规, {u_cnt} 未连接",
+        }
+
+    if (not board_path or str(board_path).lower().endswith(".eprj3")) and active_dir:
         pcb_cands = sorted(glob.glob(os.path.join(active_dir, "hardware", "*.kicad_pcb")))
         pcb_cands.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         board_path = pcb_cands[0] if pcb_cands else ""
 
     if not board_path or not os.path.exists(board_path):
-        return {"success": False, "error": f"当前工程未找到 .kicad_pcb 文件 ({board_path or '无'})"}
+        return {"success": False, "error": f"当前工程未找到 PCB 工程文件（.eprj3 / .kicad_pcb）: {board_path or '无'}"}
 
     out_dir = os.path.join(os.path.dirname(board_path), "out")
     os.makedirs(out_dir, exist_ok=True)
     drc_json_path = os.path.join(out_dir, "drc.json")
 
-    exe = shutil.which("kicad-cli")
+    exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
 
     kicad_ok = False
     res_stdout = ""
@@ -1381,7 +1677,7 @@ async def run_drc(request: Request):
                 [exe, "pcb", "drc", "--refill-zones", "--save-board", "--format", "json", "-o", drc_json_path, board_path],
                 capture_output=True,
                 text=True,
-                timeout=30
+                timeout=60
             )
             res_stdout = res.stdout or res.stderr
             res_returncode = res.returncode
@@ -1398,14 +1694,16 @@ async def run_drc(request: Request):
     unconnected = d.get("unconnected_items", [])
     drc_payload = {
         "board_path": board_path,
+        "source": "kicad_cli",
         "violations_count": len(violations),
         "unconnected_count": len(unconnected),
         "violations": violations[:30],
         "unconnected": unconnected[:30],
     }
     return {
-        "success": res_returncode == 0,
+        "success": True if kicad_ok else (res_returncode == 0),
         "board_path": board_path,
+        "execution_mode": "local_kicad_cli",
         "violations_count": len(violations),
         "unconnected_count": len(unconnected),
         "violations": violations[:30],
@@ -1420,11 +1718,28 @@ def api_render_3d(data: dict):
     try:
         project_dir = _resolve_safe_pdir(data.get("project_dir"))
         pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
-        return render_project_3d(project_dir, pcb_path)
+        eda_mode = data.get("eda_mode") or data.get("eda_engine") or None
+        return render_project_3d(project_dir, pcb_path, eda_mode=eda_mode)
     except (FileNotFoundError, ValueError, PermissionError) as e:
         return {"success": False, "error": str(e)}
     except Exception as e:
         return {"success": False, "error": f"3D 渲染失败: {str(e)}"}
+
+
+@app.post("/api/export/step3d")
+def api_export_step_3d(data: dict):
+    try:
+        project_dir = _resolve_safe_pdir(data.get("project_dir"))
+        pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
+        eda_mode = data.get("eda_mode") or data.get("eda_engine") or None
+        res = export_project_3d_step(project_dir, pcb_path=pcb_path, eda_mode=eda_mode)
+        if res.get("success"):
+            res["detail"] = get_project_details(project_dir)
+        return res
+    except (FileNotFoundError, ValueError, PermissionError) as e:
+        return {"success": False, "error": str(e)}
+    except Exception as e:
+        return {"success": False, "error": f"STEP 3D 模型导出失败: {str(e)}"}
 
 
 @app.post("/api/verify/firmware")
@@ -1449,12 +1764,49 @@ def api_scaffold_firmware(data: dict):
 
 @app.post("/api/scaffold/hardware")
 def api_scaffold_hardware(data: dict):
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_jlc_schematic_stage,
+        run_jlc_place_route_stage,
+    )
+
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     overwrite = bool(data.get("overwrite", True))
+    eff_engine = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    hw_dir = os.path.join(project_dir, "hardware") if project_dir else ""
+    has_legacy_kicad = bool(hw_dir and glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
+    native_eprj3 = find_project_native_eprj3(project_dir) if (project_dir and eff_engine == "jlc") else ""
+    has_ir = bool(hw_dir and os.path.isfile(os.path.join(hw_dir, "schematic_ir.json")))
+
+    # 嘉立创模式下：优先原生 CLI，严禁反向生成 .kicad_pcb 骨架
+    if project_dir and eff_engine == "jlc" and not has_legacy_kicad and (native_eprj3 or has_ir or _should_use_native_lceda_direct()):
+        sch_res = run_jlc_schematic_stage(project_dir=project_dir, role="admin", eda_mode="jlc")
+        pcb_res = (
+            run_jlc_place_route_stage(project_dir=project_dir, auto_lock_schematic_if_ready=True, eda_mode="jlc")
+            if sch_res.get("success")
+            else {}
+        )
+        ok = bool(sch_res.get("success") and pcb_res.get("success", True))
+        return {
+            "success": ok,
+            "execution_mode": "local_lceda_cli_native",
+            "hardware": {
+                "success": ok,
+                "schematic": sch_res,
+                "pcb": pcb_res,
+                "eprj3_file": pcb_res.get("eprj3_file") or sch_res.get("eprj3_file") or find_project_native_eprj3(project_dir),
+            },
+            "render": render_project_3d(project_dir, eda_mode="jlc"),
+            "detail": get_project_details(project_dir),
+        }
+
     hw_res = generate_hardware_scaffold(project_dir, overwrite=overwrite)
-    render_res = render_project_3d(project_dir, hw_res.get("pcb_path"))
+    render_res = render_project_3d(project_dir, hw_res.get("pcb_path"), eda_mode="kicad")
     return {
         "success": hw_res.get("success", False),
+        "execution_mode": "local_kicad_cli",
         "hardware": hw_res,
         "render": render_res,
         "detail": get_project_details(project_dir)
@@ -1469,6 +1821,7 @@ def api_scaffold_export(data: dict):
         project_dir = _resolve_safe_pdir(data.get("project_dir"))
         raw_pcb = data.get("pcb_path")
         pcb_path = sanitize_user_file_path(raw_pcb, project_dir=project_dir) if raw_pcb else None
+        eda_mode = data.get("eda_mode") or data.get("eda_engine") or None
         if pcb_path and (os.path.isdir(pcb_path) or not os.path.isfile(pcb_path)):
             return JSONResponse(
                 status_code=400,
@@ -1478,7 +1831,7 @@ def api_scaffold_export(data: dict):
                     "export": {"success": False, "error": f"Invalid PCB file: {pcb_path}"}
                 }
             )
-        exp_res = export_production_package(project_dir, pcb_path)
+        exp_res = export_production_package(project_dir, pcb_path, eda_mode=eda_mode)
         if not exp_res.get("success", False):
             return JSONResponse(
                 status_code=400,
@@ -1516,12 +1869,38 @@ def api_scaffold_export(data: dict):
 
 @app.post("/api/verify/drc_heal")
 def api_drc_self_heal(data: dict):
+    from core.jlc_eda_cli import find_project_native_eprj3, get_project_eda_engine, run_lceda_native_freerouting, run_lceda_native_pcb_drc_and_export
+
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
-    if not pcb_path and project_dir:
+    eff_engine = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    explicit_kicad = bool(pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+
+    native_eprj3 = find_project_native_eprj3(project_dir) if (project_dir and eff_engine == "jlc") else ""
+    if eff_engine == "jlc" and native_eprj3 and not explicit_kicad:
+        route_res = run_lceda_native_freerouting(project_dir, max_passes=25, timeout_sec=360, eprj3_file=native_eprj3)
+        try:
+            run_lceda_native_pcb_drc_and_export(project_dir, eprj3_file=native_eprj3, run_drc=False, export_fab=False, export_preview=True)
+        except Exception:
+            pass
+        heal_res = {
+            "success": bool(route_res.get("success")),
+            "final_violations": int(route_res.get("violations_count", 0) or 0),
+            "final_unconnected": int(route_res.get("unconnected_count", 0) or 0),
+            "log": route_res.get("log") or route_res.get("error") or "",
+            "execution_mode": "local_lceda_cli_native",
+        }
+        return {
+            "success": heal_res["success"],
+            "heal": heal_res,
+            "detail": get_project_details(project_dir) if project_dir else None,
+        }
+
+    if (not pcb_path or str(pcb_path).lower().endswith(".eprj3")) and project_dir:
         pcbs = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
         pcbs.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         pcb_path = pcbs[0] if pcbs else ""
+
     heal_res = auto_heal_pcb_drc(pcb_path)
     return {
         "success": heal_res.get("success", False),
@@ -1607,7 +1986,8 @@ def api_render_2d_svg(data: dict):
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
     sch_path = sanitize_user_file_path(data["sch_path"], project_dir=project_dir) if data.get("sch_path") else None
-    res = render_project_2d_svg(project_dir, pcb_path=pcb_path, sch_path=sch_path)
+    eda_mode = data.get("eda_mode") or data.get("eda_engine") or None
+    res = render_project_2d_svg(project_dir, pcb_path=pcb_path, sch_path=sch_path, eda_mode=eda_mode)
     return {
         "success": res.get("success", False),
         "svg": res,
@@ -1619,8 +1999,9 @@ def api_render_2d_svg(data: dict):
 def api_export_jlcpcb_smt(data: dict):
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
-    jlc_res = export_jlcpcb_smt_files(project_dir, pcb_path=pcb_path)
-    prod_res = export_production_package(project_dir, pcb_path=pcb_path)
+    eda_mode = data.get("eda_mode") or data.get("eda_engine") or None
+    jlc_res = export_jlcpcb_smt_files(project_dir, pcb_path=pcb_path, eda_mode=eda_mode)
+    prod_res = export_production_package(project_dir, pcb_path=pcb_path, eda_mode=eda_mode)
     return {
         "success": jlc_res.get("success", False),
         "jlc": jlc_res,
@@ -1633,9 +2014,20 @@ def api_export_jlcpcb_smt(data: dict):
 def api_export_easyeda_pro(data: dict):
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else None
-    res = export_easyeda_pro_package(project_dir, pcb_path=pcb_path)
+    project_format = str(data.get("project_format") or "eprj3").strip().lower()
+    res = export_easyeda_pro_package(project_dir, pcb_path=pcb_path, project_format=project_format)
     return {
         "success": res.get("success", False),
+        "project_format": res.get("project_format", "eprj3"),
+        "easyeda_zip": res.get("easyeda_zip", ""),
+        "eprj3_dir": res.get("eprj3_dir", ""),
+        "eprj3_file": res.get("eprj3_file", ""),
+        "eprj2_path": res.get("eprj2_path", ""),
+        "epro2_path": res.get("epro2_path", ""),
+        "included_files": res.get("included_files", []),
+        "size_kb": res.get("size_kb", 0),
+        "editor_url": res.get("editor_url", ""),
+        "error": res.get("error", ""),
         "easyeda": res,
         "detail": get_project_details(project_dir) if project_dir and os.path.exists(project_dir) else None
     }
@@ -1705,14 +2097,68 @@ def api_save_quick_pinout(data: dict):
 @app.get("/api/copilot/history")
 def api_get_copilot_history(project_dir: Optional[str] = Query(None)):
     pdir = _resolve_safe_pdir(project_dir)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    sess_meta = list_copilot_sessions(pdir, username=eff_user)
     return {
         "success": True,
         "project_dir": pdir,
-        "history": get_copilot_history(pdir)
+        "history": get_copilot_history(pdir),
+        "active_session_id": sess_meta.get("active_session_id", ""),
+        "sessions": sess_meta.get("sessions", []),
     }
 
 
-def _ensure_user_project_for_action(project_dir: str, hint_text: str = "") -> str:
+@app.get("/api/copilot/sessions")
+def api_list_copilot_sessions(project_dir: Optional[str] = Query(None)):
+    pdir = _resolve_safe_pdir(project_dir)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    return list_copilot_sessions(pdir, username=eff_user)
+
+
+def _ensure_session_idle(pdir):
+    username, _ = _active_auth_user_tuple()
+    if _run_registry().active(username.lower(), pdir):
+        raise HTTPException(409, "请先停止当前工程的维吉尔任务，再变更对话。")
+
+
+@app.post("/api/copilot/sessions/new")
+def api_new_copilot_session(data: dict):
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    _ensure_session_idle(pdir)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    return new_copilot_session(pdir, username=eff_user)
+
+
+@app.post("/api/copilot/sessions/switch")
+def api_switch_copilot_session(data: dict):
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    session_id = str(data.get("session_id") or "").strip()
+    _ensure_session_idle(pdir)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    res = switch_copilot_session(pdir, session_id=session_id, username=eff_user)
+    if not res.get("success"):
+        return JSONResponse(res, status_code=404 if "未找到" in str(res.get("error") or "") else 400)
+    return res
+
+
+@app.post("/api/copilot/sessions/delete")
+def api_delete_copilot_session(data: dict):
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    session_id = str(data.get("session_id") or "").strip()
+    _ensure_session_idle(pdir)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    res = delete_copilot_session(pdir, session_id=session_id, username=eff_user)
+    if not res.get("success"):
+        return JSONResponse(res, status_code=404 if "不存在" in str(res.get("error") or "") else 400)
+    return res
+
+
+def _ensure_user_project_for_action(project_dir: str, hint_text: str = "", eda_mode: str = "") -> str:
     """当前端处于无工程的空白状态而用户直接通过对话/构建输入新需求时，自动初始化一个全新用户工程目录"""
     if project_dir:
         project_dir = sanitize_user_project_dir(project_dir)
@@ -1720,6 +2166,8 @@ def _ensure_user_project_for_action(project_dir: str, hint_text: str = "") -> st
         return project_dir
     import re
     import time
+    from core.jlc_eda_cli import normalize_eda_engine
+    eff_eda = normalize_eda_engine(eda_mode, default="jlc")
     default_ws_root = load_settings().get("workspace", {}).get("projects_root") or os.path.join(PLATFORM_ROOT, "workspaces")
     os.makedirs(default_ws_root, exist_ok=True)
     m_name = re.search(r"([A-Za-z][A-Za-z0-9_-]{3,28})", hint_text or "")
@@ -1735,6 +2183,7 @@ def _ensure_user_project_for_action(project_dir: str, hint_text: str = "") -> st
         init_spec = {
             "project_name": slug.upper(),
             "project_summary": (hint_text or "用户自定义新建软硬件协同项目")[:120],
+            "eda_engine": eff_eda,
             "mechanical": {"width_mm": 50.0, "height_mm": 35.0, "thickness_mm": 1.6, "layers": 2, "fillet_mm": 1.5},
             "power": {"input_source": "5V / 3.3V", "operating_voltage": "3.3V", "boost_or_buck": "LDO 稳压", "protection": ["ESD 防护"]},
             "mcu": {"model": "STM32G030F6P6", "package": "TSSOP-20", "debug_interface": "SWD"},
@@ -1759,29 +2208,269 @@ def _ensure_user_project_for_action(project_dir: str, hint_text: str = "") -> st
     return out_dir
 
 
+def _requested_virgil_edition(data: dict) -> str:
+    edition = str(data.get("virgil_mode") or "default").strip().lower()
+    if edition not in ("default", "standard", "pro", "custom"):
+        raise HTTPException(status_code=400, detail="请选择有效的维吉尔版本")
+    if edition == "default":
+        uname, role = _active_auth_user_tuple()
+        if get_or_create_subscription(uname, role=role)["plan_tier"] == "pro":
+            return "pro"
+    if edition == "pro":
+        uname, role = _active_auth_user_tuple()
+        if role != "admin" and get_or_create_subscription(uname, role=role)["plan_tier"] != "pro":
+            raise HTTPException(status_code=403, detail="专业版维吉尔需要专业版订阅")
+    return edition
+
+
 @app.post("/api/copilot/chat")
 def api_copilot_chat(data: dict):
+    virgil_mode = _requested_virgil_edition(data)
     raw_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
     message = data.get("message", "")
-    project_dir = _ensure_user_project_for_action(raw_dir, message)
+    req_eda_raw = data.get("eda_mode") or data.get("eda_engine") or ""
+    project_dir = _ensure_user_project_for_action(raw_dir, message, eda_mode=str(req_eda_raw))
+    _ensure_session_idle(project_dir)
     module = data.get("module", "pcb")
     engine_type = data.get("engine_type") or data.get("engine", "llm")
     agent_id = data.get("agent_id", "antigravity")
+    from core.jlc_eda_cli import get_project_eda_engine
     active_file_path = data.get("active_file_path", "")
-    eda_mode = data.get("eda_mode", "kicad")
-    llm_provider = data.get("llm_provider", "")
-    llm_model = data.get("llm_model", "")
-    return run_copilot_turn(
+    eda_mode = get_project_eda_engine(project_dir, req_eda_raw or None)
+    cur_user = get_current_user_ctx()
+    is_admin = is_current_user_admin(cur_user)
+    llm_provider = str(data.get("llm_provider") or "") if is_admin else ""
+    llm_model = str(data.get("llm_model") or "") if is_admin else ""
+    if virgil_mode == "custom":
+        from core.virgil_custom.graph import stream_custom_virgil_agent
+        uname, role = _active_auth_user_tuple()
+        for evt in stream_custom_virgil_agent(project_dir, message, username=uname, role=role,
+                                             eda_mode=eda_mode, module=module, active_file_path=active_file_path):
+            if evt.get("type") == "done":
+                return evt
+            if evt.get("type") == "error":
+                return JSONResponse({"success": False, **evt}, status_code=evt.get("status_code", 500))
+        raise HTTPException(status_code=502, detail="定制版未返回结果")
+    model_id = virgil_mode if virgil_mode in ("standard", "pro") else ""
+    res = run_copilot_turn(
         project_dir=project_dir,
         module=module,
         message=message,
-        engine_type=engine_type,
+        engine_type=engine_type if is_admin else "llm",
         agent_id=agent_id,
         active_file_path=active_file_path,
         eda_mode=eda_mode,
         llm_provider=llm_provider,
-        llm_model=llm_model
+        llm_model=llm_model,
+        model_id=model_id,
     )
+    if not res.get("success") and res.get("status_code") in (402, 403):
+        return JSONResponse(res, status_code=int(res["status_code"]))
+    return res
+
+
+def _build_copilot_sse_response(cur_user, gen_factory):
+    """统一的 SSE 包装器：每步安全绑定/重置 ContextVar，兼容 AnyIO 线程池调度。"""
+    def _event_stream():
+        gen = gen_factory()
+        try:
+            while True:
+                ctx_tok = set_current_user_ctx(cur_user)
+                err_payload = None
+                done_iter = False
+                evt = None
+                try:
+                    evt = next(gen)
+                except StopIteration:
+                    done_iter = True
+                except Exception as exc:
+                    err_payload = {"type": "error", "error": str(exc), "status_code": 500}
+                finally:
+                    reset_current_user_ctx(ctx_tok)
+
+                if done_iter:
+                    return
+                if err_payload is not None:
+                    yield f"data: {json.dumps(err_payload, ensure_ascii=False)}\n\n"
+                    return
+                yield f"data: {json.dumps(evt, ensure_ascii=False)}\n\n"
+        except GeneratorExit:
+            gen.close()
+            return
+
+    return StreamingResponse(
+        _event_stream(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
+
+
+def _run_registry():
+    from core.copilot_runs import runs
+    return runs
+
+
+def _turn_response(cur_user, data, target, runner, **kwargs):
+    if data.get("run_control") is not True:
+        _ensure_session_idle(kwargs["project_dir"])
+        return _build_copilot_sse_response(cur_user, lambda: runner(**kwargs))
+    try:
+        run = _run_registry().start(cur_user, target, kwargs)
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    return _run_stream(run)
+
+
+def _run_stream(run):
+    return StreamingResponse(run.events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+def _owned_run(run_id):
+    username, _ = _active_auth_user_tuple()
+    run = _run_registry().owned(username.lower(), run_id)
+    if not run:
+        raise HTTPException(404, "找不到此运行任务")
+    return run
+
+
+@app.get("/api/copilot/runs/active")
+def api_active_copilot_run(project_dir: str):
+    username, _ = _active_auth_user_tuple()
+    run = _run_registry().active(username.lower(), _resolve_safe_pdir(project_dir))
+    return {"run": run.describe() if run else None}
+
+
+@app.get("/api/copilot/runs/{run_id}/events")
+def api_copilot_run_events(run_id: str):
+    return _run_stream(_owned_run(run_id))
+
+
+@app.post("/api/copilot/runs/{run_id}/{action}")
+def api_control_copilot_run(run_id: str, action: str):
+    if action not in ("pause", "continue", "stop"):
+        raise HTTPException(400, "请选择暂停、继续或停止")
+    return _owned_run(run_id).control(action)
+
+
+@app.post("/api/copilot/chat/stream")
+def api_copilot_chat_stream(data: dict):
+    """SSE 真流式维吉尔 LangGraph 智能体接口：支持工具轨迹、人工确认门控与实时逐字输出。"""
+    virgil_mode = _requested_virgil_edition(data)
+    raw_dir = data.get("project_dir") or load_settings().get("workspace", {}).get("active_project_dir", "")
+    message = data.get("message", "")
+    req_eda_raw = data.get("eda_mode") or data.get("eda_engine") or ""
+    project_dir = _ensure_user_project_for_action(raw_dir, message, eda_mode=str(req_eda_raw))
+    module = data.get("module", "pcb")
+    engine_type = data.get("engine_type") or data.get("engine", "llm")
+    agent_id = data.get("agent_id", "antigravity")
+    from core.jlc_eda_cli import get_project_eda_engine
+    active_file_path = data.get("active_file_path", "")
+    eda_mode = get_project_eda_engine(project_dir, req_eda_raw or None)
+    cur_user = get_current_user_ctx()
+    is_admin = is_current_user_admin(cur_user)
+    llm_provider = str(data.get("llm_provider") or "") if is_admin else ""
+    llm_model = str(data.get("llm_model") or "") if is_admin else ""
+    eff_engine = engine_type if is_admin else "llm"
+
+    norm_module = str(module or "pcb").strip().lower()
+    if virgil_mode == "custom" and norm_module in ("pcb", "firmware"):
+        from core.virgil_custom.graph import stream_custom_virgil_agent
+
+        eff_user = str((cur_user or {}).get("username") or "admin").lower()
+        eff_role = str((cur_user or {}).get("role") or "user")
+        return _turn_response(cur_user, data, "custom", stream_custom_virgil_agent,
+            project_dir=project_dir,
+            message=message,
+            username=eff_user,
+            role=eff_role,
+            eda_mode=eda_mode,
+            module=norm_module,
+            active_file_path=active_file_path,
+        )
+
+    return _turn_response(cur_user, data, "chat", stream_copilot_turn,
+        project_dir=project_dir,
+        module="firmware" if norm_module == "firmware" else "pcb",
+        message=message,
+        engine_type=eff_engine,
+        agent_id=agent_id,
+        active_file_path=active_file_path,
+        eda_mode=eda_mode,
+        llm_provider=llm_provider,
+        llm_model=llm_model,
+        model_id=virgil_mode if virgil_mode in ("standard", "pro") else "",
+    )
+
+
+@app.post("/api/copilot/chat/resume")
+def api_copilot_chat_resume(data: dict):
+    """恢复 LangGraph HITL 人工审批中断态（确认执行 / 补充修改意见 / 取消）并继续 SSE 流式输出。"""
+    from core.pcb_agent_graph import resume_virgil_agent
+
+    from core.jlc_eda_cli import get_project_eda_engine
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    approved = bool(data.get("approved", False))
+    cancelled = bool(data.get("cancelled", False))
+    feedback = str(data.get("feedback") or "").strip()
+    eda_mode = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    virgil_mode = _requested_virgil_edition(data)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    eff_role = str((cur_user or {}).get("role") or "user")
+
+    if virgil_mode == "pro":
+        from core.pro_workflow import stream_pro
+        return _turn_response(cur_user, data, "pro", stream_pro, project_dir=project_dir,
+            username=eff_user, role=eff_role, eda_mode=eda_mode, message=feedback,
+            module="firmware" if data.get("module") == "firmware" else "pcb",
+            decision={"approved": approved, "cancelled": cancelled, "thread_id": data.get("thread_id") or ""})
+
+    if virgil_mode == "custom":
+        from core.virgil_custom.graph import resume_custom_virgil_agent
+
+        return _turn_response(cur_user, data, "custom_resume", resume_custom_virgil_agent,
+            project_dir=project_dir,
+            approved=approved,
+            cancelled=cancelled,
+            feedback=feedback,
+            username=eff_user,
+            role=eff_role,
+            eda_mode=eda_mode,
+            module="firmware" if data.get("module") == "firmware" else "pcb",
+        )
+
+    return _turn_response(cur_user, data, "resume", resume_virgil_agent,
+        model_id=virgil_mode if virgil_mode in ("standard", "pro") else "",
+        project_dir=project_dir,
+        approved=approved,
+        cancelled=cancelled,
+        feedback=feedback,
+        username=eff_user,
+        role=eff_role,
+        eda_mode=eda_mode,
+        module="firmware" if data.get("module") == "firmware" else "pcb",
+    )
+
+
+@app.get("/api/copilot/pending")
+def api_copilot_pending(project_dir: Optional[str] = Query(None), module: str = "pcb", virgil_mode: str = "default"):
+    """查询当前工程是否存在挂起待人工确认的维吉尔设计提案（刷新页面时恢复审批卡片）。"""
+    from core.pcb_agent_graph import get_pending_virgil_approval
+
+    pdir = _resolve_safe_pdir(project_dir)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    if _requested_virgil_edition({"virgil_mode": virgil_mode}) == "pro":
+        from pathlib import Path
+        from core.pro_workflow import pending as pro_pending
+        return {"success": True, "pending": pro_pending(Path(pdir), eff_user)}
+    pending = get_pending_virgil_approval(pdir, username=eff_user, module=module)
+    return {"success": True, "pending": pending}
 
 
 @app.post("/api/copilot/rollback")
@@ -1795,7 +2484,10 @@ def api_copilot_rollback(data: dict):
 def api_copilot_clear(data: dict):
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     module = data.get("module", "all")
-    return clear_copilot_history(project_dir=project_dir, module=module)
+    cur_user = get_current_user_ctx()
+    eff_user = str((cur_user or {}).get("username") or "admin").lower()
+    _ensure_session_idle(project_dir)
+    return clear_copilot_history(project_dir=project_dir, module=module, username=eff_user)
 
 
 @app.post("/api/firmware/simulate")
@@ -1931,12 +2623,20 @@ def api_hardware_apply_blocks(data: dict):
 @app.post("/api/hardware/erc")
 def api_hardware_erc(data: dict):
     from core.circuit_blocks import run_kicad_sch_erc
+    from core.jlc_eda_cli import find_project_native_eprj3, get_project_eda_engine, run_lceda_native_erc
+
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     if not project_dir or not os.path.isdir(project_dir):
         return {"success": False, "error": "未找到有效工程目录"}
-    erc_res = run_kicad_sch_erc(project_dir)
+    eff_engine = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    native_eprj3 = find_project_native_eprj3(project_dir) if eff_engine == "jlc" else ""
+    if eff_engine == "jlc" and native_eprj3:
+        erc_res = run_lceda_native_erc(project_dir, eprj3_file=native_eprj3)
+    else:
+        erc_res = run_kicad_sch_erc(project_dir)
     return {
         "success": erc_res.get("ran", False),
+        "eda_engine": eff_engine,
         "erc": erc_res,
         "detail": get_project_details(project_dir),
     }
@@ -1946,16 +2646,48 @@ def api_hardware_erc(data: dict):
 def api_hardware_autoroute(data: dict):
     from core.autorouter import run_freerouting_autoroute, record_desktop_kicad_sync_baseline
     from core.scaffold_generator import render_project_2d_svg
+    from core.jlc_eda_cli import find_project_native_eprj3, get_project_eda_engine, run_lceda_native_freerouting, run_lceda_native_pcb_drc_and_export
+
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     pcb_path = sanitize_user_file_path(data["pcb_path"], project_dir=project_dir) if data.get("pcb_path") else ""
-    if not pcb_path and project_dir:
+    eff_engine = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    explicit_kicad = bool(pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+
+    max_passes = int(data.get("max_passes", 20))
+    native_eprj3 = find_project_native_eprj3(project_dir) if (project_dir and eff_engine == "jlc") else ""
+    if eff_engine == "jlc" and native_eprj3 and not explicit_kicad:
+        route_res = run_lceda_native_freerouting(
+            project_dir=project_dir,
+            max_passes=max_passes,
+            timeout_sec=360,
+            eprj3_file=native_eprj3,
+        )
+        if route_res.get("success"):
+            try:
+                run_lceda_native_pcb_drc_and_export(
+                    project_dir,
+                    eprj3_file=native_eprj3,
+                    run_drc=False,
+                    export_fab=True,
+                    export_preview=True,
+                )
+            except Exception:
+                pass
+        return {
+            "success": bool(route_res.get("success")),
+            "eda_engine": "jlc",
+            "autoroute": route_res,
+            "detail": get_project_details(project_dir) if project_dir else None,
+        }
+
+    if (not pcb_path or str(pcb_path).lower().endswith(".eprj3")) and project_dir:
         cands = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
         cands.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         pcb_path = cands[0] if cands else ""
-    if not pcb_path or not os.path.isfile(pcb_path):
-        return {"success": False, "error": "当前工程尚未生成 .kicad_pcb 文件"}
 
-    max_passes = int(data.get("max_passes", 15))
+    if not pcb_path or not os.path.isfile(pcb_path):
+        return {"success": False, "error": "当前工程尚未生成 PCB 工程文件（.kicad_pcb / .eprj3），请先生成原理图与 PCB"}
+
     force_fallback = bool(data.get("force_fallback", False))
     try:
         route_res = run_freerouting_autoroute(pcb_path=pcb_path, max_passes=max_passes, force_fallback=force_fallback)
@@ -1964,13 +2696,14 @@ def api_hardware_autoroute(data: dict):
         route_res = run_pure_python_grid_astar_autoroute(pcb_path)
     if route_res.get("success") and project_dir:
         try:
-            render_project_2d_svg(project_dir, pcb_path=pcb_path)
-            render_project_3d(project_dir, pcb_path)
+            render_project_2d_svg(project_dir, pcb_path=pcb_path, eda_mode="kicad")
+            render_project_3d(project_dir, pcb_path, eda_mode="kicad")
             record_desktop_kicad_sync_baseline(project_dir)
         except Exception:
             pass
     return {
         "success": route_res.get("success", False),
+        "eda_engine": "kicad",
         "autoroute": route_res,
         "detail": get_project_details(project_dir) if project_dir else None,
     }
@@ -1979,9 +2712,34 @@ def api_hardware_autoroute(data: dict):
 @app.post("/api/hardware/sync_kicad")
 def api_hardware_sync_kicad(data: dict):
     from core.autorouter import sync_from_desktop_kicad
+    from core.jlc_eda_cli import find_project_native_eprj3, get_project_eda_engine, run_lceda_native_erc, run_lceda_native_pcb_drc_and_export
+
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     if not project_dir or not os.path.isdir(project_dir):
         return {"success": False, "error": "工程目录不存在"}
+    eff_engine = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    native_eprj3 = find_project_native_eprj3(project_dir) if eff_engine == "jlc" else ""
+    if eff_engine == "jlc" and native_eprj3:
+        erc_r = run_lceda_native_erc(project_dir, eprj3_file=native_eprj3)
+        pcb_r = run_lceda_native_pcb_drc_and_export(
+            project_dir,
+            eprj3_file=native_eprj3,
+            run_drc=True,
+            export_fab=True,
+            export_preview=True,
+        )
+        sync_res = {
+            "success": bool(pcb_r.get("success") or erc_r.get("ran")),
+            "execution_mode": "local_lceda_cli_native",
+            "message": "已从本机嘉立创 EDA 专业版原生工程回读最新原理图/PCB、刷新 2D/3D 预览与 DRC/BOM/CPL！",
+            "erc": erc_r,
+            "pcb": pcb_r,
+        }
+        return {
+            "success": sync_res["success"],
+            "sync": sync_res,
+            "detail": get_project_details(project_dir),
+        }
     sync_res = sync_from_desktop_kicad(project_dir)
     return {
         "success": sync_res.get("success", False),
@@ -1992,13 +2750,21 @@ def api_hardware_sync_kicad(data: dict):
 
 @app.post("/api/hardware/open_desktop_kicad")
 def api_open_desktop_kicad(data: dict, request: Request):
+    from core.jlc_eda_cli import find_project_native_eprj3, get_project_eda_engine
+
     project_dir = _resolve_safe_pdir(data.get("project_dir"))
     if not project_dir or not os.path.isdir(project_dir):
         return {"success": False, "error": "工程目录不存在"}
     target_path = data.get("target_path") or data.get("pcb_path") or None
+    eff_engine = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    if eff_engine == "kicad":
+        act = "kicad"
+    else:
+        kicad_pcbs = glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb"))
+        act = "lceda" if (find_project_native_eprj3(project_dir) or not kicad_pcbs) else "kicad"
     return open_local_desktop_tool(
         project_dir=project_dir,
-        action="kicad",
+        action=act,
         target_path=target_path,
         is_local_request=_is_local_loopback_request(request),
     )
@@ -2049,6 +2815,1016 @@ def api_firmware_pio_install_lib(data: dict):
     }
 
 
+@app.post("/api/firmware/diagnostics/parse")
+def api_firmware_diagnostics_parse(data: dict):
+    from core.firmware_diagnostics import parse_compiler_diagnostics
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    raw_log = str(data.get("log") or data.get("compiler_output") or "")
+    diagnostics = parse_compiler_diagnostics(raw_log, project_dir=project_dir)
+    return {
+        "success": True,
+        "diagnostics": diagnostics,
+    }
+
+
+@app.get("/api/firmware/debug/doctor")
+def api_firmware_debug_doctor(project_dir: Optional[str] = None, target: str = ""):
+    from core.pyocd_debugger import pyocd_doctor
+    pdir = _resolve_safe_pdir(project_dir)
+    return pyocd_doctor(pdir, explicit_target=str(target or ""))
+
+
+@app.post("/api/firmware/debug/flash")
+def api_firmware_debug_flash(data: dict):
+    from core.pyocd_debugger import pyocd_flash_firmware
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    return pyocd_flash_firmware(
+        project_dir=project_dir,
+        image_path=str(data.get("image_path") or ""),
+        target=str(data.get("target") or ""),
+        probe_id=str(data.get("probe_id") or ""),
+        verify=bool(data.get("verify", True)),
+        reset_after=bool(data.get("reset_after", True)),
+        frequency_hz=int(data.get("frequency_hz") or 1_000_000),
+        confirm=bool(data.get("confirm", False)),
+    )
+
+
+@app.post("/api/firmware/debug/erase")
+def api_firmware_debug_erase(data: dict):
+    from core.pyocd_debugger import pyocd_erase_flash
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    return pyocd_erase_flash(
+        project_dir=project_dir,
+        target=str(data.get("target") or ""),
+        probe_id=str(data.get("probe_id") or ""),
+        mode=str(data.get("mode") or "chip"),
+        frequency_hz=int(data.get("frequency_hz") or 1_000_000),
+        confirm=bool(data.get("confirm", False)),
+    )
+
+
+@app.post("/api/firmware/debug/action")
+def api_firmware_debug_action(data: dict):
+    from core.pyocd_debugger import pyocd_debug_action
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    return pyocd_debug_action(
+        project_dir=project_dir,
+        action=str(data.get("action") or ""),
+        probe_id=str(data.get("probe_id") or ""),
+        target=str(data.get("target") or ""),
+        address=str(data.get("address") or ""),
+        length=int(data.get("length") or 64),
+        symbol=str(data.get("symbol") or ""),
+        frequency_hz=int(data.get("frequency_hz") or 1_000_000),
+        rtt_channel=int(data.get("rtt_channel") or 0),
+        duration_sec=float(data.get("duration_sec") or 1.0),
+        elf_path=str(data.get("elf_path") or ""),
+    )
+
+
+@app.get("/api/design-spec/overview")
+def api_design_spec_overview():
+    from core.design_spec_engine import get_kb_overview
+    return {"success": True, **get_kb_overview()}
+
+
+@app.get("/api/design-spec/lookup")
+def api_design_spec_lookup(
+    query: str = "",
+    chapter_no: int = 0,
+    page_no: int = 0,
+    feature_tag: str = "",
+    include_diagrams: bool = False,
+    max_results: int = 3,
+):
+    from core.design_spec_engine import lookup_design_spec
+    return {
+        "success": True,
+        **lookup_design_spec(
+            query=query,
+            chapter_no=chapter_no, page_no=page_no,
+            feature_tag=feature_tag,
+            include_diagrams=include_diagrams,
+            max_results=max_results,
+        ),
+    }
+
+
+@app.post("/api/verify/pcb_spec_audit")
+def api_verify_pcb_spec_audit(data: dict):
+    from core.pcb_spec_auditor import audit_project_pcb_spec
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    exp_layers = int(data.get("expected_layers") or 0) or None
+    report = audit_project_pcb_spec(project_dir, expected_layers=exp_layers)
+    return {"success": True, "report": report}
+
+
+@app.post("/api/verify/schematic_spec_audit")
+def api_verify_schematic_spec_audit(data: dict):
+    from core.schematic_spec_auditor import audit_project_schematic_spec
+    from core.virgil_custom.electrical_linter import lint_project_schematic
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    sch_report = audit_project_schematic_spec(project_dir)
+    lint_res = lint_project_schematic(project_dir)
+    return {"success": True, "report": sch_report, "lint": lint_res.get("report")}
+
+
+# ==============================================================================
+# 10. TurboPCB 商业化订阅、1 Billion Token 计量、分级模型、嘉立创 CLI 与天博打板 API
+# ==============================================================================
+def _active_auth_user_tuple() -> tuple[str, str]:
+    u = get_current_user_ctx()
+    if u and u.get("username"):
+        return str(u["username"]).lower(), str(u.get("role") or "user")
+    return "admin", "admin"
+
+
+@app.get("/api/billing/plans")
+def api_billing_plans():
+    return {
+        "success": True,
+        "plans": list(PLAN_CATALOG.values()),
+        "included_tokens_per_cycle": 1_000_000_000,
+        "max_layers": MAX_SUPPORTED_LAYERS,
+        "tianbo_monthly_free_fab": TIANBO_FREE_MONTHLY_QUOTA,
+    }
+
+
+@app.get("/api/billing/overview")
+def api_billing_overview(limit: int = 30):
+    uname, role = _active_auth_user_tuple()
+    overview = get_account_billing_overview(uname, role=role, limit=limit)
+    overview["tianbo_quota"] = get_monthly_fab_quota(uname, role=role)
+    overview["models"] = []
+    return overview
+
+
+@app.post("/api/billing/checkout")
+def api_billing_checkout(data: dict):
+    uname, _role = _active_auth_user_tuple()
+    return PaymentGatewayAdapter.create_checkout_intent(
+        username=uname,
+        intent_type=str(data.get("intent_type") or "subscription"),
+        channel=str(data.get("channel") or "wechat_pay"),
+        plan_tier=str(data.get("plan_tier") or "pro"),
+        billing_cycle=str(data.get("billing_cycle") or "monthly"),
+        amount_cny=float(data.get("amount_cny") or 0.0),
+    )
+
+
+@app.post("/api/billing/subscribe")
+def api_billing_subscribe(data: dict):
+    uname, role = _active_auth_user_tuple()
+    plan_tier = str(data.get("plan_tier") or "standard").strip().lower()
+    billing_cycle = str(data.get("billing_cycle") or "monthly").strip().lower()
+    payment_channel = str(data.get("payment_channel") or "sandbox_checkout").strip()
+    external_ref = str(data.get("external_ref") or "").strip()
+    return change_subscription_plan(
+        username=uname,
+        plan_tier=plan_tier,
+        billing_cycle=billing_cycle,
+        payment_channel=payment_channel,
+        external_ref=external_ref,
+        role=role,
+    )
+
+
+@app.post("/api/billing/recharge")
+def api_billing_recharge(data: dict):
+    uname, role = _active_auth_user_tuple()
+    return recharge_wallet(
+        username=uname,
+        amount_cny=float(data.get("amount_cny") or 0.0),
+        payment_channel=str(data.get("payment_channel") or "sandbox_checkout"),
+        external_ref=str(data.get("external_ref") or ""),
+        note=str(data.get("note") or ""),
+        role=role,
+    )
+
+
+@app.post("/api/billing/preferences")
+def api_billing_preferences(data: dict):
+    uname, role = _active_auth_user_tuple()
+    overage_enabled = data.get("overage_enabled") if "overage_enabled" in data else None
+    preferred_model_id = data.get("preferred_model_id") if "preferred_model_id" in data else None
+    if preferred_model_id:
+        try:
+            resolve_model_for_user(uname, str(preferred_model_id), role=role, check_quota=True)
+        except PlanUpgradeRequiredError as pe:
+            return JSONResponse({"success": False, "error": str(pe), "error_code": "PLAN_UPGRADE_REQUIRED"}, status_code=403)
+        except QuotaExceededError as qe:
+            return JSONResponse({"success": False, "error": str(qe), "error_code": "QUOTA_EXCEEDED"}, status_code=402)
+    return update_subscription_preferences(
+        username=uname,
+        overage_enabled=overage_enabled,
+        preferred_model_id=preferred_model_id,
+        role=role,
+    )
+
+
+@app.post("/api/billing/webhook/payment")
+async def api_billing_payment_webhook(request: Request):
+    raw_body = await request.body()
+    sig = str(request.headers.get("X-TurboPCB-Signature") or "")
+    if not PaymentGatewayAdapter.verify_webhook_signature(raw_body, sig):
+        raise HTTPException(status_code=401, detail="无效的支付 Webhook 签名")
+    payload = json.loads(raw_body.decode("utf-8"))
+    evt = str(payload.get("event") or "")
+    target_user = str(payload.get("username") or "").strip().lower()
+    if not target_user:
+        raise HTTPException(status_code=400, detail="Webhook 缺少 username")
+    if evt == "subscription.paid":
+        return change_subscription_plan(
+            username=target_user,
+            plan_tier=str(payload.get("plan_tier") or "pro"),
+            billing_cycle=str(payload.get("billing_cycle") or "monthly"),
+            payment_channel=str(payload.get("channel") or "webhook"),
+            external_ref=str(payload.get("order_no") or ""),
+            reset_cycle_usage=True,
+        )
+    if evt == "wallet.recharged":
+        return recharge_wallet(
+            username=target_user,
+            amount_cny=float(payload.get("amount_cny") or 0.0),
+            payment_channel=str(payload.get("channel") or "webhook"),
+            external_ref=str(payload.get("order_no") or ""),
+        )
+    return {"success": True, "ignored": True, "event": evt}
+
+
+@app.get("/api/admin/billing/subscriptions")
+def api_admin_list_subscriptions():
+    return {"success": True, "subscriptions": list_all_subscriptions_admin()}
+
+
+@app.get("/api/admin/usage/daily")
+def api_admin_usage_daily(days: int = 30, username: str = "", project: str = ""):
+    return {"success": True, **admin_get_daily_token_usage(days=days, username=username, project=project)}
+
+
+@app.get("/api/admin/usage/requests")
+def api_admin_usage_requests(
+    limit: int = 100,
+    offset: int = 0,
+    username: str = "",
+    date: str = "",
+    q: str = "",
+    project: str = "",
+):
+    return {
+        "success": True,
+        **admin_list_token_usage_logs(
+            limit=limit,
+            offset=offset,
+            username=username,
+            date_str=date,
+            query=q,
+            project=project,
+        ),
+    }
+
+
+@app.post("/api/admin/billing/set_plan")
+def api_admin_set_plan(data: dict):
+    target_user = str(data.get("username") or "").strip().lower()
+    if not target_user:
+        return {"success": False, "error": "请指定用户名"}
+    return change_subscription_plan(
+        username=target_user,
+        plan_tier=str(data.get("plan_tier") or "standard"),
+        billing_cycle=str(data.get("billing_cycle") or "monthly"),
+        payment_channel="manual_admin",
+        note=str(data.get("note") or "管理员后台调整订阅版本"),
+        reset_cycle_usage=bool(data.get("reset_cycle_usage", False)),
+    )
+
+
+@app.post("/api/admin/billing/grant_wallet")
+def api_admin_grant_wallet(data: dict):
+    target_user = str(data.get("username") or "").strip().lower()
+    if not target_user:
+        return {"success": False, "error": "请指定用户名"}
+    return recharge_wallet(
+        username=target_user,
+        amount_cny=float(data.get("amount_cny") or 0.0),
+        payment_channel="manual_admin",
+        note=str(data.get("note") or "管理员后台赠送/充值超额 Token 余额"),
+    )
+
+
+@app.post("/api/admin/billing/adjust_tokens")
+def api_admin_adjust_tokens(data: dict):
+    target_user = str(data.get("username") or "").strip().lower()
+    if not target_user:
+        return {"success": False, "error": "请指定用户名"}
+    role = get_account_role(target_user)
+    if role is None:
+        raise HTTPException(status_code=404, detail="用户不存在")
+    amounts = {}
+    for key in ("set_total_tokens", "set_bonus_tokens", "delta_tokens"):
+        value = data.get(key)
+        if value is None:
+            continue
+        try:
+            amounts[key] = int(str(value))
+        except ValueError:
+            raise HTTPException(status_code=422, detail="Token 数量须为整数")
+        if key != "delta_tokens" and amounts[key] < 0:
+            raise HTTPException(status_code=422, detail="设定的额度不能为负数")
+    return adjust_user_bonus_tokens(
+        username=target_user,
+        **amounts,
+        role=role,
+        reset_cycle_usage=bool(data.get("reset_cycle_usage", False)),
+        note=str(data.get("note") or ""),
+    )
+
+
+@app.get("/api/admin/tier_models")
+def api_admin_get_tier_models(refresh_models: bool = False):
+    from core.local_cli_virgil import probe_local_cli_engines
+
+    from core.virgil_custom.config import CUSTOM_PROVIDERS, get_custom_model_route
+    cli_engines = probe_local_cli_engines(refresh=refresh_models)
+    return {
+        "success": True,
+        "configs": get_tier_model_configs(),
+        "custom": get_custom_model_route(),
+        "custom_providers": CUSTOM_PROVIDERS,
+        "env_status": {
+            "gemini_key_set": bool(_resolve_gemini_env_keys()),
+        },
+        "gemini_models": list_available_gemini_models(refresh=refresh_models),
+        "antigravity_cli": cli_engines.get("antigravity_cli") or {},
+        "cli_engines": cli_engines,
+        "thinking_levels": [
+            {"value": "", "label": "默认（模型自适应）"},
+            {"value": "minimal", "label": "Minimal（极速/极少思考）"},
+            {"value": "low", "label": "Low（低强度思考）"},
+            {"value": "medium", "label": "Medium（中等思考）"},
+            {"value": "high", "label": "High（深度思考）"},
+            {"value": "xhigh", "label": "XHigh（极致深度推理）"},
+        ],
+    }
+
+
+@app.post("/api/admin/tier_models")
+def api_admin_save_tier_model(data: dict):
+    tier = str(data.get("plan_tier") or "").strip().lower()
+    if tier == "custom":
+        from core.virgil_custom.config import save_custom_model_route
+        res = save_custom_model_route(data)
+    else:
+        res = save_tier_model_config(tier, data)
+    if not res.get("success"):
+        return JSONResponse(res, status_code=400)
+    return res
+
+
+@app.post("/api/admin/tier_models/custom/gemini_models")
+def api_admin_custom_gemini_models(data: dict):
+    from core.virgil_custom.config import list_custom_gemini_models
+
+    return list_custom_gemini_models(data)
+
+
+@app.post("/api/admin/tier_models/test")
+def api_admin_test_tier_model(data: dict):
+    tier = str(data.get("plan_tier") or "standard").strip().lower()
+    if tier == "custom":
+        from time import monotonic
+        from core.virgil_custom.config import resolve_custom_role_llm_config
+        from core.virgil_custom.model_api import build_custom_chat_model, custom_connection_error
+
+        cfg = resolve_custom_role_llm_config("fast")
+        if not cfg["api_key"]:
+            return {"success": False, "error": "尚未配置此服务商的 API Key"}
+        started = monotonic()
+        try:
+            model = build_custom_chat_model(cfg, timeout=20, max_retries=0)
+            model.invoke("Reply OK.")
+        except Exception as exc:
+            return {"success": False, "error": custom_connection_error(cfg, exc)}
+        return {"success": True, "model_name": cfg["model_name"], "latency_ms": round((monotonic() - started) * 1000)}
+    saved = get_tier_model_config(tier)
+    test_target = str(data.get("test_target") or "").strip().lower()
+    if tier == "pro":
+        test_target = test_target or str(saved.get("design_engine") or "codex_cli")
+        if test_target == "codex_cli":
+            from core.local_cli_virgil import test_local_cli_connection
+            return test_local_cli_connection("codex_cli", "", "", "", native=True)
+        if test_target != "antigravity_cli":
+            return {"success": False, "error": "请选择专业版支持的 CLI"}
+    if test_target == "antigravity_cli":
+        from core.antigravity_virgil import test_antigravity_cli_connection
+
+        agy_model = str(data.get("agy_model") if "agy_model" in data else saved.get("agy_model", "")).strip()
+        agy_effort = str(data.get("agy_effort") if "agy_effort" in data else saved.get("agy_effort", "")).strip().lower()
+        return test_antigravity_cli_connection(agy_model=agy_model, agy_effort=agy_effort)
+    if test_target in ("codex_cli", "claude_cli"):
+        from core.local_cli_virgil import test_local_cli_connection
+
+        t_url = str(data.get("base_url") if "base_url" in data else saved.get("base_url", "")).strip()
+        t_key = str(data.get("api_key") if "api_key" in data else saved.get("api_key", "")).strip()
+        t_model = str(data.get("model_name") or saved.get("model_name") or "").strip()
+        return test_local_cli_connection(engine=test_target, base_url=t_url, api_key=t_key, model_name=t_model)
+
+    protocol = str(data.get("api_protocol") or saved.get("api_protocol") or "openai").strip().lower()
+    base_url = str(data.get("base_url") if "base_url" in data else saved.get("base_url", "")).strip()
+    api_key = str(data.get("api_key") if "api_key" in data else saved.get("api_key", "")).strip()
+    model_name = str(data.get("model_name") or saved.get("model_name") or "").strip()
+    thinking_level = _normalize_thinking_level(
+        data.get("thinking_level") if "thinking_level" in data else saved.get("thinking_level", "")
+    )
+    if protocol == "gemini":
+        if not base_url:
+            base_url = "https://generativelanguage.googleapis.com"
+        if model_name:
+            model_name, thinking_level = _split_gemini_model_and_thinking(model_name, thinking_level)
+        if not api_key:
+            env_keys = _resolve_gemini_env_keys()
+            if env_keys:
+                api_key = env_keys[0]
+    override = {
+        "provider_id": f"tier_{tier}",
+        "provider_name": str(data.get("provider_name") or saved.get("provider_name") or tier),
+        "base_url": base_url,
+        "api_key": api_key,
+        "model_name": model_name,
+        "api_protocol": protocol,
+        "thinking_level": thinking_level,
+        "model_tier": "pro" if tier == "pro" else "standard",
+        "temperature": float(data.get("temperature") if data.get("temperature") is not None else saved.get("temperature", 0.2)),
+    }
+    return test_llm_connection(override_config=override)
+
+
+@app.get("/api/admin/billing/model_weights")
+def api_admin_list_model_weights():
+    return {"success": True, "model_weights": list_model_weights()}
+
+
+@app.post("/api/admin/billing/model_weights")
+def api_admin_set_model_weight(data: dict):
+    return set_model_weight(
+        model_id=str(data.get("model_id") or ""),
+        weight_multiplier=float(data.get("weight_multiplier") or 1.0),
+        cache_discount=float(data.get("cache_discount") or 0.2),
+        model_tier=data.get("model_tier"),
+    )
+
+
+@app.get("/api/models/catalog")
+def api_models_catalog():
+    uname, role = _active_auth_user_tuple()
+    sub = get_or_create_subscription(uname, role=role)
+    models = list_available_models(user_tier=sub["plan_tier"], is_admin=True) if role == "admin" else []
+    return {
+        "success": True,
+        "plan_tier": sub["plan_tier"],
+        "preferred_model_id": "",
+        "models": models,
+    }
+
+
+@app.post("/api/models/select")
+def api_models_select(data: dict):
+    uname, role = _active_auth_user_tuple()
+    if role != "admin":
+        return JSONResponse(
+            {"success": False, "error": "模型由平台按订阅版本自动分配，无需手动选择"},
+            status_code=403,
+        )
+    model_id = str(data.get("model_id") or "").strip()
+    try:
+        resolved = resolve_model_for_user(uname, model_id, role=role, check_quota=True)
+    except PlanUpgradeRequiredError as pe:
+        return JSONResponse({"success": False, "error": str(pe), "error_code": "PLAN_UPGRADE_REQUIRED"}, status_code=403)
+    except QuotaExceededError as qe:
+        return JSONResponse({"success": False, "error": str(qe), "error_code": "QUOTA_EXCEEDED"}, status_code=402)
+    res = update_subscription_preferences(uname, preferred_model_id=resolved["catalog_model_id"], role=role)
+    return {
+        "success": True,
+        "selected_model": {
+            "id": resolved["catalog_model_id"],
+            "label": resolved["model_label"],
+            "tier": resolved["model_tier"],
+            "provider_id": resolved["provider_id"],
+        },
+        "subscription": res["subscription"],
+        "message": f"已切换为：{resolved['model_label']}",
+    }
+
+
+@app.get("/api/stackup/templates")
+def api_stackup_templates():
+    return {
+        "success": True,
+        "max_supported_layers": MAX_SUPPORTED_LAYERS,
+        "templates": list_stackup_templates(),
+    }
+
+
+@app.post("/api/stackup/recommend")
+def api_stackup_recommend(data: dict):
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    spec = data.get("spec")
+    pinout = data.get("pinout")
+    if (not spec or pinout is None) and project_dir and os.path.isdir(project_dir):
+        det = get_project_details(project_dir)
+        spec = spec or det.get("spec") or {}
+        pinout = pinout if pinout is not None else (det.get("pinout") or [])
+    return {"success": True, **recommend_stackup(spec or {}, pinout or [])}
+
+
+@app.get("/api/eda/jlc/status")
+def api_jlc_eda_status():
+    uname, _role = _active_auth_user_tuple()
+    return get_jlc_eda_status(uname)
+
+
+@app.get("/api/eda/engine")
+def api_get_eda_engine(project_dir: Optional[str] = None):
+    from core.jlc_eda_cli import get_project_eda_engine, probe_local_kicad_cli, probe_local_lceda_cli
+
+    pdir = _resolve_safe_pdir(project_dir)
+    return {
+        "success": True,
+        "eda_engine": get_project_eda_engine(pdir),
+        "kicad": probe_local_kicad_cli(),
+        "lceda": probe_local_lceda_cli(),
+    }
+
+
+@app.post("/api/eda/engine")
+def api_set_eda_engine(data: dict):
+    from core.jlc_eda_cli import get_project_eda_engine, set_project_eda_engine
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "请先选择或新建工程"}, status_code=400)
+    raw_engine = data.get("eda_engine") or data.get("eda_mode") or data.get("engine") or "jlc"
+    prev_engine = get_project_eda_engine(pdir)
+    res = set_project_eda_engine(pdir, str(raw_engine))
+    if not res.get("success"):
+        return JSONResponse(res, status_code=400)
+
+    # 引擎发生变化时清空旧的 CLI 上下文指针，确保维吉尔下轮立即加载新引擎系统指令
+    if res.get("eda_engine") != prev_engine:
+        uname, _ = _active_auth_user_tuple()
+        try:
+            from core.antigravity_virgil import clear_agy_project_session
+            clear_agy_project_session(uname, pdir)
+        except Exception:
+            pass
+        try:
+            from core.local_cli_virgil import clear_local_cli_sessions
+            clear_local_cli_sessions(uname, pdir)
+        except Exception:
+            pass
+
+    res["detail"] = get_project_details(pdir)
+    return res
+
+
+@app.get("/api/virgil/custom/status")
+def api_virgil_custom_status():
+    """返回定制版的当前模型路由、工位状态和工具清单。"""
+    from core.virgil_custom import get_custom_virgil_status
+
+    return get_custom_virgil_status()
+
+
+@app.get("/api/virgil/custom/golden-blocks")
+def api_virgil_custom_golden_blocks():
+    from core.virgil_custom.datasheet_contract import list_cached_chip_contracts
+    from core.virgil_custom.golden_blocks import list_golden_blocks
+
+    return {
+        "success": True,
+        "blocks": list_golden_blocks(),
+        "cached_chip_contracts": list_cached_chip_contracts(),
+    }
+
+
+@app.post("/api/virgil/custom/lint")
+def api_virgil_custom_lint(data: dict):
+    from core.virgil_custom.electrical_linter import lint_project_schematic
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    return lint_project_schematic(pdir)
+
+
+@app.post("/api/virgil/custom/extract-pinmap")
+def api_virgil_custom_extract_pinmap(data: dict):
+    from core.virgil_custom.datasheet_contract import extract_chip_pin_contract
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    part_number = str(data.get("part_number") or "").strip()
+    pages = data.get("pages") if isinstance(data.get("pages"), list) else None
+    force_refresh = bool(data.get("force_refresh", False))
+    return extract_chip_pin_contract(pdir, part_number=part_number, pages=pages, force_refresh=force_refresh)
+
+
+@app.post("/api/virgil/custom/critic")
+def api_virgil_custom_critic(data: dict):
+    from core.virgil_custom.schematic_critic import run_independent_schematic_critic
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    reqs = str(data.get("user_requirements") or "").strip()
+    return run_independent_schematic_critic(pdir, user_requirements=reqs)
+
+
+@app.get("/api/virgil/custom/requirement-spec")
+def api_virgil_custom_get_requirement_spec(project_dir: Optional[str] = None):
+    """查询工程防线 0（01~04 四段式硬件规格书）状态与内容。"""
+    from core.virgil_custom.requirement_spec import get_requirement_spec_gate_status
+
+    pdir = _resolve_safe_pdir(project_dir)
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    return {"success": True, **get_requirement_spec_gate_status(pdir)}
+
+
+@app.post("/api/virgil/custom/requirement-spec/draft")
+def api_virgil_custom_draft_requirement_spec(data: dict):
+    """防线 0：自动将用户原始需求 + 参考目录文档整理为增强五段式（01~05）《硬件规格确认单》草案。"""
+    from core.jlc_eda_cli import get_project_eda_engine
+    from core.virgil_custom.requirement_spec import draft_four_part_requirement_spec
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    raw_req = str(data.get("raw_requirements") or "").strip()
+    pname = str(data.get("project_name") or "").strip()
+    use_llm = bool(data.get("use_llm", False))
+    eff_eda = get_project_eda_engine(pdir, data.get("eda_mode"))
+    return draft_four_part_requirement_spec(
+        pdir,
+        raw_prompt=raw_req,
+        project_name=pname,
+        use_llm=use_llm,
+        eda_mode=eff_eda,
+    )
+
+
+@app.post("/api/virgil/custom/requirement-spec/freeze")
+def api_virgil_custom_freeze_requirement_spec(data: dict):
+    """防线 0：冻结用户确认/修订后的四段式硬件规格书 (hardware/requirement_spec.json)。"""
+    from core.virgil_custom.requirement_spec import freeze_requirement_spec
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    updates = data.get("updates") if isinstance(data.get("updates"), dict) else None
+    accept_rec = bool(data.get("accept_recommendations", True))
+    note = str(data.get("user_confirmation_note") or "").strip()
+    return freeze_requirement_spec(pdir, updates=updates, accept_recommendations=accept_rec, user_confirmation_note=note)
+
+
+@app.get("/api/virgil/custom/lessons")
+def api_virgil_custom_list_lessons(only_enabled: bool = False):
+    """查询定制版已沉淀的结构化硬件工程经验库 (`config/virgil_custom_lessons.json`)。"""
+    from core.virgil_custom.engineering_lessons import LESSONS_STORE_PATH, load_engineering_lessons
+
+    items = load_engineering_lessons(only_enabled=only_enabled)
+    return {
+        "success": True,
+        "count": len(items),
+        "store_path": LESSONS_STORE_PATH,
+        "lessons": items,
+    }
+
+
+@app.post("/api/virgil/custom/lessons")
+def api_virgil_custom_record_lesson(data: dict):
+    """新增或更新一条定制版硬件实战经验，立即可被后续设计工位与独立 Critic 自动引用。"""
+    from core.virgil_custom.engineering_lessons import record_engineering_lesson
+
+    title = str(data.get("title") or "").strip()
+    rule_summary = str(data.get("rule_summary") or "").strip()
+    if not title or not rule_summary:
+        return JSONResponse({"success": False, "error": "title 与 rule_summary 不能为空"}, status_code=400)
+    entry = record_engineering_lesson(
+        title=title,
+        rule_summary=rule_summary,
+        domain=str(data.get("domain") or "general_hardware"),
+        severity=str(data.get("severity") or "P1"),
+        applies_to=data.get("applies_to") if isinstance(data.get("applies_to"), list) else None,
+        dos=data.get("dos") if isinstance(data.get("dos"), list) else None,
+        donts=data.get("donts") if isinstance(data.get("donts"), list) else None,
+        verification_checklist=data.get("verification_checklist") if isinstance(data.get("verification_checklist"), list) else None,
+        source=str(data.get("source") or "api_submission"),
+        lesson_id=str(data.get("id") or ""),
+    )
+    return {"success": True, "lesson": entry}
+
+
+@app.post("/api/virgil/eco/optimize")
+def api_virgil_eco_optimize(data: dict):
+    """全版本共享 · 手动将口语改板反馈优化为可执行《ECO 工程变更执行单》并暂存待确认经验草案。"""
+    from core.virgil_custom.eco_optimizer import load_pending_lessons, optimize_eco_prompt_and_lessons
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    msg = str(data.get("message") or "").strip()
+    if not msg:
+        return JSONResponse({"success": False, "error": "请先输入您的改板想法或审板意见"}, status_code=400)
+    eda_mode = str(data.get("eda_mode") or "jlc").strip().lower()
+    tier = str(data.get("virgil_mode") or data.get("tier") or "custom").strip().lower()
+    use_llm = bool(data.get("use_llm", True))
+    res = optimize_eco_prompt_and_lessons(
+        project_dir=pdir,
+        user_msg=msg,
+        eda_mode=eda_mode,
+        tier=tier,
+        use_llm=use_llm,
+        persist_pending_lessons=True,
+    )
+    res["pending_lessons"] = load_pending_lessons(pdir)
+    return res
+
+
+@app.get("/api/virgil/lessons/pending")
+def api_virgil_pending_lessons(project_dir: Optional[str] = None):
+    """查询指定工程待用户事后确认沉淀的硬件经验草案列表。"""
+    from core.virgil_custom.eco_optimizer import load_pending_lessons
+
+    pdir = _resolve_safe_pdir(project_dir)
+    if not pdir or not os.path.isdir(pdir):
+        return {"success": True, "pending_lessons": []}
+    return {"success": True, "pending_lessons": load_pending_lessons(pdir)}
+
+
+@app.post("/api/virgil/lessons/confirm")
+def api_virgil_confirm_pending_lessons(data: dict):
+    """事后确认沉淀：将用户勾选/确认的工程经验写入全局经验库（标准版/专业版/定制版全版本生效）。"""
+    from core.virgil_custom.eco_optimizer import confirm_pending_lessons
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    cids = data.get("candidate_ids") if isinstance(data.get("candidate_ids"), list) else None
+    return confirm_pending_lessons(pdir, candidate_ids=cids)
+
+
+@app.post("/api/virgil/lessons/dismiss")
+def api_virgil_dismiss_pending_lessons(data: dict):
+    """放弃沉淀指定的待确认经验草案，不改动全局经验库。"""
+    from core.virgil_custom.eco_optimizer import dismiss_pending_lessons
+
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return JSONResponse({"success": False, "error": "工程目录不存在"}, status_code=400)
+    cids = data.get("candidate_ids") if isinstance(data.get("candidate_ids"), list) else None
+    return dismiss_pending_lessons(pdir, candidate_ids=cids)
+
+
+@app.get("/api/eda/jlc/workflow")
+def api_jlc_eda_workflow(project_dir: Optional[str] = None):
+    pdir = _resolve_safe_pdir(project_dir)
+    if not pdir or not os.path.isdir(pdir):
+        return {"success": False, "error": "工程目录不存在"}
+    det = get_project_details(pdir)
+    rec = recommend_stackup(det.get("spec") or {}, det.get("pinout") or {})
+    return {
+        "success": True,
+        "workflow": get_project_workflow_state(pdir),
+        "stackup_recommendation": rec,
+    }
+
+
+@app.get("/api/eda/jlc/ir")
+def api_jlc_eda_get_ir(project_dir: Optional[str] = None):
+    pdir = _resolve_safe_pdir(project_dir)
+    if not pdir or not os.path.isdir(pdir):
+        return {"success": False, "error": "工程目录不存在"}
+    ir_data = load_schematic_ir(pdir)
+    return {"success": True, "exists": ir_data is not None, "schematic_ir": ir_data}
+
+
+@app.post("/api/eda/jlc/ir")
+def api_jlc_eda_save_ir(data: dict):
+    pdir = _resolve_safe_pdir(data.get("project_dir"))
+    if not pdir or not os.path.isdir(pdir):
+        return {"success": False, "error": "工程目录不存在"}
+    ir_payload = data.get("schematic_ir")
+    if not isinstance(ir_payload, dict):
+        return JSONResponse({"success": False, "error": "缺少合法的 schematic_ir 对象"}, status_code=400)
+    saved = save_schematic_ir(pdir, ir_payload)
+    return {"success": True, "schematic_ir": saved}
+
+
+@app.post("/api/eda/jlc/schematic")
+def api_jlc_eda_schematic(data: dict):
+    from core.jlc_eda_cli import get_project_eda_engine
+
+    uname, role = _active_auth_user_tuple()
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "请先选择或新建工程"}
+    blocks = data.get("blocks") if isinstance(data.get("blocks"), list) else None
+    eda_mode = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    return run_jlc_schematic_stage(
+        project_dir,
+        username=uname,
+        selected_blocks=blocks,
+        user_requirements=str(data.get("user_requirements") or ""),
+        model_id=str(data.get("model_id") or ""),
+        role=role,
+        use_llm_enrichment=bool(data.get("use_llm_enrichment", False)),
+        eda_mode=eda_mode,
+    )
+
+
+@app.post("/api/eda/jlc/schematic/lock")
+def api_jlc_eda_schematic_lock(data: dict):
+    uname, _role = _active_auth_user_tuple()
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "请先选择工程"}
+    locked = bool(data.get("locked", True))
+    return confirm_schematic_lock(project_dir, username=uname, locked=locked)
+
+
+@app.post("/api/eda/jlc/place_route")
+def api_jlc_eda_place_route(data: dict):
+    from core.jlc_eda_cli import get_project_eda_engine
+
+    uname, _role = _active_auth_user_tuple()
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    if not project_dir or not os.path.isdir(project_dir):
+        return {"success": False, "error": "请先选择工程"}
+    raw_layers = data.get("layers")
+    layers_int = int(raw_layers) if raw_layers not in (None, "") else None
+    if layers_int is not None:
+        ok_l, _, msg_l = validate_layer_count(layers_int)
+        if not ok_l:
+            return JSONResponse({"success": False, "error": msg_l}, status_code=400)
+    eda_mode = get_project_eda_engine(project_dir, data.get("eda_mode") or data.get("eda_engine"))
+    return run_jlc_place_route_stage(
+        project_dir=project_dir,
+        username=uname,
+        layers=layers_int,
+        stackup_code=str(data.get("stackup_code") or ""),
+        preserve_existing_placement=bool(data.get("preserve_existing_placement", True)),
+        auto_lock_schematic_if_ready=bool(data.get("auto_lock_schematic_if_ready", True)),
+        eda_mode=eda_mode,
+    )
+
+
+@app.websocket("/api/eda/bridge/ws")
+async def ws_desktop_eda_bridge(websocket: WebSocket):
+    """Tauri 用户端桌面程序反向桥接通道：接收本机 lceda-pro 体检心跳并承接云端下发的 EDA CLI 指令"""
+    tok = (
+        websocket.query_params.get("token")
+        or websocket.headers.get("x-vulcan-token")
+        or ""
+    ).strip()
+    user = verify_auth_token(tok)
+    if not user:
+        await websocket.close(code=4401)
+        return
+
+    uname = user["username"]
+    await websocket.accept()
+    EDA_BRIDGE_HUB.register(uname, websocket, metadata={"os": websocket.query_params.get("os", "desktop")})
+    try:
+        await websocket.send_json({
+            "type": "bridge_welcome",
+            "username": uname,
+            "platform": "TurboPCB",
+            "message": "已连接到 TurboPCB 云端嘉立创 EDA CLI 调度中心",
+        })
+        while True:
+            msg = await websocket.receive_json()
+            mtype = str(msg.get("type") or "")
+            if mtype == "heartbeat":
+                EDA_BRIDGE_HUB.update_heartbeat(uname, msg.get("metadata") or msg)
+                await websocket.send_json({"type": "heartbeat_ack"})
+            elif mtype == "rpc_result":
+                req_id = str(msg.get("request_id") or "")
+                EDA_BRIDGE_HUB.resolve_rpc_response(req_id, msg.get("result") or {})
+    except WebSocketDisconnect:
+        EDA_BRIDGE_HUB.unregister(uname, websocket)
+    except Exception:
+        EDA_BRIDGE_HUB.unregister(uname, websocket)
+
+
+@app.get("/api/tianbo/quota")
+def api_tianbo_quota():
+    uname, role = _active_auth_user_tuple()
+    return {"success": True, "quota": get_monthly_fab_quota(uname, role=role)}
+
+
+@app.get("/api/tianbo/eligibility")
+def api_tianbo_eligibility(project_dir: Optional[str] = None):
+    uname, role = _active_auth_user_tuple()
+    pdir = _resolve_safe_pdir(project_dir)
+    return check_project_fab_eligibility(pdir, uname, role=role)
+
+
+@app.post("/api/tianbo/quote")
+def api_tianbo_quote(data: dict):
+    layers = int(data.get("layers") or 2)
+    ok_l, norm_l, msg_l = validate_layer_count(layers)
+    if not ok_l:
+        return JSONResponse({"success": False, "error": msg_l}, status_code=400)
+    quote = calculate_tianbo_surcharge(
+        layers=norm_l,
+        width_mm=float(data.get("width_mm") or 60.0),
+        height_mm=float(data.get("height_mm") or 40.0),
+        thickness_mm=float(data.get("thickness_mm") or 1.6),
+        copper_oz=str(data.get("copper_oz") or "1oz"),
+        quantity=int(data.get("quantity") or 5),
+        surface_finish=str(data.get("surface_finish") or "ENIG"),
+    )
+    return {"success": True, "quote": quote}
+
+
+@app.post("/api/tianbo/orders/submit")
+def api_tianbo_submit_order(data: dict):
+    uname, role = _active_auth_user_tuple()
+    project_dir = _resolve_safe_pdir(data.get("project_dir"))
+    res = submit_tianbo_fab_order(uname, project_dir, data, role=role)
+    if not res.get("success"):
+        code = 429 if res.get("quota_exhausted") else (403 if res.get("phone_required") else 400)
+        return JSONResponse(res, status_code=code)
+    return res
+
+
+@app.get("/api/tianbo/orders")
+def api_tianbo_list_orders(all: int = 0):
+    uname, role = _active_auth_user_tuple()
+    is_admin = role == "admin"
+    return {
+        "success": True,
+        "quota": get_monthly_fab_quota(uname, role=role),
+        "orders": list_fab_orders(uname, is_admin=is_admin, all_users=(is_admin and all == 1)),
+    }
+
+
+@app.post("/api/tianbo/orders/{order_id}/cancel")
+def api_tianbo_cancel_order(order_id: str):
+    uname, role = _active_auth_user_tuple()
+    return cancel_fab_order(uname, order_id, is_admin=(role == "admin"))
+
+
+@app.get("/api/admin/tianbo/orders")
+def api_admin_tianbo_list_orders():
+    return {
+        "success": True,
+        "orders": list_fab_orders("admin", is_admin=True, all_users=True),
+    }
+
+
+@app.post("/api/admin/tianbo/orders/{order_id}/status")
+def api_admin_tianbo_update_status(order_id: str, data: dict):
+    return admin_update_fab_order_status(
+        order_id=order_id,
+        new_status=str(data.get("status") or ""),
+        tracking_number=str(data.get("tracking_number") or ""),
+        review_comment=str(data.get("review_comment") or ""),
+        external_erp_id=str(data.get("external_erp_id") or ""),
+    )
+
+
+@app.post("/api/tianbo/webhook/status")
+async def api_tianbo_status_webhook(request: Request):
+    raw_body = await request.body()
+    sig = str(request.headers.get("X-Tianbo-Signature") or "")
+    if not TianboErpAdapter.verify_webhook_signature(raw_body, sig):
+        raise HTTPException(status_code=401, detail="无效的天博科技 ERP Webhook 签名")
+    payload = json.loads(raw_body.decode("utf-8"))
+    return admin_update_fab_order_status(
+        order_id=str(payload.get("order_id") or ""),
+        new_status=str(payload.get("status") or ""),
+        tracking_number=str(payload.get("tracking_number") or ""),
+        review_comment=str(payload.get("review_comment") or ""),
+        external_erp_id=str(payload.get("external_erp_id") or ""),
+    )
+
+
+@app.api_route("/admin", methods=["GET", "HEAD"])
+@app.api_route("/admin/", methods=["GET", "HEAD"])
+def admin_portal_page():
+    admin_html = os.path.join(ADMIN_DIST_DIR, "admin.html")
+    if os.path.isfile(admin_html):
+        return FileResponse(admin_html)
+    raise HTTPException(
+        status_code=503,
+        detail="管理后台尚未构建，请运行 pnpm --dir frontend run build:admin",
+    )
+
+
 @app.api_route("/", methods=["GET", "HEAD"])
 def index(request: Request):
     use_legacy = str(request.query_params.get("legacy") or "").strip() == "1"
@@ -2060,4 +3836,6 @@ def index(request: Request):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="127.0.0.1", port=8989)
+    port = int(os.environ.get("TURBOPCB_BACKEND_PORT", "18960"))
+    host = os.environ.get("TURBOPCB_HOST", "127.0.0.1")
+    uvicorn.run(app, host=host, port=port)

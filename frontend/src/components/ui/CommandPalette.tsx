@@ -3,10 +3,12 @@ import {
   Cpu,
   LayoutGrid,
   CircuitBoard,
-  Code2,
+  Factory,
+  Crown,
   ShieldCheck,
   Workflow,
   BookOpen,
+  FileCode2,
   Settings,
   Plus,
   Sparkles,
@@ -54,7 +56,7 @@ export function CommandPalette() {
     const nav = (tab: NavTabId, label: string, icon: React.ReactNode): CommandItem => ({
       id: `nav-${tab}`,
       label,
-      group: '工作区导航',
+      group: '导航',
       icon,
       run: () => {
         setActiveTab(tab);
@@ -63,18 +65,20 @@ export function CommandPalette() {
     });
 
     const base: CommandItem[] = [
-      nav('dashboard', '项目工作台', <LayoutGrid className="w-4 h-4" />),
-      nav('spec', '规格与可视化芯片引脚图', <Cpu className="w-4 h-4" />),
-      nav('pcb', 'PCB 硬件设计（2D / 原理图 / 3D / BOM）', <CircuitBoard className="w-4 h-4" />),
-      nav('firmware', 'C 语言固件与波形仿真', <Code2 className="w-4 h-4" />),
-      nav('verify', '6 步质检与签核中心', <ShieldCheck className="w-4 h-4" />),
-      nav('pipeline', '自动构建流水线', <Workflow className="w-4 h-4" />),
-      nav('skills', '规范库与资料蒸馏成 Skill（PDF / 手册 / 市场）', <BookOpen className="w-4 h-4" />),
-      nav('settings', '系统与模型设置', <Settings className="w-4 h-4" />),
+      nav('dashboard', '工作台', <LayoutGrid className="w-4 h-4" />),
+      nav('spec', '规格与引脚', <Cpu className="w-4 h-4" />),
+      nav('pcb', '原理图与 PCB', <CircuitBoard className="w-4 h-4" />),
+      nav('firmware', '固件设计', <FileCode2 className="w-4 h-4" />),
+      nav('fab', '免费打板', <Factory className="w-4 h-4" />),
+      nav('billing', '订阅与额度', <Crown className="w-4 h-4" />),
+      nav('verify', '质检签核', <ShieldCheck className="w-4 h-4" />),
+      nav('pipeline', '自动流水线', <Workflow className="w-4 h-4" />),
+      nav('skills', '设计规范', <BookOpen className="w-4 h-4" />),
+      nav('settings', '系统设置', <Settings className="w-4 h-4" />),
       {
         id: 'act-guide',
-        label: '打开新手分步教程与协同流程图 (HTML)',
-        group: '工作区导航',
+        label: '设计指南',
+        group: '导航',
         icon: <BookOpen className="w-4 h-4" />,
         run: () => {
           setOpen(false);
@@ -83,8 +87,8 @@ export function CommandPalette() {
       },
       {
         id: 'act-new',
-        label: '新建软硬件工程',
-        group: '快捷操作',
+        label: '新建工程',
+        group: '操作',
         icon: <Plus className="w-4 h-4" />,
         run: () => {
           setOpen(false);
@@ -93,8 +97,8 @@ export function CommandPalette() {
       },
       {
         id: 'act-copilot',
-        label: '打开 / 收起维吉尔',
-        group: '快捷操作',
+        label: '切换维吉尔',
+        group: '操作',
         icon: <Sparkles className="w-4 h-4" />,
         run: () => {
           setOpen(false);
@@ -102,18 +106,18 @@ export function CommandPalette() {
         },
       },
       {
-        id: 'act-kicad',
-        label: '在桌面 KiCad 中打开当前 PCB',
-        group: '快捷操作',
+        id: 'act-lceda',
+        label: '在嘉立创 EDA 专业版中打开',
+        group: '操作',
         icon: <ExternalLink className="w-4 h-4" />,
         run: async () => {
           setOpen(false);
           try {
             const res = await apiFetch<{ success?: boolean; message?: string; error?: string }>('/api/projects/open_local', {
               method: 'POST',
-              body: JSON.stringify({ project_dir: activeProjectDir, action: 'kicad' }),
+              body: JSON.stringify({ project_dir: activeProjectDir, action: 'lceda' }),
             });
-            pushToast(res.message || res.error || '已触发 KiCad 打开', res.success ? 'success' : 'warn');
+            pushToast(res.message || res.error || '已在嘉立创 EDA 专业版中打开', res.success ? 'success' : 'warn');
           } catch (e) {
             pushToast(e instanceof Error ? e.message : '打开失败', 'error');
           }
@@ -124,8 +128,8 @@ export function CommandPalette() {
     projects.forEach((p) => {
       base.push({
         id: `proj-${p.project_dir}`,
-        label: `切换工程：${p.project_name} (${p.mcu})`,
-        group: '切换工程',
+        label: `${p.project_name} (${p.mcu})`,
+        group: '工程',
         icon: <CircuitBoard className="w-4 h-4" />,
         run: () => {
           setOpen(false);
@@ -150,8 +154,7 @@ export function CommandPalette() {
         setQuery('');
         setOpen(false);
       }}
-      title="快捷命令与工程跳转"
-      subtitle="按 ⌘K / Ctrl+K 随时呼出"
+      title="快捷命令"
       maxWidthClass="w-[min(560px,calc(100vw-2rem))]"
     >
       <div className="space-y-3">
@@ -162,7 +165,7 @@ export function CommandPalette() {
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="搜索页面、操作命令或工程名..."
+            placeholder="搜索页面、命令或工程..."
             className="w-full pl-9 pr-3 py-2 text-sm rounded-lg border border-[var(--border-strong)] bg-[var(--surface-canvas)] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)]"
           />
         </div>

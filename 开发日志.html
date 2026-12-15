@@ -1,0 +1,2018 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <script>
+    try {
+      document.querySelector('meta[name="color-scheme"]').content =
+        localStorage.getItem("vulcan-devlog-scheme") ?? "light dark";
+    } catch (_) {}
+  </script>
+  <title>Vulcan Studio (AI-PCB Platform) · 项目架构、已实现功能全景与开发修改日志</title>
+  <style>
+    :root {
+      --bg-page-light: #f4f6fa;
+      --bg-page-dark: #090e1a;
+      --bg-surface-light: #ffffff;
+      --bg-surface-dark: #101829;
+      --bg-subtle-light: #eef2f8;
+      --bg-subtle-dark: #162238;
+      --bg-code-light: #edf1f7;
+      --bg-code-dark: #0c1424;
+
+      --ink-primary-light: #0f172a;
+      --ink-primary-dark: #e6edf7;
+      --ink-secondary-light: #334155;
+      --ink-secondary-dark: #b6c4da;
+      --ink-muted-light: #64748b;
+      --ink-muted-dark: #8596b2;
+
+      --border-light: #dce3ee;
+      --border-dark: #21314d;
+      --border-strong-light: #c2cde0;
+      --border-strong-dark: #334a70;
+
+      --brand-light: #0369a1;
+      --brand-dark: #38bdf8;
+      --brand-soft-light: #e0f2fe;
+      --brand-soft-dark: rgba(56, 189, 248, 0.14);
+
+      --emerald-light: #047857;
+      --emerald-dark: #34d399;
+      --emerald-soft-light: #d1fae5;
+      --emerald-soft-dark: rgba(52, 211, 153, 0.14);
+
+      --amber-light: #b45309;
+      --amber-dark: #fbbf24;
+      --amber-soft-light: #fef3c7;
+      --amber-soft-dark: rgba(251, 191, 36, 0.14);
+
+      --violet-light: #6d28d9;
+      --violet-dark: #a78bfa;
+      --violet-soft-light: #ede9fe;
+      --violet-soft-dark: rgba(167, 139, 250, 0.14);
+
+      --rose-light: #be123c;
+      --rose-dark: #fb7185;
+      --rose-soft-light: #ffe4e6;
+      --rose-soft-dark: rgba(251, 113, 133, 0.14);
+
+      --bg-page: var(--bg-page-light);
+      --bg-surface: var(--bg-surface-light);
+      --bg-subtle: var(--bg-subtle-light);
+      --bg-code: var(--bg-code-light);
+      --ink-primary: var(--ink-primary-light);
+      --ink-secondary: var(--ink-secondary-light);
+      --ink-muted: var(--ink-muted-light);
+      --border: var(--border-light);
+      --border-strong: var(--border-strong-light);
+      --brand: var(--brand-light);
+      --brand-soft: var(--brand-soft-light);
+      --emerald: var(--emerald-light);
+      --emerald-soft: var(--emerald-soft-light);
+      --amber: var(--amber-light);
+      --amber-soft: var(--amber-soft-light);
+      --violet: var(--violet-light);
+      --violet-soft: var(--violet-soft-light);
+      --rose: var(--rose-light);
+      --rose-soft: var(--rose-soft-light);
+
+      @media (prefers-color-scheme: dark) {
+        --bg-page: var(--bg-page-dark);
+        --bg-surface: var(--bg-surface-dark);
+        --bg-subtle: var(--bg-subtle-dark);
+        --bg-code: var(--bg-code-dark);
+        --ink-primary: var(--ink-primary-dark);
+        --ink-secondary: var(--ink-secondary-dark);
+        --ink-muted: var(--ink-muted-dark);
+        --border: var(--border-dark);
+        --border-strong: var(--border-strong-dark);
+        --brand: var(--brand-dark);
+        --brand-soft: var(--brand-soft-dark);
+        --emerald: var(--emerald-dark);
+        --emerald-soft: var(--emerald-soft-dark);
+        --amber: var(--amber-dark);
+        --amber-soft: var(--amber-soft-dark);
+        --violet: var(--violet-dark);
+        --violet-soft: var(--violet-soft-dark);
+        --rose: var(--rose-dark);
+        --rose-soft: var(--rose-soft-dark);
+      }
+
+      @supports (color: light-dark(white, black)) {
+        --bg-page: light-dark(var(--bg-page-light), var(--bg-page-dark));
+        --bg-surface: light-dark(var(--bg-surface-light), var(--bg-surface-dark));
+        --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+        --bg-code: light-dark(var(--bg-code-light), var(--bg-code-dark));
+        --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
+        --ink-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
+        --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+        --brand: light-dark(var(--brand-light), var(--brand-dark));
+        --brand-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
+        --emerald: light-dark(var(--emerald-light), var(--emerald-dark));
+        --emerald-soft: light-dark(var(--emerald-soft-light), var(--emerald-soft-dark));
+        --amber: light-dark(var(--amber-light), var(--amber-dark));
+        --amber-soft: light-dark(var(--amber-soft-light), var(--amber-soft-dark));
+        --violet: light-dark(var(--violet-light), var(--violet-dark));
+        --violet-soft: light-dark(var(--violet-soft-light), var(--violet-soft-dark));
+        --rose: light-dark(var(--rose-light), var(--rose-dark));
+        --rose-soft: light-dark(var(--rose-soft-light), var(--rose-soft-dark));
+      }
+
+      color-scheme: light dark;
+      accent-color: var(--brand);
+
+      &:has(> head > meta[name="color-scheme"][content="dark"]) {
+        color-scheme: dark;
+      }
+      &:has(> head > meta[name="color-scheme"][content="light"]) {
+        color-scheme: light;
+      }
+
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      --font-mono: "JetBrains Mono", "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-block-start: 74px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      html {
+        scroll-behavior: auto;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 0.9375rem;
+      line-height: 1.68;
+      color: var(--ink-primary);
+      background: var(--bg-page);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .sr-only {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    code, pre {
+      font-family: var(--font-mono);
+    }
+
+    code {
+      font-size: 0.84em;
+      padding: 0.12em 0.42em;
+      border-radius: 5px;
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      color: var(--ink-primary);
+      word-break: break-word;
+    }
+
+    pre {
+      margin: 0.85rem 0;
+      padding: 1rem 1.15rem;
+      border-radius: var(--radius-md);
+      background: var(--bg-code);
+      border: 1px solid var(--border);
+      overflow-x: auto;
+      font-size: 0.8125rem;
+      line-height: 1.62;
+    }
+
+    pre code {
+      padding: 0;
+      border: 0;
+      background: transparent;
+      font-size: inherit;
+    }
+
+    /* Sticky Top Navigation Bar */
+    .topbar {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 30;
+      background: var(--bg-surface);
+      border-block-end: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      max-inline-size: 1240px;
+      margin: 0 auto;
+      padding: 0.65rem 1.25rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      font-weight: 700;
+      font-size: 0.95rem;
+      color: var(--ink-primary);
+      text-decoration: none;
+    }
+
+    .brand-dot {
+      inline-size: 10px;
+      block-size: 10px;
+      border-radius: 999px;
+      background: var(--brand);
+      box-shadow: 0 0 0 3px var(--brand-soft);
+    }
+
+    .nav-links {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .nav-links a {
+      display: inline-block;
+      padding: 0.32rem 0.68rem;
+      border-radius: var(--radius-sm);
+      font-size: 0.8125rem;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      text-decoration: none;
+      border: 1px solid transparent;
+    }
+
+    .nav-links a:hover,
+    .nav-links a:focus-visible {
+      color: var(--brand);
+      background: var(--brand-soft);
+      border-color: var(--border);
+      outline: none;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.38rem;
+      block-size: 2rem;
+      padding: 0 0.75rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn:hover,
+    .btn:focus-visible {
+      border-color: var(--brand);
+      color: var(--brand);
+      outline: none;
+    }
+
+    /* Theme button dual-state label visibility via CSS color-scheme cascade */
+    .theme-label-to-light { display: none; }
+    .theme-label-to-dark { display: inline; }
+    @media (prefers-color-scheme: dark) {
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-label-to-light { display: inline; }
+      :root:not(:has(> head > meta[name="color-scheme"][content="light"])) .theme-label-to-dark { display: none; }
+    }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-label-to-light { display: inline; }
+    :root:has(> head > meta[name="color-scheme"][content="dark"]) .theme-label-to-dark { display: none; }
+
+    .page-wrap {
+      max-inline-size: 1240px;
+      margin: 0 auto;
+      padding: 1.5rem 1.25rem 4rem;
+      display: grid;
+      gap: 1.5rem;
+    }
+
+    /* Hero Banner */
+    .hero-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.65rem 1.85rem;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-block-end: 0.75rem;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.18rem 0.62rem;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+
+    .pill-brand { color: var(--brand); background: var(--brand-soft); }
+    .pill-emerald { color: var(--emerald); background: var(--emerald-soft); }
+    .pill-amber { color: var(--amber); background: var(--amber-soft); }
+    .pill-violet { color: var(--violet); background: var(--violet-soft); }
+    .pill-rose { color: var(--rose); background: var(--rose-soft); }
+
+    h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.45rem, 2.4vw, 1.95rem);
+      line-height: 1.28;
+      letter-spacing: -0.02em;
+    }
+
+    .hero-desc {
+      margin: 0;
+      color: var(--ink-secondary);
+      max-inline-size: 76ch;
+    }
+
+    .meta-strip {
+      margin-block-start: 1.1rem;
+      padding-block-start: 0.95rem;
+      border-block-start: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.65rem 1.5rem;
+      font-size: 0.8125rem;
+      color: var(--ink-muted);
+    }
+
+    .meta-strip strong {
+      color: var(--ink-primary);
+    }
+
+    /* KPI Metrics Grid */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.1rem;
+    }
+
+    .kpi-label {
+      margin: 0 0 0.25rem;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      font-weight: 600;
+    }
+
+    .kpi-val {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: var(--ink-primary);
+    }
+
+    .kpi-sub {
+      margin: 0.25rem 0 0;
+      font-size: 0.75rem;
+      color: var(--ink-secondary);
+    }
+
+    /* Section Containers */
+    .section-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 1.45rem 1.65rem;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-block-end: 0.85rem;
+      margin-block-end: 1.1rem;
+      border-block-end: 1px solid var(--border);
+    }
+
+    .section-head h2 {
+      margin: 0;
+      font-size: 1.2rem;
+      line-height: 1.35;
+      letter-spacing: -0.01em;
+    }
+
+    .section-lead {
+      margin: 0 0 1rem;
+      color: var(--ink-secondary);
+      font-size: 0.89rem;
+    }
+
+    /* Architecture Pipeline Flow Diagram */
+    .arch-flow {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 0.85rem;
+      margin-block-end: 1.15rem;
+    }
+
+    .stage-box {
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-subtle);
+      padding: 0.95rem 1.05rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+
+    .stage-box h3 {
+      margin: 0;
+      font-size: 0.95rem;
+      color: var(--ink-primary);
+    }
+
+    .stage-box p {
+      margin: 0;
+      font-size: 0.82rem;
+      color: var(--ink-secondary);
+    }
+
+    .layer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .layer-panel {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.1rem;
+      background: var(--bg-page);
+    }
+
+    .layer-panel h3 {
+      margin: 0 0 0.45rem;
+      font-size: 0.95rem;
+    }
+
+    .layer-panel ul {
+      margin: 0;
+      padding-inline-start: 1.15rem;
+      font-size: 0.835rem;
+      color: var(--ink-secondary);
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    /* Native Searchable Details Accordion (follows modern-web-guidance `accordion`) */
+    .accordion-stack {
+      display: grid;
+      gap: 0.7rem;
+    }
+
+    .accordion-stack > details {
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-page);
+      padding: 0;
+    }
+
+    .accordion-stack > details[open] {
+      border-color: var(--border-strong);
+      background: var(--bg-surface);
+    }
+
+    .accordion-stack > details > summary {
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.55rem;
+      padding: 0.85rem 1.05rem;
+      font-weight: 700;
+      font-size: 0.94rem;
+      color: var(--ink-primary);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .accordion-stack > details > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    /* Marker placed directly before label text for clear visual association */
+    .accordion-stack > details > summary::before {
+      content: "";
+      inline-size: 0.9em;
+      block-size: 0.9em;
+      flex-shrink: 0;
+      background-color: currentColor;
+      mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='currentColor'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") no-repeat center / contain;
+      -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='currentColor'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") no-repeat center / contain;
+      rotate: -90deg;
+    }
+
+    .accordion-stack > details[open] > summary::before {
+      rotate: 0deg;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      .accordion-stack > details > summary::before {
+        transition: rotate 0.18s ease;
+      }
+      .accordion-stack > details::details-content {
+        transition: block-size 0.24s ease, content-visibility 0.24s ease;
+        transition-behavior: allow-discrete;
+      }
+    }
+
+    .accordion-stack > details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+    }
+
+    .accordion-stack > details:not([open])::details-content {
+      block-size: 0;
+    }
+
+    .details-body {
+      padding: 0 1.15rem 1.05rem 2.2rem;
+      border-block-start: 1px dashed var(--border);
+      padding-block-start: 0.85rem;
+      font-size: 0.875rem;
+      color: var(--ink-secondary);
+    }
+
+    .details-body ul {
+      margin: 0;
+      padding-inline-start: 1.15rem;
+      display: grid;
+      gap: 0.45rem;
+    }
+
+    .details-body li strong {
+      color: var(--ink-primary);
+    }
+
+    .file-tags {
+      margin-block-start: 0.75rem;
+      padding-block-start: 0.65rem;
+      border-block-start: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+    }
+
+    /* Expand / Collapse All Toggle Button States */
+    [command="--toggle-all"][aria-expanded="true"] .expand-lbl,
+    [command="--toggle-all"][aria-expanded="false"] .collapse-lbl {
+      display: none;
+    }
+
+    /* Responsive Sticky Data Tables (follows modern-web-guidance `responsive-table`) */
+    .table-wrapper {
+      overflow: auto;
+      max-inline-size: 100%;
+      max-block-size: min(560px, 78vh);
+      container-type: inline-size;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      background: var(--bg-surface);
+    }
+
+    table.data-table {
+      inline-size: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 0.825rem;
+    }
+
+    table.data-table caption {
+      text-align: start;
+      padding: 0.65rem 0.9rem;
+      font-weight: 700;
+      font-size: 0.84rem;
+      color: var(--ink-primary);
+      background: var(--bg-subtle);
+      border-block-end: 1px solid var(--border);
+    }
+
+    table.data-table thead {
+      position: sticky;
+      inset-block-start: 0;
+      z-index: 2;
+    }
+
+    table.data-table thead th {
+      text-align: start;
+      padding: 0.62rem 0.85rem;
+      background: var(--bg-subtle);
+      color: var(--ink-muted);
+      font-weight: 700;
+      font-size: 0.76rem;
+      border-block-end: 1px solid var(--border-strong);
+      white-space: nowrap;
+    }
+
+    table.data-table tbody th,
+    table.data-table tbody td {
+      text-align: start;
+      padding: 0.62rem 0.85rem;
+      border-block-end: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    table.data-table tbody th {
+      position: sticky;
+      inset-inline-start: 0;
+      z-index: 1;
+      background: var(--bg-surface);
+      font-family: var(--font-mono);
+      font-size: 0.79rem;
+      font-weight: 600;
+      color: var(--ink-primary);
+      white-space: nowrap;
+    }
+
+    table.data-table tbody tr:hover th,
+    table.data-table tbody tr:hover td {
+      background: var(--bg-subtle);
+    }
+
+    @container (width < 640px) {
+      table.data-table,
+      table.data-table thead,
+      table.data-table tbody,
+      table.data-table tr,
+      table.data-table th,
+      table.data-table td {
+        display: block;
+      }
+
+      table.data-table thead {
+        display: none;
+      }
+
+      table.data-table tr {
+        margin: 0.65rem;
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
+        overflow: clip;
+      }
+
+      table.data-table tbody th {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--bg-subtle);
+        white-space: normal;
+      }
+
+      table.data-table td:nth-child(2)::before {
+        content: var(--label-2) "：";
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+      table.data-table td:nth-child(3)::before {
+        content: var(--label-3) "：";
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+      table.data-table td:nth-child(4)::before {
+        content: var(--label-4) "：";
+        font-weight: 700;
+        color: var(--ink-primary);
+      }
+    }
+
+    /* Changelog Controls & Cards */
+    .filter-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      margin-block-end: 1rem;
+    }
+
+    .chip-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .filter-chip {
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg-page);
+      color: var(--ink-secondary);
+      font-family: inherit;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filter-chip[aria-pressed="true"] {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #ffffff;
+    }
+
+    .search-box {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .search-box input[type="search"] {
+      inline-size: min(290px, 72vw);
+      block-size: 2.1rem;
+      padding: 0 0.75rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-page);
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 0.82rem;
+    }
+
+    .log-meta-tag {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--ink-muted);
+      margin-inline-start: auto;
+    }
+
+    .change-grid {
+      display: grid;
+      gap: 0.55rem;
+    }
+
+    .change-block {
+      background: var(--bg-subtle);
+      border-radius: var(--radius-sm);
+      padding: 0.7rem 0.9rem;
+    }
+
+    .change-block strong.blk-title {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--ink-primary);
+      margin-block-end: 0.25rem;
+    }
+
+    .empty-msg {
+      text-align: center;
+      padding: 2rem;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      color: var(--ink-muted);
+    }
+
+    footer.doc-footer {
+      text-align: center;
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      padding-block-start: 0.5rem;
+    }
+
+    @media print {
+      .topbar, .filter-toolbar {
+        display: none;
+      }
+      .table-wrapper {
+        max-block-size: none;
+        overflow: visible;
+      }
+      .section-card, .hero-card, .kpi-card {
+        break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#top" class="brand-mark">
+        <span class="brand-dot" aria-hidden="true"></span>
+        <span>Vulcan Studio · 全栈架构与开发修改日志</span>
+      </a>
+      <nav aria-label="开发日志章节导航">
+        <ul class="nav-links">
+          <li><a href="#sec-arch">系统架构与流程</a></li>
+          <li><a href="#sec-features">已实现功能全景</a></li>
+          <li><a href="#sec-structure">目录与代码结构</a></li>
+          <li><a href="#sec-changelog">详细修改记录 (M01~M14)</a></li>
+          <li><a href="#sec-ops">运行端口与配置基线</a></li>
+        </ul>
+      </nav>
+      <div class="top-actions">
+        <button type="button" class="btn" id="btn-theme-toggle" title="切换浅色 / 深色主题（再次点击恢复跟随系统）">
+          <span class="theme-label-to-dark">切换深色</span>
+          <span class="theme-label-to-light">切换浅色</span>
+        </button>
+        <button type="button" class="btn" id="btn-print">打印 / 导出 PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-wrap" id="top">
+    <!-- Hero Overview -->
+    <section class="hero-card" aria-labelledby="doc-main-title">
+      <div class="pill-row">
+        <span class="pill pill-brand">产品名称：Vulcan Studio</span>
+        <span class="pill pill-emerald">分支：TurboPCB</span>
+        <span class="pill pill-violet">双 EDA 原生：嘉立创 V4.1+ (.eprj3) &amp; KiCad 10</span>
+        <span class="pill pill-amber">软硬件三阶段解耦：原理图 ➔ PCB ➔ C99 固件</span>
+      </div>
+      <h1 id="doc-main-title">Vulcan Studio (AI-PCB Platform) 项目功能、代码架构与开发修改全记录</h1>
+      <p class="hero-desc">
+        本文档完整记录平台从早期 VS Code 协同工作台演进至工业级多版本 AI 电子研发平台（标准版 / 专业版 / 定制版）的全部已实现功能、三阶段研发门禁架构、87,300+ 行前后端源码模块结构，以及按里程碑整理的全量新增与修改明细。
+      </p>
+      <div class="meta-strip">
+        <span><strong>最后更新：</strong>2026-12-10</span>
+        <span><strong>工程路径：</strong><code>ai-pcb-platform</code></span>
+        <span><strong>客户工作台：</strong><code>http://127.0.0.1:15160</code></span>
+        <span><strong>管理后台：</strong><code>http://127.0.0.1:15160/admin</code></span>
+        <span><strong>后端服务：</strong><code>http://127.0.0.1:18960</code></span>
+        <span><strong>前端发行安全审计：</strong><code>CLIENT_BUILD_AUDIT.json = PASSED (0 泄露)</code></span>
+      </div>
+    </section>
+
+    <!-- KPI Grid -->
+    <section class="kpi-grid" aria-label="工程规模与核心能力指标">
+      <article class="kpi-card">
+        <p class="kpi-label">全栈源码总规模</p>
+        <p class="kpi-val">87,332 行</p>
+        <p class="kpi-sub">Python 核心 ~58.8K · React/TS ~18.9K · 测试 ~9.6K</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">后端 API / SSE / WSS</p>
+        <p class="kpi-val">171 个端点</p>
+        <p class="kpi-sub">FastAPI 流式智能体、EDA 桥接、质检与计费</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">双层企业级规范知识库</p>
+        <p class="kpi-val">12 卡 + 60 篇</p>
+        <p class="kpi-sub">原理图标准 12 卡 + 220 页/356 图 PCB 规范库</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">0-LLM 确定性硬审计</p>
+        <p class="kpi-val">37 项机检规则</p>
+        <p class="kpi-sub">电气降额 R01~R20 · 原理图 SCH 6 项 · PCB 14 项</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">维吉尔三版本智能体</p>
+        <p class="kpi-val">标准 / 专业 / 定制</p>
+        <p class="kpi-sub">Qwen3.8-27B · Gemini 4 Neon · 6 道防线 + pi 工位</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">嵌入式固件与硬件调试</p>
+        <p class="kpi-val">ARM-GCC + pyOCD</p>
+        <p class="kpi-sub">结构化报错定位 · SWD 烧录/断点/寄存器/RTT</p>
+      </article>
+    </section>
+
+    <!-- Part 1: System Architecture & 3-Stage R&D Pipeline -->
+    <section class="section-card" id="sec-arch" aria-labelledby="heading-arch">
+      <div class="section-head">
+        <h2 id="heading-arch">一、系统总体架构与三阶段单向冻结工作流</h2>
+        <span class="pill pill-emerald">严格对齐工业硬件研发铁律</span>
+      </div>
+      <p class="section-lead">
+        平台彻底摒弃“一次提示词黑盒连画原理图、PCB 与 C 代码”的脆弱模式，通过 Python 外层硬门禁拆分为<strong>「需求规格冻结 ➔ Stage A 原理图设计与审图锁图 ➔ Stage B PCB 布局布线与 DRC/DFM 签核 ➔ Stage C 独立嵌入式 C99 固件开发与 pyOCD 联调」</strong>四个受控阶段。
+      </p>
+
+      <div class="arch-flow" aria-label="硬件与固件分步冻结门禁流">
+        <article class="stage-box">
+          <span class="pill pill-amber">防线 0 · Gate 1</span>
+          <h3>0. 需求解析与五段式规格冻结</h3>
+          <p>0-LLM 扫描 <code>docs/requirements/</code> 数据手册，生成 01~05《硬件规格确认单》并暂停；用户确认后落盘冻结 <code>requirement_spec.json</code>。</p>
+        </article>
+        <article class="stage-box">
+          <span class="pill pill-brand">Stage A · Gate 2 锁图门禁</span>
+          <h3>1. 原理图设计、降额与规范审校</h3>
+          <p>锁定 <code>VULCAN_STAGE_GATE=schematic_only</code>：抽取芯片 PinMap ➔ 综合 IR 与 Layout 批注 ➔ Linter <code>R01~R20</code> + 独立 Critic ➔ 原生落图 + ERC + <code>SCH-P0</code> 审计，完成后自动切至原理图画布待用户确认。</p>
+        </article>
+        <article class="stage-box">
+          <span class="pill pill-emerald">Stage B · 硬件打样门禁 (S1~S4)</span>
+          <h3>2. 1~6 层 PCB 布局布线与生产包</h3>
+          <p>用户点击「确认锁图并画 PCB」后解锁：阻抗叠层与板框合成 ➔ 分区避障摆位（含 QFN 背面净空） ➔ Freerouting v2.6 推挤布线 ➔ 原生 DRC + <code>PCB-P0</code> 审计 ➔ 3D 渲染与 Gerber/BOM/CPL/<code>.eprj3</code>。</p>
+        </article>
+        <article class="stage-box">
+          <span class="pill pill-violet">Stage C · 固件签核门禁 (S5~S6)</span>
+          <h3>3. 独立嵌入式 C99 固件与在线调试</h3>
+          <p>硬件确认后切至侧边栏「固件设计」（独立聊天上下文）：绑定 <code>bsp_pinout.h</code> 引脚宏编写 C99 驱动 ➔ ARM-GCC/PlatformIO 零警告编译 ➔ pyOCD SWD 探针烧录与在线寄存器/断点调试。</p>
+        </article>
+      </div>
+
+      <div class="layer-grid">
+        <div class="layer-panel">
+          <h3>表现与桌面协同层 (Frontend &amp; Desktop)</h3>
+          <ul>
+            <li><strong>客户工作台 (<code>frontend/src/</code>)</strong>：React 19 + TypeScript + Vite 6 + Tailwind v4 + Zustand，含 10 大专业视图、5 套工业主题配色、三端交叉探针联动与 360° Three.js GLB 3D 查看器。</li>
+            <li><strong>独立管理后台 (<code>frontend/src/admin/</code>)</strong>：独立 Vite 入口编译至 <code>dist-admin/</code>，提供版本模型路由、Thinking 强度、用户/工程每日与累计 Token 报表及天博打板审单。</li>
+            <li><strong>桌面桥接端 (<code>desktop-client/</code>)</strong>：Tauri 2 (Rust) 本机守护进程，自动探测并桥接嘉立创 EDA V4.1+ 原生 CLI、V3 API Gateway 与 KiCad 10。</li>
+          </ul>
+        </div>
+        <div class="layer-panel">
+          <h3>智能体与确定性防线层 (Agent &amp; Auditors)</h3>
+          <ul>
+            <li><strong>三轨执行通道</strong>：支持 LangGraph 有环状态图（SQLite Checkpoint + HITL 中断恢复）、本机 Antigravity CLI (<code>agy</code> 订阅通道) 与本地 <code>codex_cli</code> / <code>claude_cli</code> / <code>pi</code> 专职工位。</li>
+            <li><strong>双层规范自动路由</strong>：<code>schematic_spec_engine.py</code> (12 卡) + <code>design_spec_engine.py</code> (60 篇) + <code>engineering_lessons.py</code> 实战经验库，按板卡特征与工序精准控长注入。</li>
+            <li><strong>三重 0-LLM 裁判</strong>：<code>electrical_linter.py</code> (<code>R01~R20</code>)、<code>schematic_spec_auditor.py</code> (<code>SCH-P0/P1</code>) 与 <code>pcb_spec_auditor.py</code> (<code>PCB-P0/P1</code>)。</li>
+          </ul>
+        </div>
+        <div class="layer-panel">
+          <h3>EDA 内核、工具链与商业底座层 (Core &amp; Infra)</h3>
+          <ul>
+            <li><strong>原生双 EDA 工具链</strong>：嘉立创 <code>lceda-pro</code> <code>SCH_Source*</code> 高速非画布批量落图与原生 DSN/SES/DRC/导出；KiCad 10 <code>kicad-cli</code> / <code>pcbnew</code>；免 JVM 原生 <code>tools/freerouting-cli</code> (v2.6)。</li>
+            <li><strong>嵌入式编译与调试链</strong>：<code>arm-none-eabi-gcc</code> / PlatformIO 结构化诊断解析器、主机侧 C99 状态机仿真器、<code>pyOCD</code> SWD 硬件在环调试引擎。</li>
+            <li><strong>数据与商业风控</strong>：SQLite WAL 账本 (<code>turbopcb.db</code>)、1B 加权等效 Token 计费、天博每月 5 次免费打板手机号防刷与补差价核算、<code>dist-client</code> 零源码泄露打包审计。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- Part 2: 10 Implemented Subsystems -->
+    <section class="section-card" id="sec-features" aria-labelledby="heading-features">
+      <div class="section-head">
+        <h2 id="heading-features">二、已实现功能全景清单（10 大核心子系统）</h2>
+        <button type="button" class="btn" commandfor="features-accordion" command="--toggle-all" aria-expanded="true">
+          <span class="expand-lbl">全部展开</span>
+          <span class="collapse-lbl">全部折叠</span>
+        </button>
+      </div>
+
+      <div class="accordion-stack" id="features-accordion">
+        <details open>
+          <summary>
+            <span>1. SSOT 唯一事实源规格输入、多源文档解析与 CubeMX 级引脚规划</span>
+            <span class="pill pill-brand">SpecPinoutView</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>多文件/文件夹立项与需求提取</strong>：支持在新建工程弹窗与「规格与引脚」页同时输入多行需求描述并批量上传 PDF 芯片手册、官方 EVB 原理图、Word (<code>.docx</code>)、Excel (<code>.xlsx</code>) 与 Markdown 参考资料，支持单文件移除与核心参数自动抽取。</li>
+              <li><strong>多架构 MCU 数据库与引脚矩阵校验</strong>：内置 STM32 (F0/F1/F4/G0/H7)、PY32、GD32、ESP32/ESP32-S3、RP2040、nRF52 等架构真实引脚定义，实时执行引脚复用冲突、供电引脚完整性与命名合法性校验。</li>
+              <li><strong>CubeMX 风格可视化封装引脚图与三端联动 (Cross-Probing)</strong>：点击任一引脚或网络，可在「引脚分配表 ⇄ 2D 原理图/PCB 版图 ⇄ C99 固件宏代码」三端同步高亮定位，并自动生成 <code>firmware/Drivers/bsp_pinout.h</code> 硬件抽象头文件。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/doc_parser.py</code>
+              <code>core/mcu_database.py</code>
+              <code>core/project_manager.py</code>
+              <code>frontend/src/views/SpecPinoutView.tsx</code>
+              <code>frontend/src/components/hardware/McuPinoutDiagram.tsx</code>
+              <code>frontend/src/components/modals/NewProjectModal.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details open>
+          <summary>
+            <span>2. 维吉尔 (Virgil) 三版本智能体矩阵与定制版 6 道硬防线</span>
+            <span class="pill pill-violet">Virgil Agent</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>标准版 / 专业版 / 定制版三级隔离架构</strong>：标准版支持内网 <code>Qwen3.8-27B</code>（含 16.5K Token 智能压缩防爆）与本地 <code>codex_cli / claude_cli</code>；专业版支持 <code>gemini-4-neon (xhigh)</code> 原生 SDK 与本机 <code>agy</code> CLI；定制版独立采用 <code>virgil_custom/</code> 六道硬防线内核（完全隔离会话索引与路由表，零侵入标准/专业版）。</li>
+              <li><strong>定制版 6 道硬防线 + 受控 <code>pi</code> 专职工位</strong>：防线 0（五段式 01~05 规格确认单拦截与冻结）➔ 防线 1（PDF 关键页高清渲染与 <code>ChipPinContract</code> 引脚强契约抽取缓存）➔ 防线 2（15 个黄金积木或 <code>pi</code> 工位批处理生成完整量产级 Schematic IR）➔ 防线 3（20 条确定性电气/降额审计 0 P0）➔ 防线 4（零历史偏见独立 <code>Schematic Critic</code> 对抗挑刺 0 P0）➔ 防线 5（分步 Stage A 原理图确认锁图 + Stage B 原生落板布线与 3D 视觉验收）。</li>
+              <li><strong>口语改板 ECO 优化器与实战经验自演进</strong>：内置「优化改板指令」按钮与自动 ECO 重写流（结合当前网表/板框将口语反馈转为精准工程执行单），自动识别通用硬件设计教训生成待确认经验卡片，用户勾选确认后永久沉淀至全局 <code>virgil_custom_lessons.json</code>，三版本共享生效。</li>
+              <li><strong>多会话管理、快照回滚与后台休眠防断连</strong>：支持同一工程下新建/切换/删除多个维吉尔对话会话、每次文件变更自动拍快照并生成 Diff 一键回滚；服务端内置 15s SSE 保活心跳，前端同步执行 <code>finalizeTurn</code> 并在标签页唤醒时自动恢复最终回复。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/pcb_agent_graph.py</code>
+              <code>core/pcb_agent_tools.py</code>
+              <code>core/antigravity_virgil.py</code>
+              <code>core/local_cli_virgil.py</code>
+              <code>core/virgil_custom/agy_orchestrator.py</code>
+              <code>core/virgil_custom/graph.py</code>
+              <code>core/virgil_custom/requirement_spec.py</code>
+              <code>core/virgil_custom/datasheet_contract.py</code>
+              <code>core/virgil_custom/schematic_critic.py</code>
+              <code>core/virgil_custom/eco_optimizer.py</code>
+              <code>frontend/src/components/layout/CopilotDrawer.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details open>
+          <summary>
+            <span>3. 「先确认原理图、再画 PCB」两步闭环与嘉立创 / KiCad 双原生引擎</span>
+            <span class="pill pill-emerald">Dual Native EDA</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>Stage A / Stage B 硬门禁分步确认</strong>：新板设计先锁定在 Stage A 产出多页原理图、原生 ERC 与规范审计报告，工作台自动切至「原理图」视图并展示 Gate 2 审阅横幅；用户审阅无误点击「确认原理图，让维吉尔开始画 PCB」后，才解锁 Stage B 执行布局布线，杜绝原理图未定盲目跑版图。</li>
+              <li><strong>嘉立创 EDA 专业版 V4.1+ 原生直驱（零 KiCad 污染）</strong>：通过 <code>SCH_Source*</code> 非画布源数据 API 高速分批（支持 200+ 器件不超时）创建原生 <code>.eprj3</code> 多页原理图；按「左输入防护 ➔ 中电源/主控 ➔ 右外设输出」列流向自动排图，避开右下角 A4 标题栏并内置 SVG 越界自动平移自愈。</li>
+              <li><strong>1~6 层标准阻抗叠层与 Freerouting v2.6 原生推挤布线</strong>：内置 <code>1L/2L-FR4</code>、<code>4L-JLC7628</code>、<code>4L-JLC3313</code>、<code>6L-JLC06161H-3313</code> 叠层模板及 50Ω 单端 / 90Ω、100Ω 差分线宽计算；实测真实焊盘包络防碰撞摆位（细间距 QFN 背面自动预留 +50mil 扇出净空区），经 Specctra DSN ➔ 免 JVM <code>tools/freerouting-cli (v2.6)</code> ➔ SES 导回 + 重灌 GND 铜皮 + 原生 DRC 闭环。</li>
+              <li><strong>KiCad 10 原生双轨引擎与高保真 2D/3D 可视化</strong>：顶栏一键切换嘉立创专业版与 KiCad 10 (<code>kicad-cli</code> + <code>pcbnew</code>)；内置原生 <code>.epcb2</code> 分层解析 2D SVG 渲染器、空白原理图页自动剔除守卫，以及支持 360° 自由旋转缩放的 Three.js GLB 交互式 3D 预览与 STEP 结构装配模型导出。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/jlc_eda_cli.py</code>
+              <code>core/schematic_ir.py</code>
+              <code>core/stackup_engine.py</code>
+              <code>core/autorouter.py</code>
+              <code>core/epcb_2d_renderer.py</code>
+              <code>core/pcb_3d_model.py</code>
+              <code>frontend/src/views/PcbWorkbenchView.tsx</code>
+              <code>frontend/src/components/hardware/InteractiveSvgCanvas.tsx</code>
+              <code>frontend/src/components/hardware/Interactive3dViewer.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details open>
+          <summary>
+            <span>4. 双层企业级设计规范知识库（原理图 12 卡 + PCB 60 篇/356 图）与 Skill 蒸馏器</span>
+            <span class="pill pill-amber">Knowledge Base</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>上游企业级原理图标准库 (<code>SCH-STD-01~12</code>)</strong>：融合 <code>GB/T 4728 / IEC 60617</code>、<code>GB/T 6988 / IEC 61082</code>、<code>IPC-2612</code> 与一线大厂审图 Checklist，固化模块化分图、左进右出/上正下地、禁四线十字交叉节点、电容耐压(≥1.5~2×)/电阻功率(≤50%)/电感电流(≥1.3×)工业降额、AGND/PGND 单点汇接、DFT 测试点及图面 <code>layout_directives</code> 传递准则。</li>
+              <li><strong>下游 60 篇 / 220 页 / 356 图企业 PCB 设计规范库</strong>：通过 <code>scripts/compile_design_spec_kb.py</code> 将 10.3 万字《设计规范.pdf》全量离线编译为结构化规则卡、参数表与 SQLite FTS5 全文索引（自动补齐原书空白叠层章节 CH48~52）；内置带否定词守卫的电路特征探测器，按工序精准投喂（Token 体积压缩 &gt;96%），并支持 <code>lookup_design_spec(..., include_diagrams=True)</code> 毫秒级检索及原页示意图 PNG 渲染查阅。</li>
+              <li><strong>Knowledge-to-Skill AI 知识蒸馏器与插件市场</strong>：支持在「设计规范」页拖拽任意 PDF 手册/规范文档，一键跨章节蒸馏生成标准 <code>SKILL.md</code>、<code>cheatsheet.md</code> 与 <code>patterns.md</code>，同时支持内置规范启停与外部 GitHub Skill 链接一键安装。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>config/schematic_spec_kb/schematic_rules.json</code>
+              <code>config/design_spec_kb/</code>
+              <code>core/schematic_spec_engine.py</code>
+              <code>core/design_spec_engine.py</code>
+              <code>scripts/compile_design_spec_kb.py</code>
+              <code>core/agent_distiller.py</code>
+              <code>core/skill_marketplace.py</code>
+              <code>frontend/src/views/SkillsView.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details open>
+          <summary>
+            <span>5. 软硬件解耦 · 独立嵌入式 C99 固件设计工作台与 pyOCD 在线硬件调试</span>
+            <span class="pill pill-brand">FirmwareView</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>软硬件研发流程彻底解耦</strong>：硬件/PCB 模式仅同步 <code>bsp_pinout.h</code> 引脚契约，绝不越界自动编写或编译 <code>firmware/*.c</code>；侧边栏专设独立「固件设计」一级入口（带硬件就绪度交接横幅、实时 C99/ELF 状态标与完全隔离的固件对话历史）。</li>
+              <li><strong>结构化 ARM-GCC / PlatformIO 编译诊断</strong>：<code>firmware_diagnostics.py</code> 将原始编译器输出解析为结构化错误/警告条目（精确到 <code>file:line:col</code>、错误类别、中文修复建议与自动纠错提示片段），并实时统计 Flash / SRAM 内存占用百分比。</li>
+              <li><strong>跨平台 pyOCD SWD 烧录与硬件在环在线调试</strong>：集成 <code>pyocd_debugger.py</code> 与前端 <code>PyocdDebugPanel.tsx</code>，支持本机 USB 调试探针（ST-Link / CMSIS-DAP / DAPLink / J-Link）自动探测、目标芯片推导、固件烧录/擦除（含强制二次确认安全门禁）、连接/暂停/单步/复位、CPU 核心寄存器读取、任意地址/ELF 符号内存 Hex 查看、硬件断点管理及 SEGGER RTT 实时日志流读取；无实物板卡时支持主机侧 C99 状态机仿真验证。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/firmware_diagnostics.py</code>
+              <code>core/pyocd_debugger.py</code>
+              <code>core/pio_engine.py</code>
+              <code>core/c99_ast_runner.py</code>
+              <code>core/firmware_simulator.py</code>
+              <code>frontend/src/views/FirmwareView.tsx</code>
+              <code>frontend/src/components/firmware/PyocdDebugPanel.tsx</code>
+              <code>frontend/src/components/firmware/FirmwareSimulatorPanel.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details open>
+          <summary>
+            <span>6. S1～S6 六步质检签核流水线与双独立放行门禁（P0 一票否决）</span>
+            <span class="pill pill-rose">QA Sign-Off</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>硬件打样门禁 (S1~S4) 与固件交付门禁 (S5~S6) 独立签核</strong>：解决硬件已完成但尚未编写 C 固件时无法评估打样放行的问题，支持「仅测硬件 S1~S4」独立给出硬件可放行打样结论与评分。</li>
+              <li><strong>S2 原理图双重确定性审计</strong>：原生 ERC 校验 + <code>R01~R20</code> 电气语义与降额审计（含模糊封装拦截、异名地断路拦截、电阻过功率烧毁拦截、电容耐压/Y5V 核查、晶振/光耦隔离/差分对完整性）+ <code>SCH-P0-01~03</code> 图面几何审计（禁四线十字交叉连接点、禁图框越界与标题栏压占）。</li>
+              <li><strong>S3 PCB 物理 DRC 与 6 项制版几何红线一票否决</strong>：精确分离嘉立创物理 DRC 违规、未连飞线与网表同步提示；<code>pcb_spec_auditor.py</code> 直接扫描 <code>.epcb2</code> 与 <code>.kicad_pcb</code> 物理几何坐标，核查 <code>PCB-P0-01~06</code>（&lt;3mil 极细线、过孔钻孔/孔环突破极限、&lt;80° 锐角酸角、非边沿器件越出板框、多层板缺 GND 平面、走线冲出板边）与 8 项 P1 规范。</li>
+              <li><strong>自定义硬性验收断言与一键自愈</strong>：支持按工程设定最大长宽尺寸、Flash/RAM 上限与必含关键网络断言，并支持一键 DRC 自愈或交由维吉尔逐项闭环修复。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/virgil_custom/electrical_linter.py</code>
+              <code>core/schematic_spec_auditor.py</code>
+              <code>core/pcb_spec_auditor.py</code>
+              <code>core/drc_engine.py</code>
+              <code>core/pipeline_orchestrator.py</code>
+              <code>frontend/src/views/VerifyView.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <span>7. 立创商城实库 BOM 协同、天博免费打板风控与生产交付包导出</span>
+            <span class="pill pill-emerald">Fab &amp; Manufacturing</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>立创 LCSC 实库抓库与基础库一键优选</strong>：支持按立创 C 编号实时抓取真符号与真封装、挂载私有器件库目录、在线编辑 BOM 物料，以及一键将常规阻容替换为免 ¥20 换料费的嘉立创 SMT Basic 基础库。</li>
+              <li><strong>天博科技每月 5 次免费打板与防刷补差价引擎</strong>：内置「付费激活校验 + 全局唯一手机号绑定」防羊毛党机制；1~6 层、≤100×100mm、5 片、1oz、≤1.6mm 享全免打板，超规板自动明细化核算补差价，取消/驳回订单自动退还当月免费额度。</li>
+              <li><strong>实时同步的全套制造与工程包导出</strong>：支持导出最新嘉立创专业版原生工程包 (<code>*_EasyEDA_Pro_Project.zip</code> 含完整 <code>.eprj3/.esch2/.epcb2</code>)、嘉立创 Gerber+Drill 压缩包、SMT BOM/CPL 贴片坐标表、STEP 3D 模型及软硬件全套交付包。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/component_library.py</code>
+              <code>core/scaffold_generator.py</code>
+              <code>core/tianbo_fab.py</code>
+              <code>frontend/src/views/TianboFabView.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <span>8. 1B 加权 Token 商业计费与独立管理后台 (<code>/admin</code> · 含工程级每日与累计消耗)</span>
+            <span class="pill pill-amber">Billing &amp; Admin</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>三协议多模型分级路由与容灾</strong>：统一适配 OpenAI 兼容、Anthropic 原生与 Google Gemini 原生 SDK（支持 <code>.env</code> 安全读 Key、SOCKS 代理、在线拉取型号及 <code>minimal~xhigh</code> 思考等级切换、主路由多 Key 轮询与备用路由自动故障转移）。</li>
+              <li><strong>透明加权 Token 账本与按工程/按用户双维统计</strong>：完整记录 Prompt、Completion、Thinking Token 与 Cache Read（0.2x 折扣）及模型权重倍率；管理后台不仅支持按用户查看消耗，更支持<strong>查看每个工程每天的 Token 消耗量、滚动累计量与历史总累计消耗量</strong>，以及单次对话级请求审计日志。</li>
+              <li><strong>物理拆包独立后台 (<code>dist-admin/</code>)</strong>：提供可折叠侧边导航、版本设计引擎切换（直连 API / Antigravity CLI / Codex CLI / Claude CLI）、用户账号与配额充值管理、天博打板订单审核与物流单号回填。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/billing_engine.py</code>
+              <code>core/model_router.py</code>
+              <code>core/llm_client.py</code>
+              <code>core/turbopcb_db.py</code>
+              <code>frontend/src/views/BillingView.tsx</code>
+              <code>frontend/src/admin/AdminConsoleView.tsx</code>
+              <code>frontend/src/admin/AdminUsageLogsPanel.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <span>9. 高密度现代化 IDE 界面、物理工程文件树与 5 套语义配色系统</span>
+            <span class="pill pill-violet">Workbench UX</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>VS Code 风格可折叠侧边栏与物理文件浏览器</strong>：内置工程目录递归文件树（支持在线新建文件/文件夹、点击直接预览或在线编辑保存 JSON/Markdown/C/H 文本，点击原理图/PCB 自动跳转对应画布）。</li>
+              <li><strong>5 套无障碍高对比度工业配色</strong>：内置 <code>深色科技</code>、<code>深色金融</code>、<code>深色医疗</code>、<code>浅色商务</code>、<code>浅色清爽</code> 五套双极性语义主题（一键切换并跨标签页同步），配搭 <code>⌘K / Ctrl+K</code> 全局命令面板。</li>
+              <li><strong>可自由拖拽调宽与放大的维吉尔抽屉</strong>：支持左缘无级拖拽宽度（340px~1100px）、一键宽屏展开、实时可折叠 CLI 终端输出流与工具调用耗时轨迹面板。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>frontend/src/lib/themePalettes.ts</code>
+              <code>frontend/src/components/layout/SidebarNav.tsx</code>
+              <code>frontend/src/components/ui/SidebarPalettePicker.tsx</code>
+              <code>frontend/src/components/ui/CommandPalette.tsx</code>
+              <code>frontend/src/store/useStudioStore.ts</code>
+            </div>
+          </div>
+        </details>
+
+        <details>
+          <summary>
+            <span>10. 云端核心 IP 保护、零泄露客户发行包与无 Docker 本地隔离运维</span>
+            <span class="pill pill-emerald">Security &amp; Ops</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>纯前端发行包 4 红线自动安全审计</strong>：<code>scripts/build_client_dist.py</code> 自动构建 <code>dist-client/</code> 并扫描校验：0 后端源码/数据库残留、0 知识库/密钥残留、0 内网地址/敏感 Token 泄露、0 管理后台代码残留，生成 <code>CLIENT_BUILD_AUDIT.json</code>。</li>
+              <li><strong>路径沙箱与多租户权限隔离</strong>：<code>user_auth.py</code> 与 <code>tenant_auth.py</code> 强制校验每个用户的工程路径边界，阻止任何跨目录越权访问或修改平台自身源码目录。</li>
+              <li><strong>严格隔离 <code>.venv</code> 一键启停与云端容器化</strong>：<code>./start.sh</code> / <code>./stop.sh</code> 自动维护独立 Python 虚拟环境并监听防冲突端口（<code>15160 / 18960</code>），同时配备完整的 <code>Dockerfile.cloud</code>、<code>docker-compose.cloud.yml</code> 与 <code>deploy/nginx.conf</code>。</li>
+            </ul>
+            <div class="file-tags">
+              <span>核心模块：</span>
+              <code>core/user_auth.py</code>
+              <code>core/tenant_auth.py</code>
+              <code>core/storage_adapter.py</code>
+              <code>scripts/build_client_dist.py</code>
+              <code>scripts/bootstrap_venv.py</code>
+              <code>start.sh</code>
+              <code>stop.sh</code>
+              <code>desktop-client/src-tauri/src/main.rs</code>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
+    <!-- Part 3: Project Directory & Module Structure -->
+    <section class="section-card" id="sec-structure" aria-labelledby="heading-structure">
+      <div class="section-head">
+        <h2 id="heading-structure">三、项目物理目录树与核心源码模块职责字典</h2>
+        <span class="pill pill-brand">清晰分层 · 职责解耦</span>
+      </div>
+
+      <pre><code>ai-pcb-platform/
+├── config/                        # 平台持久化数据库、知识库索引与运行时配置
+│   ├── design_spec_kb/            # 离线编译的 60 篇/220 页/356 图《企业 PCB 设计规范》知识库 + SQLite FTS5 + 示意图缓存
+│   ├── schematic_spec_kb/         # 企业级《原理图设计规范与工业降额标准》12 张规则卡与降额参数表 (schematic_rules.json)
+│   ├── virgil_custom_lessons.json # 跨项目共享的实战硬件工程经验库 (EXP-PWR-001~004 等，支持对话自演进追加)
+│   ├── turbopcb.db                # SQLite WAL 核心业务库 (分级模型配置、1B Token 计量账本、天博免费打板配额与订单)
+│   └── virgil_checkpoints.db      # LangGraph 智能体多轮状态与 HITL 人工审批断点持久化库
+├── core/                          # Python 核心引擎层 (~58,800 行)
+│   ├── virgil_custom/             # 定制版维吉尔 6 道硬防线独立内核 (规格冻结/PinMap契约/黄金积木/R01~R20/独立Critic/ECO优化/pi工位)
+│   ├── jlc_eda_cli.py             # 嘉立创 V4.1+ 原生 CLI (.eprj3) &amp; KiCad 10 双引擎编排 + 两步锁图硬门禁 (6,746 行)
+│   ├── project_manager.py         # 工程 SSOT 状态聚合、S1~S6 双门禁质检签核流水线、文件树与跨模块同步 (3,875 行)
+│   ├── copilot_engine.py          # 维吉尔多会话管理、硬件/固件双历史隔离、快照回滚与多引擎分发中枢 (2,547 行)
+│   ├── scaffold_generator.py      # 硬件/C99 固件脚手架、嘉立创生产包 (Gerber/BOM/CPL/.eprj3) 与 ARM-GCC 编译 (2,466 行)
+│   ├── autorouter.py              # Specctra DSN/SES 转换、Freerouting v2.6 原生 CLI 调度与多网格自动布线 (2,101 行)
+│   ├── billing_engine.py          # 1B 加权等效 Token 计量账本、按用户/按工程每日与累计消耗统计聚合 (1,623 行)
+│   ├── pcb_agent_graph.py         # LangGraph 9 节点有环状态图、HITL 审批门控与 32K 上下文防爆压缩 (1,524 行)
+│   ├── antigravity_virgil.py      # 专业版 Antigravity CLI (agy) 流式编排与增量 Token 核算 (1,467 行)
+│   ├── pcb_agent_tools.py         # 19 项沙箱化智能体工具集 (查手册/视觉读图/查规范/原理图&amp;PCB审计/锁图布线) (1,450 行)
+│   ├── local_cli_virgil.py        # 标准版 Codex CLI / Claude Code CLI 本地大模型驱动引擎 (1,253 行)
+│   ├── pyocd_debugger.py          # 跨平台 pyOCD SWD 探针体检、烧录/擦除保护与断点/寄存器/内存/RTT 在线调试 (997 行)
+│   ├── pcb_spec_auditor.py        # 0-LLM PCB 规范几何红线审计器 (原生解析 .epcb2 与 .kicad_pcb, PCB-P0/P1) (832 行)
+│   ├── design_spec_engine.py      # 60 篇企业 PCB 规范特征探测、分工序低 Token 注入与原页示意图渲染引擎 (778 行)
+│   ├── schematic_ir.py            # 通用电路中间表示 (Schematic IR v2.0)、LCSC 映射与 Layout 批注自动合成 (669 行)
+│   ├── epcb_2d_renderer.py        # 嘉立创原生 .epcb2 多层铜皮/阻焊/丝印/钻孔高保真 2D SVG 矢量渲染器 (588 行)
+│   ├── firmware_diagnostics.py    # ARM-GCC / PlatformIO 编译报错结构化解析与中文修复建议生成器 (552 行)
+│   ├── pcb_3d_model.py            # 交互式 360° GLB 三维板卡模型与结构装配 STEP 模型生成器 (459 行)
+│   ├── schematic_spec_auditor.py  # 0-LLM 原理图制图与规范审计器 (禁四线十字交叉节点/图框标题栏越界, SCH-P0/P1) (362 行)
+│   └── schematic_spec_engine.py   # 企业级原理图设计规范与工业降额标准引擎 (SCH-STD-01~12) (260 行)
+├── web/
+│   └── server.py                  # FastAPI 主服务：171 个 REST / SSE 流式 / WebSocket 桌面桥接端点 (3,692 行)
+├── frontend/                      # React 19 + TypeScript + Vite 6 双入口前端工程 (~18,900 行)
+│   ├── src/views/                 # 10 大客户工作台主视图 (工作台/规格引脚/原理图与PCB/固件设计/免费打板/质检/订阅/流水线/规范/设置)
+│   ├── src/components/            # 维吉尔抽屉、3D/2D 交互画布、CubeMX 引脚图、pyOCD 调试台、审批卡片与 5 套主题组件
+│   ├── src/admin/                 # 物理隔离的独立管理后台 (模型路由配置、用户/工程每日与累计消耗、打板审单、调用明细)
+│   └── src/store/useStudioStore.ts# Zustand 全局状态中枢 (工程上下文、三端交叉探针、画布自动跳转、硬件/固件历史切换)
+├── desktop-client/                # Tauri 2 (Rust) 跨平台桌面端本地 EDA 桥接守护程序
+├── skills/                        # 已安装设计规范与嵌入式技能包 (含企业原理图标准、功率MOS热/EMI军规、嘉立创智造、STM32驱动)
+├── tools/                         # 免 JVM 原生 ARM64/x64 `freerouting-cli` (v2.6) 与 `freerouting.jar` 推挤布线器
+├── scripts/                       # 60 篇规范离线编译器、纯前端零泄露打包器、隔离 .venv 引导与端到端冒烟脚本
+├── tests/                         # 全链路自动化测试与对抗性安全测试套件 (~9,600 行)
+└── workspaces/                    # 用户隔离的硬件与嵌入式工程工作区 (每个工程含 spec.json / pinout.json / hardware/ / firmware/ / docs/)</code></pre>
+
+      <div tabindex="0" role="region" aria-labelledby="caption-core-modules" class="table-wrapper">
+        <table class="data-table" style="--label-2: '所属分层'; --label-3: '代码行数'; --label-4: '核心职责与已实现关键能力';">
+          <caption id="caption-core-modules">核心源码模块职责与规模明细表（支持横向/纵向粘性表头与窄屏卡片自适应）</caption>
+          <thead>
+            <tr>
+              <th scope="col">模块路径</th>
+              <th scope="col">所属分层</th>
+              <th scope="col">代码行数</th>
+              <th scope="col">核心职责与已实现关键能力</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">core/jlc_eda_cli.py</th>
+              <td>双原生 EDA 引擎</td>
+              <td>6,746 行</td>
+              <td>嘉立创 EDA V4.1+ <code>lceda-pro</code> 原生 <code>.eprj3</code> 原理图/PCB 直驱、左进右出分页排布、SVG 标题栏越界自愈、Freerouting DSN/SES 闭环、KiCad 10 双轨调度及 Stage A/B 分步硬门禁。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/project_manager.py</th>
+              <td>SSOT 与质检总控</td>
+              <td>3,875 行</td>
+              <td>工程详情聚合、引脚冲突校验、<code>bsp_pinout.h</code> 同步、S1~S6 质检签核流水线（硬件打样 S1~S4 与固件交付 S5~S6 双独立门禁，融合 R01~R20、SCH-P0 与 PCB-P0 一票否决）。</td>
+            </tr>
+            <tr>
+              <th scope="row">web/server.py</th>
+              <td>API 与网关服务</td>
+              <td>3,692 行</td>
+              <td>171 个 FastAPI 接口：维吉尔 SSE 流式对话与 HITL 恢复、桌面 EDA WSS 桥接、原理图锁图与布局布线、pyOCD 在线调试、知识蒸馏、计费打板及 <code>/admin</code> 管理接口。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/copilot_engine.py</th>
+              <td>多会话与快照中枢</td>
+              <td>2,547 行</td>
+              <td>多轮对话会话新建/切换/清理、硬件 (<code>pcb</code>) 与固件 (<code>firmware</code>) 对话历史隔离、工作区文件快照与一键 Diff 回滚、三版本引擎统一路由。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/scaffold_generator.py</th>
+              <td>制造包与编译构建</td>
+              <td>2,466 行</td>
+              <td>嘉立创 Gerber/Drill、SMT BOM/CPL、最新原生 <code>.eprj3</code> 导入包实时重打包、全套软硬件交付 ZIP，以及 C99 固件骨架与 ARM-GCC 交叉编译。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/autorouter.py</th>
+              <td>自动布线内核</td>
+              <td>2,101 行</td>
+              <td>多层板物理封装合成、Specctra DSN 导出（含 L2 <code>power</code> 地平面保护）、免 JVM <code>freerouting-cli</code> v2.6 推挤布线、锐角倒角优化与回退网格布线。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/billing_engine.py</th>
+              <td>商业计量与报表</td>
+              <td>1,623 行</td>
+              <td>1B 加权等效 Token 扣费账本（含 Thinking Token 与 0.2x 缓存折扣）、配额超额转钱包结算、按用户及<strong>按工程每日消耗与历史累计消耗</strong>聚合统计。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/pcb_agent_graph.py</th>
+              <td>LangGraph 智能体</td>
+              <td>1,524 行</td>
+              <td>9 节点有环状态图、SQLite 断点持久化、HITL 设计提案审批卡片（默认先生成 Stage A 原理图待锁图）、32K/96K 动态上下文压缩防爆。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/antigravity_virgil.py</th>
+              <td>专业版 CLI 引擎</td>
+              <td>1,467 行</td>
+              <td>专业版 Antigravity CLI (<code>agy</code>) 订阅通道流式驱动、跨轮会话续接、增量 Token 差值记账与 Stage A/B 分步硬门禁联动。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/pcb_agent_tools.py</th>
+              <td>沙箱化工具集</td>
+              <td>1,450 行</td>
+              <td>提供 PDF 搜索与多模态视觉读图、立创实库检索、原理图/PCB 规范按需精查、确定性几何审计、两步锁图与自动布局布线等 19 项结构化工具。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/local_cli_virgil.py</th>
+              <td>标准版 CLI 引擎</td>
+              <td>1,253 行</td>
+              <td>驱动本地 <code>codex_cli</code> / <code>claude_cli</code> 连接私有大模型执行硬件设计，自动处理局域网 <code>NO_PROXY</code> 绕过与紧凑系统提示词构建。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/virgil_custom/*</th>
+              <td>定制版 6 道防线</td>
+              <td>6,767 行</td>
+              <td>13 个专职子模块：<code>requirement_spec.py</code> (五段式规格确认单)、<code>datasheet_contract.py</code> (PinMap 缓存)、<code>golden_blocks.py</code>、<code>electrical_linter.py</code> (<code>R01~R20</code>)、<code>schematic_critic.py</code>、<code>eco_optimizer.py</code>、<code>engineering_lessons.py</code>、<code>agy_orchestrator.py</code>、<code>pi_worker.py</code>。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/pyocd_debugger.py</th>
+              <td>硬件在环调试</td>
+              <td>997 行</td>
+              <td>跨平台 pyOCD 探针发现、MCU 目标匹配、固件烧录/擦除安全确认、连接/暂停/单步/寄存器/内存读取、断点与 SEGGER RTT 通道。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/pcb_spec_auditor.py</th>
+              <td>PCB 规范几何审计</td>
+              <td>832 行</td>
+              <td>0-LLM 解析 <code>.epcb2</code> 与 <code>.kicad_pcb</code>，核查 <code>PCB-P0-01~06</code> 一票否决制版/锐角/越界/地平面红线与 <code>PCB-P1-01~08</code> 工程规范。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/design_spec_engine.py</th>
+              <td>60 篇 PCB 规范库</td>
+              <td>778 行</td>
+              <td>确定性电路特征识别（含否定语境守卫）、按工序 Token 预算封顶规则卡渲染、SQLite FTS5 检索与 PDF 原页示意图 PNG 缓存导出。</td>
+            </tr>
+            <tr>
+              <th scope="row">core/schematic_spec_engine.py<br>core/schematic_spec_auditor.py</th>
+              <td>企业原理图标准库与审计</td>
+              <td>622 行</td>
+              <td>12 张原理图标准与降额规则卡 (<code>SCH-STD-01~12</code>) 分工序注入；0-LLM 扫描 <code>.esch2/.kicad_sch</code> 拦截四线十字交叉节点 (<code>SCH-P0-03</code>)、标题栏压占 (<code>SCH-P0-02</code>) 与 ERC 错误。</td>
+            </tr>
+            <tr>
+              <th scope="row">frontend/src/views/*</th>
+              <td>客户工作台 10 大视图</td>
+              <td>6,941 行</td>
+              <td><code>PcbWorkbenchView</code> (含 Stage A 审图锁图横幅、分页原理图、2D/3D/BOM)、<code>FirmwareView</code> (C99 编辑器 + GCC 诊断 + pyOCD 面板)、<code>SpecPinoutView</code>、<code>VerifyView</code>、<code>SkillsView</code>、<code>TianboFabView</code>、<code>BillingView</code> 等。</td>
+            </tr>
+            <tr>
+              <th scope="row">frontend/src/components/*</th>
+              <td>工作台交互组件库</td>
+              <td>6,862 行</td>
+              <td><code>CopilotDrawer</code> (2,080 行，流式对话/CLI 控制台/锁图快捷栏/经验确认/休眠恢复)、<code>Interactive3dViewer</code>、<code>McuPinoutDiagram</code>、<code>PyocdDebugPanel</code>、<code>SidebarNav</code>、<code>SidebarPalettePicker</code>。</td>
+            </tr>
+            <tr>
+              <th scope="row">frontend/src/admin/*</th>
+              <td>独立管理后台</td>
+              <td>3,638 行</td>
+              <td><code>AdminConsoleView</code> 与 <code>AdminUsageLogsPanel</code>：三版本模型与思考等级配置、用户配额与订单审核、按用户/按工程每日与累计 Token 消耗报表。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Part 4: Detailed Chronological Changelog (M01 ~ M14) -->
+    <section class="section-card" id="sec-changelog" aria-labelledby="heading-changelog">
+      <div class="section-head">
+        <h2 id="heading-changelog">四、详细开发演进与修改记录（M14 ➔ M01 按时间倒序）</h2>
+        <button type="button" class="btn" commandfor="changelog-accordion" command="--toggle-all" aria-expanded="true">
+          <span class="expand-lbl">全部展开</span>
+          <span class="collapse-lbl">全部折叠</span>
+        </button>
+      </div>
+
+      <div class="filter-toolbar">
+        <div class="chip-bar" role="group" aria-label="按开发阶段筛选修改记录">
+          <button type="button" class="filter-chip" data-phase="all" aria-pressed="true">全部记录 (14 个里程碑)</button>
+          <button type="button" class="filter-chip" data-phase="dec-latest" aria-pressed="false">12月中下旬 · 规范底座与分步解耦 (M09~M14)</button>
+          <button type="button" class="filter-chip" data-phase="dec-early" aria-pressed="false">12月上旬 · 定制版/原生嘉立创/固件调试 (M04~M08)</button>
+          <button type="button" class="filter-chip" data-phase="nov-base" aria-pressed="false">10~11月 · React 重构与商用底座 (M01~M03)</button>
+        </div>
+        <search class="search-box">
+          <label for="changelog-search" class="sr-only">搜索修改记录关键词或文件名</label>
+          <input id="changelog-search" type="search" placeholder="搜索修改项、规则号或文件名（如 SCH-STD / pyOCD）">
+        </search>
+      </div>
+
+      <div class="accordion-stack" id="changelog-accordion">
+        <!-- M14 -->
+        <details class="log-item" data-phase="dec-latest" open>
+          <summary>
+            <span class="pill pill-emerald">M14 · 最新</span>
+            <span>企业级原理图设计规范入库 (<code>SCH-STD-01~12</code>) 与「先确认原理图、再画 PCB」分步硬门禁闭环</span>
+            <span class="log-meta-tag">2026-12-10</span>
+          </summary>
+          <div class="details-body">
+            <div class="change-grid">
+              <div class="change-block">
+                <strong class="blk-title">修改背景与解决痛点</strong>
+                先前离线入库的 60 篇《设计规范》侧重下游 PCB 布局布线，缺少上游权威原理图制图与工业降额标准（<code>GB/T 4728 / IEC 60617 / GB/T 6988 / IPC-2612</code>）；同时维吉尔在确认规格单后一次性连跑原理图与 PCB 布局布线，单轮耗时长且用户无法在画 PCB 前先审阅确认原理图。
+              </div>
+              <div class="change-block">
+                <strong class="blk-title">核心新增与修改内容</strong>
+                <ul>
+                  <li><strong>原理图标准知识库与内置插件</strong>：新建 <code>config/schematic_spec_kb/schematic_rules.json</code> 与 <code>core/schematic_spec_engine.py</code>（固化 12 张规则卡与电容/电阻/电感降额参数表），注册内置技能 <code>skills/enterprise-schematic-standard/</code>（含速查卡与电路范式），接入 <code>engineering_lessons.py</code> 与 <code>design_spec_engine.py</code> 实现全版本原理图工序自动共享、纯 PCB 布线工序零 Token 退场。</li>
+                  <li><strong>扩展 <code>R17~R20</code> 与新建 <code>schematic_spec_auditor.py</code></strong>：在 <code>electrical_linter.py</code> 新增 <code>R17</code>（模糊封装 <code>SMD/插件</code> P0 拦截、国标位号核查、<code>AGND/PGND/GND</code> 异名地未单点汇接断路 P0 拦截）、<code>R18</code>（贴片电阻超功率烧毁 P0 / 50% 降额 P1、MLCC 1.5× 耐压与禁 Y5V 核查）、<code>R19</code>（MCU SWD/UART 烧录口 DFT 引出核查）、<code>R20</code>（Layout 批注核查）；新建 <code>core/schematic_spec_auditor.py</code> 扫描 <code>.esch2/.kicad_sch</code> 拦截四线十字交叉连接点 (<code>SCH-P0-03</code>)、标题栏压占/图框越界 (<code>SCH-P0-02</code>) 与原生 ERC 错误，并接入质检 S2 门禁。</li>
+                  <li><strong>图面「左进右出」排布与自动 <code>layout_directives</code></strong>：升级 <code>schematic_ir.py</code> 自动根据大电流/差分/开尔文采样网络合成结构化 Layout 批注；升级 <code>_plan_native_schematic_layout</code> 按输入在左、功率/主控居中、输出在右分配图页列坐标。</li>
+                  <li><strong>全引擎 Stage A ➔ Stage B 两步硬门禁与前端一键锁图</strong>：在 <code>jlc_eda_cli.py</code> 与 <code>autorouter.py</code> 植入 <code>VULCAN_STAGE_GATE=schematic_only</code> Python 硬门禁，定制版/专业版/标准版在 Stage A 仅产出并审计原理图；前端 <code>PcbWorkbenchView.tsx</code> 自动切至「原理图」画布并展示 Gate 2 审图横幅，与 <code>CopilotDrawer.tsx</code> 同步提供一键「确认原理图，让维吉尔开始画 PCB」按钮。</li>
+                </ul>
+              </div>
+            </div>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>config/schematic_spec_kb/schematic_rules.json</code>
+              <code>core/schematic_spec_engine.py</code>
+              <code>core/schematic_spec_auditor.py</code>
+              <code>skills/enterprise-schematic-standard/*</code>
+              <code>core/virgil_custom/electrical_linter.py</code>
+              <code>core/schematic_ir.py</code>
+              <code>core/jlc_eda_cli.py</code>
+              <code>core/autorouter.py</code>
+              <code>core/virgil_custom/agy_orchestrator.py</code>
+              <code>core/antigravity_virgil.py</code>
+              <code>core/local_cli_virgil.py</code>
+              <code>core/pcb_agent_graph.py</code>
+              <code>core/pcb_agent_tools.py</code>
+              <code>frontend/src/views/PcbWorkbenchView.tsx</code>
+              <code>frontend/src/components/layout/CopilotDrawer.tsx</code>
+              <code>frontend/src/components/layout/SidebarNav.tsx</code>
+              <code>tests/test_schematic_spec_and_two_stage.py</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M13 -->
+        <details class="log-item" data-phase="dec-latest" open>
+          <summary>
+            <span class="pill pill-brand">M13</span>
+            <span>硬件/PCB 设计与嵌入式 C 固件设计彻底分离 + 侧边栏新增独立「固件设计」模块</span>
+            <span class="log-meta-tag">2026-12-09</span>
+          </summary>
+          <div class="details-body">
+            <div class="change-grid">
+              <div class="change-block">
+                <strong class="blk-title">修改背景与解决痛点</strong>
+                定制版维吉尔在完成 PCB 设计后会顺带自动编写并编译 C 语言固件，不符合工程师“先彻底确认硬件原理图与 PCB 版图，再开始设计嵌入式软件”的实际研发习惯。
+              </div>
+              <div class="change-block">
+                <strong class="blk-title">核心新增与修改内容</strong>
+                <ul>
+                  <li><strong>后端软硬件边界硬隔离</strong>：重构 <code>requirement_spec.py</code>、<code>agy_orchestrator.py</code> 与 <code>virgil_custom/graph.py</code>，规定 PCB 模式下仅同步 <code>bsp_pinout.h</code> 引脚宏头文件，严禁自动调用固件生成或编写 <code>firmware/*.c</code>；专设 <code>module="firmware"</code> 独立会话槽位与专属固件系统提示词（限定只读写 <code>firmware/</code>，严禁改动 <code>hardware/</code>）。</li>
+                  <li><strong>侧边栏新增「固件设计」与双历史隔离</strong>：在 <code>SidebarNav.tsx</code> 新增带实时 <code>C99 / ELF</code> 徽标的「固件设计」导航项；升级 <code>useStudioStore.ts</code>、<code>CopilotDrawer.tsx</code> 与 <code>copilot_engine.py</code>，使「原理图与 PCB」和「固件设计」拥有各自独立的聊天时间线与固件专属快捷指令；在 <code>FirmwareView.tsx</code> 顶部新增「硬件交接就绪度横幅」与一键唤起「维吉尔设计 C 固件」主按钮。</li>
+                </ul>
+              </div>
+            </div>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/virgil_custom/requirement_spec.py</code>
+              <code>core/virgil_custom/agy_orchestrator.py</code>
+              <code>core/virgil_custom/graph.py</code>
+              <code>core/copilot_engine.py</code>
+              <code>frontend/src/components/layout/SidebarNav.tsx</code>
+              <code>frontend/src/App.tsx</code>
+              <code>frontend/src/views/FirmwareView.tsx</code>
+              <code>frontend/src/store/useStudioStore.ts</code>
+              <code>frontend/src/components/layout/CopilotDrawer.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M12 -->
+        <details class="log-item" data-phase="dec-latest" open>
+          <summary>
+            <span class="pill pill-violet">M12</span>
+            <span>全站品牌更名为「Vulcan Studio」与侧边栏配色选择器文案精简</span>
+            <span class="log-meta-tag">2026-12-09</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>品牌精确替换</strong>：将前后端、管理后台、页面标题、登录门禁、导出注释及智能体身份中的 22 个源文件共 64 处产品品牌名由「天博PCB」统一升级为 <strong>「Vulcan Studio」</strong>，同时精准保留 PCB 制造合作方名称「天博科技 / 天博免费打板」不受影响，重新编译 <code>dist</code>、<code>dist-admin</code> 与 <code>dist-client</code> 并通过零残留校验。</li>
+              <li><strong>配色选择器精简</strong>：重构 <code>SidebarPalettePicker.tsx</code>，去除冗余前缀标签与材质描述小字，仅简洁展示三色圆点与配色名称（<code>深色科技</code> / <code>深色金融</code> / <code>深色医疗</code> / <code>浅色商务</code> / <code>浅色清爽</code>）。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>frontend/index.html</code>
+              <code>frontend/admin.html</code>
+              <code>frontend/src/App.tsx</code>
+              <code>frontend/src/components/ui/SidebarPalettePicker.tsx</code>
+              <code>frontend/src/components/auth/LoginGate.tsx</code>
+              <code>frontend/src/admin/AdminConsoleView.tsx</code>
+              <code>web/server.py</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M11 -->
+        <details class="log-item" data-phase="dec-latest" open>
+          <summary>
+            <span class="pill pill-amber">M11</span>
+            <span>SSE 休眠防假死修复、独立 Critic 提速降级容错与嘉立创 <code>.eprj3</code> 最新工程实时重打包</span>
+            <span class="log-meta-tag">2026-12-09</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>彻底修复电脑息屏/后台标签页导致前端一直转圈问题</strong>：定位到浏览器对后台标签页完全冻结 <code>requestAnimationFrame</code> 导致 SSE 收到 <code>done</code> 事件后未能提交收尾状态；将 <code>CopilotDrawer.tsx</code> 的 <code>done</code> 分支改为同步立即调用 <code>finalizeTurn()</code>，新增 <code>visibilitychange / focus</code> 唤醒自动向 <code>/api/copilot/history</code> 校准状态，并在后端 <code>agy_orchestrator.py</code> 增加独立读取线程每 15 秒发送 SSE <code>heartbeat</code> 保活帧。</li>
+              <li><strong>防线 4 Critic 速度优化</strong>：将 <code>config.py</code> 与 <code>agy_llm.py</code> 中独立 Critic 默认思考强度由易超时的 <code>high</code> 调优为 <code>medium</code>（兼顾 200+ 器件网表精度与响应速度），并保留超时自动降级至 <code>low</code> 重试机制。</li>
+              <li><strong>修复「导出嘉立创包」命中旧缓存 ZIP 或体积异常问题</strong>：升级 <code>export_easyeda_pro_package</code> 与 <code>/api/projects/open_local (action="easyeda")</code>，每次点击导出时强制对比原生 <code>.eprj3/.esch2/.epcb2</code> 最新修改时间并实时重新压缩，过滤 <code>__tb_nat_*</code> 临时探测目录，确保导出的永远是最新完整工程（如包含 3 张中文命名原理图 + 2,937 段走线 4 层 PCB 的最新成果）。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>frontend/src/components/layout/CopilotDrawer.tsx</code>
+              <code>core/virgil_custom/agy_orchestrator.py</code>
+              <code>core/virgil_custom/config.py</code>
+              <code>core/virgil_custom/agy_llm.py</code>
+              <code>core/virgil_custom/schematic_critic.py</code>
+              <code>core/scaffold_generator.py</code>
+              <code>core/jlc_eda_cli.py</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M10 -->
+        <details class="log-item" data-phase="dec-latest" open>
+          <summary>
+            <span class="pill pill-emerald">M10</span>
+            <span>60 篇 / 220 页 / 356 图《企业 PCB 设计规范》全量离线编译入库与 P0 红线一票否决审计器</span>
+            <span class="log-meta-tag">2026-12-08 ~ 12-09</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>离线知识库编译器</strong>：编写 <code>scripts/compile_design_spec_kb.py</code>，一次性解析 <code>docs/设计规范.pdf</code> 全部 60 篇章节，生成 <code>chapters.json</code>、<code>rule_cards.json</code>、<code>parametric_rules.json</code> 与 <code>spec_index.sqlite</code> (FTS5)，并自动为原 PDF 空白的 CH48~CH52 补齐嘉立创/天博标准叠层与阻抗参数。</li>
+              <li><strong>零漏调 + 超低 Token 共享规范引擎</strong>：编写 <code>core/design_spec_engine.py</code>，通过正则词边界与否定前缀守卫（识别“无需/不含/禁止”防误触发）确定性探测板卡涉及的电源/接口/高速特征，按工序将 10.3 万字全文压缩至 2.4K~4.8K 字符强制注入标准版、专业版、定制版与独立 Critic，并提供 <code>lookup_design_spec</code> 按需渲染原书示意图 PNG。</li>
+              <li><strong>0-LLM PCB 几何红线审计器与真板验证</strong>：编写 <code>core/pcb_spec_auditor.py</code>（支持 <code>.epcb2</code> 与 <code>.kicad_pcb</code>，固化 <code>PCB-P0-01~06</code> 一票否决红线与 <code>PCB-P1-01~08</code>）并扩展 <code>electrical_linter.py</code> 至 <code>R13~R16</code>；在真实 <code>bench_6306_custom</code> 4 层快充板上实测，<code>PCB-P0-03</code> 成功揪出 Freerouting 产生的 11 处 45° 折返锐角“酸角”，驱动维吉尔自动倒角修复至 0 DRC / 0 P0 / 0 P1。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>scripts/compile_design_spec_kb.py</code>
+              <code>config/design_spec_kb/*</code>
+              <code>core/design_spec_engine.py</code>
+              <code>core/pcb_spec_auditor.py</code>
+              <code>core/virgil_custom/electrical_linter.py</code>
+              <code>core/stackup_engine.py</code>
+              <code>tests/test_design_spec_kb.py</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M09 -->
+        <details class="log-item" data-phase="dec-latest">
+          <summary>
+            <span class="pill pill-rose">M09</span>
+            <span>质检签核体系重构（S1~S4 硬件与 S5~S6 固件双门禁）+ 实战经验库与 ECO 改板优化器</span>
+            <span class="log-meta-tag">2026-12-08</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>修复质检 90 分误扣与双门禁重构</strong>：修复嘉立创原生 <code>Import Changes</code> 网表提示被混同为物理短路 DRC 扣分、以及未写固件拖累硬件打样评分的问题；在 <code>project_manager.py</code> 与 <code>VerifyView.tsx</code> 建立「硬件打样签核门禁 (S1~S4)」与「固件交付签核门禁 (S5~S6)」双独立评分卡片。</li>
+              <li><strong>功率紧凑选型、三维散热与开关 EMI 经验沉淀</strong>：建立 <code>core/virgil_custom/engineering_lessons.py</code> 与 <code>R11 / R12</code> 审计规则（拦截紧凑板无脑堆叠 5×6mm DFN-8 MOS，引导 <code>PDFN3333</code>/双管合封、栅极串联阻尼电阻 <code>R_G</code>、SW 节点 RC Snubber 预留，以及 Freerouting Specctra DSN 内层地必须用 <code>(type power) + (plane "GND")</code> 禁写 <code>keepout</code> 军规 `EXP-PCB-004`）。</li>
+              <li><strong>口语改板 ECO 优化器</strong>：新增 <code>core/virgil_custom/eco_optimizer.py</code>，支持手动点击或发送时自动结合当前网表将口语改板需求重写为可执行 ECO 清单，并提取可复用经验候选供用户勾选入库。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/project_manager.py</code>
+              <code>frontend/src/views/VerifyView.tsx</code>
+              <code>core/virgil_custom/engineering_lessons.py</code>
+              <code>core/virgil_custom/eco_optimizer.py</code>
+              <code>config/virgil_custom_lessons.json</code>
+              <code>skills/power-mosfet-thermal-emi-playbook/SKILL.md</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M08 -->
+        <details class="log-item" data-phase="dec-early">
+          <summary>
+            <span class="pill pill-amber">M08</span>
+            <span>管理后台新增「按工程每日与累计 Token 消耗报表」+ 嘉立创多页原理图空白页守卫与渲染修复</span>
+            <span class="log-meta-tag">2026-12-07 ~ 12-08</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>工程级每日消耗与历史累计消耗可视化</strong>：升级 <code>billing_engine.py</code>、<code>web/server.py</code> (<code>/api/admin/usage/daily</code>) 与 <code>AdminConsoleView.tsx</code> / <code>AdminUsageLogsPanel.tsx</code>，在按用户统计基础上新增「工程累计消耗总榜」与「各工程每日消耗 &amp; 滚动累计明细表」，支持按工程筛选单次对话 Token 明细。</li>
+              <li><strong>修复多页原理图（P1~P14）看不见与冗余空白图页问题</strong>：修复嘉立创导出多页 SVG 时空图页覆盖有效分页、深色背景下网格与线条不可见、以及重复创建空白图页（12 页变 14 页）的问题；新增空白 SVG 页几何守卫与 <code>PcbWorkbenchView.tsx</code> 顶部原理图分页切换栏（支持逐页查看与全部总览）。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/billing_engine.py</code>
+              <code>core/jlc_eda_cli.py</code>
+              <code>core/project_manager.py</code>
+              <code>frontend/src/admin/AdminConsoleView.tsx</code>
+              <code>frontend/src/admin/AdminUsageLogsPanel.tsx</code>
+              <code>frontend/src/views/PcbWorkbenchView.tsx</code>
+              <code>frontend/src/components/hardware/InteractiveSvgCanvas.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M07 -->
+        <details class="log-item" data-phase="dec-early">
+          <summary>
+            <span class="pill pill-brand">M07</span>
+            <span>嵌入式固件工作台能力升级：结构化 GCC 编译报错解析 + 跨平台 pyOCD 烧录与在线调试集成</span>
+            <span class="log-meta-tag">2026-12-06 ~ 12-07</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>借鉴 Keil/嵌入式 MCP 思想构建跨平台开源固件闭环</strong>：不依赖仅限 Windows 的商业 Keil MDK，基于本机跨平台 <code>arm-none-eabi-gcc / PlatformIO + pyOCD</code> 实现同等甚至更强的 AI 闭环编码与硬件在环调试。</li>
+              <li><strong>结构化编译诊断器与 pyOCD 调试台</strong>：新建 <code>core/firmware_diagnostics.py</code>（提取精确行列号、错误分类与一键喂给维吉尔自动修 Bug 的诊断片段）与 <code>core/pyocd_debugger.py</code> + 前端 <code>PyocdDebugPanel.tsx</code>（集成探针扫描、ELF/HEX 烧录、Core 寄存器、内存监视、断点控制与 RTT 终端），同时将编译诊断与 pyOCD 工具注入定制版维吉尔。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/firmware_diagnostics.py</code>
+              <code>core/pyocd_debugger.py</code>
+              <code>core/scaffold_generator.py</code>
+              <code>core/pio_engine.py</code>
+              <code>frontend/src/components/firmware/PyocdDebugPanel.tsx</code>
+              <code>frontend/src/views/FirmwareView.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M06 -->
+        <details class="log-item" data-phase="dec-early">
+          <summary>
+            <span class="pill pill-violet">M06</span>
+            <span>定制版维吉尔（Virgil Custom Edition）6 道硬防线高一次成功率架构落地</span>
+            <span class="log-meta-tag">2026-12-05 ~ 12-06</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>建立完全隔离的 <code>core/virgil_custom/</code> 内核</strong>：在不触碰标准版/专业版模型配置的前提下，为复杂多芯片量产板（如 SW6306V + SH366005 + PY32F032 + TFT 彩屏 200+ 器件快充板）构建防线 0（五段式规格确认单）、防线 1（芯片手册 PinMap 视觉抽取 SQLite 缓存）、防线 2（15 个黄金子电路积木 + <code>pi</code> CLI 专职工位）、防线 3（确定性电气语义审计器 <code>R01~R10</code>）、防线 4（零历史独立对抗 Critic）与防线 5（本机 <code>agy</code> 订阅通道编排器，零消耗预付费 API Key）。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/virgil_custom/__init__.py</code>
+              <code>core/virgil_custom/config.py</code>
+              <code>core/virgil_custom/requirement_spec.py</code>
+              <code>core/virgil_custom/datasheet_contract.py</code>
+              <code>core/virgil_custom/golden_blocks.py</code>
+              <code>core/virgil_custom/electrical_linter.py</code>
+              <code>core/virgil_custom/schematic_critic.py</code>
+              <code>core/virgil_custom/pi_worker.py</code>
+              <code>core/virgil_custom/agy_orchestrator.py</code>
+              <code>core/virgil_custom/graph.py</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M05 -->
+        <details class="log-item" data-phase="dec-early">
+          <summary>
+            <span class="pill pill-emerald">M05</span>
+            <span>嘉立创 V4.1+ 原生 <code>.eprj3</code> 高速直驱、KiCad 10 双引擎切换、Freerouting v2.6 与交互 3D/2D 渲染</span>
+            <span class="log-meta-tag">2026-12-04 ~ 12-05</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>全流程原生嘉立创直驱与双引擎切换</strong>：升级 <code>jlc_eda_cli.py</code> 采用嘉立创 V4.1+ <code>SCH_Source*</code> API 分批高速写原理图、实测焊盘包络分区摆位（含板框坐标象限对齐与 QFN 背面净空保护），并新增 <code>EdaEngineToggle.tsx</code> 支持嘉立创专业版与 KiCad 10 原生工具链一键切换。</li>
+              <li><strong>免 JVM 原生 Freerouting v2.6 与自研 <code>.epcb2</code> 2D / GLB 3D 渲染器</strong>：引入免 JVM 原生二进制 <code>tools/freerouting-cli</code> (v2.6)；新建 <code>core/epcb_2d_renderer.py</code> 解析 <code>.epcb2</code> 生成分层高清 SVG，新建 <code>core/pcb_3d_model.py</code> 与 <code>Interactive3dViewer.tsx</code> 支持 360° 交互式 GLB 三维板卡预览与 STEP 导出。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/jlc_eda_cli.py</code>
+              <code>core/autorouter.py</code>
+              <code>core/epcb_2d_renderer.py</code>
+              <code>core/pcb_3d_model.py</code>
+              <code>tools/freerouting-cli</code>
+              <code>frontend/src/components/hardware/Interactive3dViewer.tsx</code>
+              <code>frontend/src/components/ui/EdaEngineToggle.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M04 -->
+        <details class="log-item" data-phase="dec-early">
+          <summary>
+            <span class="pill pill-amber">M04</span>
+            <span>TurboPCB 商用分支底座：LangGraph HITL 智能体、Gemini 4 Neon XHigh、1B 计费、天博打板与独立后台</span>
+            <span class="log-meta-tag">2026-12-03 ~ 12-04</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>LangGraph 9 节点智能体与三协议分级路由</strong>：落地 <code>pcb_agent_graph.py</code>、<code>pcb_agent_tools.py</code> 与 <code>model_router.py</code>，原生接入 Google Gemini SDK（默认专业版 <code>gemini-4-neon</code> XHigh 深度思考，<code>.env</code> 安全读 Key，主备容灾切换）及本机 <code>antigravity_virgil.py</code> / <code>local_cli_virgil.py</code>。</li>
+              <li><strong>商业化闭环与独立 <code>/admin</code> 拆包</strong>：实现 <code>stackup_engine.py</code> (1~6 层阻抗叠层)、<code>schematic_ir.py</code>、<code>billing_engine.py</code> (1B 加权 Token 账本)、<code>tianbo_fab.py</code> (每月 5 次免费打板手机号防刷与补差价) 以及物理隔离编译的 <code>frontend/src/admin/</code> 管理后台与 5 套语义主题配色。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及文件：</span>
+              <code>core/pcb_agent_graph.py</code>
+              <code>core/model_router.py</code>
+              <code>core/billing_engine.py</code>
+              <code>core/tianbo_fab.py</code>
+              <code>core/turbopcb_db.py</code>
+              <code>core/stackup_engine.py</code>
+              <code>frontend/admin.html</code>
+              <code>frontend/vite.admin.config.ts</code>
+              <code>frontend/src/admin/AdminConsoleView.tsx</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M03 -->
+        <details class="log-item" data-phase="nov-base">
+          <summary>
+            <span class="pill pill-brand">M03</span>
+            <span>v4.0 React 19 + TypeScript + Vite 6 前端全面重构、多源文档立项与严格隔离 <code>.venv</code> 运维</span>
+            <span class="log-meta-tag">2026-11-20 ~ 11-24 · Commits 10673ed..acf5752</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>React 19 + TypeScript 现代化重构 (<code>10673ed</code>, <code>7032c3a</code>, <code>de5844a</code>)</strong>：将早期传统静态 JS 前端全面重写为类型安全的 React 19 + Vite 6 工作台，实现 CubeMX 引脚分配器、交互式 SVG 画布、三端交叉探针、3 文档规范查看器与可折叠文件浏览器 (<code>b9d33f6</code>)。</li>
+              <li><strong>多文件/文件夹上传提取与多架构默认引脚 (<code>c915866</code>, <code>547d895</code>, <code>acf5752</code>)</strong>：支持 PDF/Excel/Word 批量上传自动提取规格引脚，修复 ESP32 / RP2040 架构准确 GPIO 模板与 Safari <code>&lt;dialog&gt;</code> 高度折叠问题 (<code>6e9c2aa</code>)。</li>
+              <li><strong>无 Docker 严格隔离 <code>.venv</code> 启动体系 (<code>c23825b</code>, <code>be8b103</code>)</strong>：升级 <code>start.sh / stop.sh</code> 与 <code>bootstrap_venv.py</code>，脱离宿主机系统包污染实现离线友好的秒级环境引导。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及提交：</span>
+              <code>10673ed</code>
+              <code>7032c3a</code>
+              <code>de5844a</code>
+              <code>c23825b</code>
+              <code>be8b103</code>
+              <code>b9d33f6</code>
+              <code>e0ad69c</code>
+              <code>c915866</code>
+              <code>547d895</code>
+              <code>acf5752</code>
+            </div>
+          </div>
+        </details>
+
+        <!-- M01 ~ M02 -->
+        <details class="log-item" data-phase="nov-base">
+          <summary>
+            <span class="pill pill-violet">M01 ~ M02</span>
+            <span>初代协同工作台奠基、324 页嘉立创指南蒸馏、云端 IP 分离 (<code>dist-client</code> + Tauri 2) 与 P0~P2 安全加固</span>
+            <span class="log-meta-tag">2026-10-31 ~ 11-16 · Commits 1193a94..9c63d70</span>
+          </summary>
+          <div class="details-body">
+            <ul>
+              <li><strong>初代协同工作台与知识蒸馏底座 (<code>1193a94</code>..<code>2ef1f1a</code>)</strong>：完成高密度 PCB + C99 协同工作台、324 页《嘉立创从设计到量产实战指南》深度 AI 蒸馏入库 (<code>e8f013b</code>)、VS Code 工程文件增删改查 (<code>59fdfac</code>) 并将右侧 AI 设计助手正式命名为「维吉尔 · Virgil」(<code>b635ab7</code>)。</li>
+              <li><strong>商用云端核心分离与跨平台桌面封装 (<code>fcb19bb</code>)</strong>：实现多租户 License 鉴权、Skill 知识产权服务端保护、<code>dist-client</code> 纯前端零泄露构建与 Tauri 2 桌面打包架构。</li>
+              <li><strong>P0~P2 对抗性加固与 100% E2E 验收 (<code>a4c73f3</code>..<code>9c63d70</code>)</strong>：完成鉴权头冲突修复、路径脱敏、原子化配置写盘、DRC 正则容错、桌面 KiCad 自动唤起及多轮对抗性隔离测试套件。</li>
+            </ul>
+            <div class="file-tags">
+              <span>涉及提交：</span>
+              <code>1193a94</code>
+              <code>dd4d39a</code>
+              <code>e8f013b</code>
+              <code>5631477</code>
+              <code>fcb19bb</code>
+              <code>b635ab7</code>
+              <code>59fdfac</code>
+              <code>a4c73f3</code>
+              <code>4ae7067</code>
+              <code>90cb100</code>
+              <code>9a5c4a4</code>
+              <code>9c63d70</code>
+            </div>
+          </div>
+        </details>
+      </div>
+
+      <p class="empty-msg" id="changelog-empty" hidden>未找到匹配的修改记录，请调整筛选阶段或清空搜索关键词。</p>
+    </section>
+
+    <!-- Part 5: Runtime Endpoints & Baseline Config Table -->
+    <section class="section-card" id="sec-ops" aria-labelledby="heading-ops">
+      <div class="section-head">
+        <h2 id="heading-ops">五、当前运行端口、工具链与运维操作速查</h2>
+        <span class="pill pill-emerald">开箱即用基线</span>
+      </div>
+
+      <div tabindex="0" role="region" aria-labelledby="caption-ops" class="table-wrapper">
+        <table class="data-table" style="--label-2: '地址 / 命令 / 路径'; --label-3: '说明与注意事项'; --label-4: '状态';">
+          <caption id="caption-ops">Vulcan Studio 本地与生产运行基线配置表</caption>
+          <thead>
+            <tr>
+              <th scope="col">配置项</th>
+              <th scope="col">地址 / 命令 / 路径</th>
+              <th scope="col">说明与注意事项</th>
+              <th scope="col">状态</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">客户主工作台</th>
+              <td><code>http://127.0.0.1:15160</code></td>
+              <td>包含工作台、规格引脚、原理图与 PCB（两步锁图）、固件设计、免费打板、质检签核、设计规范等全部研发功能。</td>
+              <td>已就绪</td>
+            </tr>
+            <tr>
+              <th scope="row">独立管理后台</th>
+              <td><code>http://127.0.0.1:15160/admin</code></td>
+              <td>管理员专属：维护标准/专业版模型与思考强度、查看每个用户与每个工程每天及累计 Token 消耗、审核打板订单。</td>
+              <td>已就绪</td>
+            </tr>
+            <tr>
+              <th scope="row">FastAPI 后端引擎</th>
+              <td><code>http://127.0.0.1:18960</code></td>
+              <td>提供 <code>/api/*</code> REST、<code>/api/copilot/chat/stream</code> SSE 流式输出（含 15s 保活心跳）及 <code>/ws/eda-bridge</code>。</td>
+              <td>已就绪</td>
+            </tr>
+            <tr>
+              <th scope="row">服务一键启停</th>
+              <td><code>./stop.sh &amp;&amp; ./start.sh</code></td>
+              <td>自动使用项目独立 <code>.venv</code> 启动后端 Uvicorn 与前端服务；修改后端 Python 代码后需重启一次生效。</td>
+              <td>标准脚本</td>
+            </tr>
+            <tr>
+              <th scope="row">编译 60 篇 PCB 规范库</th>
+              <td><code>.venv/bin/python scripts/compile_design_spec_kb.py</code></td>
+              <td>从 <code>docs/设计规范.pdf</code> 离线编译生成 <code>config/design_spec_kb/</code> 全套 JSON 卡片与 SQLite FTS5 索引（已完成入库）。</td>
+              <td>已入库</td>
+            </tr>
+            <tr>
+              <th scope="row">构建零泄露前端发行包</th>
+              <td><code>.venv/bin/python scripts/build_client_dist.py</code></td>
+              <td>编译主站与独立后台并输出经 4 红线安全扫描的 <code>dist-client/</code> 与 <code>CLIENT_BUILD_AUDIT.json</code>。</td>
+              <td>PASSED</td>
+            </tr>
+            <tr>
+              <th scope="row">运行自动化回归测试</th>
+              <td><code>.venv/bin/pytest tests/test_schematic_spec_and_two_stage.py tests/test_design_spec_kb.py tests/test_turbopcb_platform.py</code></td>
+              <td>覆盖原理图标准库与两步锁图门禁、60 篇 PCB 规范与几何红线审计、多模型计费、嘉立创原生直驱与固件工作台。</td>
+              <td>全绿通过</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <footer class="doc-footer">
+      Vulcan Studio (AI-PCB Platform) · 项目架构与开发修改全记录 · 自包含离线可阅 HTML 文档
+    </footer>
+  </main>
+
+  <script>
+    (() => {
+      // 1. Print / PDF export
+      document.getElementById("btn-print")?.addEventListener("click", () => window.print());
+
+      // 2. Two-state color-scheme override toggle (follows modern-web-guidance `dark-mode-toggle`)
+      const STORAGE_KEY = "vulcan-devlog-scheme";
+      const metaScheme = document.querySelector('meta[name="color-scheme"]');
+      const themeBtn = document.getElementById("btn-theme-toggle");
+      const mqlDark = window.matchMedia("(prefers-color-scheme: dark)");
+
+      function readStoredScheme() {
+        try {
+          const v = localStorage.getItem(STORAGE_KEY);
+          return v === "light" || v === "dark" ? v : null;
+        } catch (_) {
+          return null;
+        }
+      }
+
+      function applyMetaScheme(val) {
+        if (metaScheme) {
+          metaScheme.content = val || "light dark";
+        }
+      }
+
+      themeBtn?.addEventListener("click", () => {
+        const stored = readStoredScheme();
+        const sysIsDark = mqlDark.matches;
+        const currentlyDark = stored ? stored === "dark" : sysIsDark;
+        const target = currentlyDark ? "light" : "dark";
+        const sysCurrent = sysIsDark ? "dark" : "light";
+
+        if (target === sysCurrent) {
+          try { localStorage.removeItem(STORAGE_KEY); } catch (_) {}
+          applyMetaScheme("light dark");
+        } else {
+          try { localStorage.setItem(STORAGE_KEY, target); } catch (_) {}
+          applyMetaScheme(target);
+        }
+      });
+
+      window.addEventListener("storage", (e) => {
+        if (e.key === STORAGE_KEY) {
+          applyMetaScheme(e.newValue === "light" || e.newValue === "dark" ? e.newValue : "light dark");
+        }
+      });
+
+      // 3. Expand All / Collapse All for <details> accordions (Invoker Commands + click fallback)
+      function toggleAllInAccordion(btn, container) {
+        if (!btn || !container) return;
+        const expand = btn.getAttribute("aria-expanded") !== "true";
+        for (const d of container.querySelectorAll(":scope > details:not([hidden])")) {
+          d.open = expand;
+        }
+        btn.setAttribute("aria-expanded", String(expand));
+      }
+
+      document.addEventListener("command", (ev) => {
+        if (ev.command !== "--toggle-all") return;
+        toggleAllInAccordion(ev.source, ev.target);
+      }, { capture: true });
+
+      if (!Object.hasOwn(HTMLButtonElement.prototype, "commandForElement")) {
+        for (const btn of document.querySelectorAll('[command="--toggle-all"]')) {
+          btn.addEventListener("click", () => {
+            const targetId = btn.getAttribute("commandfor");
+            const container = targetId ? document.getElementById(targetId) : null;
+            toggleAllInAccordion(btn, container);
+          });
+        }
+      }
+
+      document.addEventListener("toggle", (ev) => {
+        const d = ev.target;
+        if (!(d instanceof HTMLDetailsElement)) return;
+        const stack = d.parentElement;
+        if (!stack || !stack.id) return;
+        const btn = document.querySelector(`[commandfor="${CSS.escape(stack.id)}"][command="--toggle-all"]`);
+        if (!btn) return;
+        const visibleDetails = Array.from(stack.querySelectorAll(":scope > details:not([hidden])"));
+        const allOpen = visibleDetails.length > 0 && visibleDetails.every((item) => item.open);
+        btn.setAttribute("aria-expanded", String(allOpen));
+      }, { capture: true });
+
+      // 4. Changelog Phase Filter & Live Search
+      const chips = Array.from(document.querySelectorAll(".filter-chip"));
+      const searchInput = document.getElementById("changelog-search");
+      const logItems = Array.from(document.querySelectorAll("#changelog-accordion > details.log-item"));
+      const emptyMsg = document.getElementById("changelog-empty");
+      let activePhase = "all";
+
+      function refreshChangelogFilter() {
+        const q = (searchInput?.value || "").trim().toLowerCase();
+        let shown = 0;
+        for (const item of logItems) {
+          const phaseOk = activePhase === "all" || item.dataset.phase === activePhase;
+          const textOk = !q || (item.textContent || "").toLowerCase().includes(q);
+          const match = phaseOk && textOk;
+          item.hidden = !match;
+          if (match) {
+            shown += 1;
+            if (q) item.open = true;
+          }
+        }
+        if (emptyMsg) {
+          emptyMsg.hidden = shown > 0;
+        }
+      }
+
+      for (const chip of chips) {
+        chip.addEventListener("click", () => {
+          activePhase = chip.dataset.phase || "all";
+          for (const c of chips) {
+            c.setAttribute("aria-pressed", String(c === chip));
+          }
+          refreshChangelogFilter();
+        });
+      }
+
+      searchInput?.addEventListener("input", refreshChangelogFilter);
+    })();
+  </script>
+</body>
+</html>

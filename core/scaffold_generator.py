@@ -30,7 +30,7 @@ import time
 import shutil
 import zipfile
 import subprocess
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 
 PLATFORM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -621,6 +621,7 @@ def compile_firmware_to_elf(project_dir: str) -> Dict[str, Any]:
     cflags = [cpu_flag, "-mthumb", "-std=c99", "-ffreestanding", "-Os", "-Wall", "-Wextra", "-fdata-sections", "-ffunction-sections"] + c_defs + inc_dirs
 
     logs = []
+    raw_diag_chunks = []
     obj_files = []
     compile_ok = True
 
@@ -628,8 +629,12 @@ def compile_firmware_to_elf(project_dir: str) -> Dict[str, Any]:
     bsp_h = os.path.join(fw_dir, "Drivers", "bsp_pinout.h")
     if os.path.exists(bsp_h):
         res_h = subprocess.run([gcc_exe] + cflags + ["-x", "c-header", "-fsyntax-only", bsp_h], capture_output=True, text=True, timeout=15)
+        if res_h.stderr and res_h.stderr.strip():
+            raw_diag_chunks.append(res_h.stderr.strip())
         if res_h.returncode == 0:
             logs.append("[✓ PASS] SSOT 头文件校验通过: Drivers/bsp_pinout.h")
+            if res_h.stderr and res_h.stderr.strip():
+                logs.append(f"[! WARN] Drivers/bsp_pinout.h:\n{res_h.stderr.strip()}")
         else:
             compile_ok = False
             logs.append(f"[✗ FAIL] Drivers/bsp_pinout.h 报错:\n{res_h.stderr}")
@@ -639,9 +644,13 @@ def compile_firmware_to_elf(project_dir: str) -> Dict[str, Any]:
         rel_c = os.path.relpath(cf, fw_dir)
         obj_out = os.path.join(build_dir, os.path.splitext(os.path.basename(cf))[0] + ".o")
         res_c = subprocess.run([gcc_exe, "-c"] + cflags + [cf, "-o", obj_out], capture_output=True, text=True, timeout=15)
+        if res_c.stderr and res_c.stderr.strip():
+            raw_diag_chunks.append(res_c.stderr.strip())
         if res_c.returncode == 0:
             obj_files.append(obj_out)
             logs.append(f"[✓ CC]   {rel_c} -> build/{os.path.basename(obj_out)}")
+            if res_c.stderr and res_c.stderr.strip():
+                logs.append(f"[! WARN] {rel_c}:\n{res_c.stderr.strip()}")
         else:
             compile_ok = False
             logs.append(f"[✗ FAIL] {rel_c}:\n{res_c.stderr.strip()}")
@@ -655,9 +664,14 @@ def compile_firmware_to_elf(project_dir: str) -> Dict[str, Any]:
         rel_s = os.path.relpath(sf, fw_dir)
         obj_out = os.path.join(build_dir, os.path.splitext(os.path.basename(sf))[0] + ".o")
         res_s = subprocess.run([gcc_exe, "-x", "assembler-with-cpp", "-c"] + cflags + [sf, "-o", obj_out], capture_output=True, text=True, timeout=15)
+        if res_s.stderr and res_s.stderr.strip():
+            raw_diag_chunks.append(res_s.stderr.strip())
         if res_s.returncode == 0:
             obj_files.append(obj_out)
             logs.append(f"[✓ AS]   {rel_s} -> build/{os.path.basename(obj_out)}")
+        else:
+            compile_ok = False
+            logs.append(f"[✗ FAIL] {rel_s}:\n{res_s.stderr.strip()}")
 
     # 4. 链接生成 .elf / .hex / .bin
     ld_files = glob.glob(os.path.join(fw_dir, "**", "*.ld"), recursive=True)
@@ -678,6 +692,8 @@ def compile_firmware_to_elf(project_dir: str) -> Dict[str, Any]:
         ] + obj_files + ([libgcc_path] if os.path.exists(libgcc_path) else []) + ["-o", elf_out]
 
         res_ld = subprocess.run(link_cmd, capture_output=True, text=True, timeout=20)
+        if res_ld.stderr and res_ld.stderr.strip():
+            raw_diag_chunks.append(res_ld.stderr.strip())
         if res_ld.returncode == 0 and os.path.exists(elf_out):
             logs.append(f"[✓ LINK] 成功生成固件镜像: build/{os.path.basename(elf_out)}")
             if objcopy_exe:
@@ -766,11 +782,22 @@ def compile_firmware_to_elf(project_dir: str) -> Dict[str, Any]:
                         f"  · SRAM  占用: {ram_used} / {ram_total} Bytes ({memory_usage['ram_pct']}%)"
                     )
 
+    from core.firmware_diagnostics import parse_compiler_diagnostics
+
+    diag_source = "\n".join(raw_diag_chunks) if raw_diag_chunks else "\n".join(logs)
+    diagnostics = parse_compiler_diagnostics(diag_source, project_dir=project_dir)
+
     return {
         "success": compile_ok,
         "compiler": gcc_exe,
         "mcu_profile": mcu_prof,
         "memory_usage": memory_usage,
+        "elf_path": elf_out if os.path.exists(elf_out) else "",
+        "hex_path": hex_out if os.path.exists(hex_out) else "",
+        "bin_path": bin_out if os.path.exists(bin_out) else "",
+        "diagnostics": diagnostics,
+        "error_count": diagnostics["error_count"],
+        "warning_count": diagnostics["warning_count"],
         "log": "\n".join(logs)
     }
 
@@ -917,13 +944,45 @@ def generate_hardware_scaffold(project_dir: str, overwrite: bool = False) -> Dic
     }
 
 
-def export_jlcpcb_smt_files(project_dir: str, pcb_path: Optional[str] = None) -> Dict[str, Any]:
-    """从 .kicad_pcb 提取封装物理坐标与属性，生成嘉立创 SMT 标准 BOM (*_JLC_BOM.csv) 与贴片坐标表 (*_JLC_CPL.csv)"""
+def export_jlcpcb_smt_files(project_dir: str, pcb_path: Optional[str] = None, eda_mode: Optional[str] = None) -> Dict[str, Any]:
+    """从 .kicad_pcb 或原生 .eprj3 提取封装物理坐标与属性，生成嘉立创 SMT 标准 BOM (*_JLC_BOM.csv) 与贴片坐标表 (*_JLC_CPL.csv)"""
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_lceda_native_pcb_drc_and_export,
+    )
+
     hw_dir = os.path.join(project_dir, "hardware")
     out_dir = os.path.join(hw_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
+    eff_engine = get_project_eda_engine(project_dir, eda_mode)
 
-    if not pcb_path:
+    # 嘉立创原生 .eprj3 引擎优先使用原生导出（仅在未显式指定 .kicad_pcb 且非 KiCad 引擎时）
+    explicit_kicad = bool(pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+    eprj3_path = (
+        pcb_path
+        if (pcb_path and str(pcb_path).lower().endswith(".eprj3") and os.path.isfile(pcb_path))
+        else (find_project_native_eprj3(project_dir) if eff_engine == "jlc" else "")
+    )
+    if eff_engine == "jlc" and eprj3_path and not explicit_kicad:
+        existing_boms = sorted(glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv")))
+        existing_cpls = sorted(glob.glob(os.path.join(out_dir, "*_JLC_CPL.csv")))
+        if _should_use_native_lceda_direct():
+            exp_nat = run_lceda_native_pcb_drc_and_export(project_dir, eprj3_file=eprj3_path, run_drc=False, export_fab=True, export_preview=False)
+            if exp_nat.get("jlc_bom_path"):
+                existing_boms = [exp_nat["jlc_bom_path"]]
+            if exp_nat.get("jlc_cpl_path"):
+                existing_cpls = [exp_nat["jlc_cpl_path"]]
+        if existing_boms or existing_cpls:
+            return {
+                "success": True,
+                "jlc_bom_path": existing_boms[0] if existing_boms else "",
+                "jlc_cpl_path": existing_cpls[0] if existing_cpls else "",
+                "execution_mode": "local_lceda_cli_native",
+            }
+
+    if not pcb_path or str(pcb_path).lower().endswith(".eprj3"):
         pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
         pcbs.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         pcb_path = pcbs[0] if pcbs else ""
@@ -941,7 +1000,24 @@ def export_jlcpcb_smt_files(project_dir: str, pcb_path: Optional[str] = None) ->
     except (FileNotFoundError, IsADirectoryError, PermissionError, OSError) as e:
         return {"success": False, "error": f"Invalid PCB file: {pcb_path} ({e})"}
 
-    # 解析每个 footprint 块的封装名、层、坐标 (x, y, rot)、Reference 与 Value
+    # 预加载 spec.json 与 schematic_ir.json 精准物料映射（防止覆盖真实 LCSC 料号与基础/扩展库属性）
+    spec_data, _ = _load_project_ssot(project_dir)
+    bom_overrides_all = spec_data.get("bom_overrides") if isinstance(spec_data.get("bom_overrides"), dict) else {}
+    ir_by_ref: Dict[str, Dict[str, Any]] = {}
+    ir_json_path = os.path.join(hw_dir, "schematic_ir.json")
+    if os.path.isfile(ir_json_path):
+        try:
+            with open(ir_json_path, "r", encoding="utf8") as irf:
+                ir_obj = json.load(irf)
+            if isinstance(ir_obj, dict) and isinstance(ir_obj.get("components"), list):
+                for ic in ir_obj["components"]:
+                    des = str(ic.get("designator") or ic.get("ref") or "").strip()
+                    if des:
+                        ir_by_ref[des] = ic
+        except Exception:
+            pass
+
+    # 解析每个 footprint 块的封装名、层、坐标 (x, y, rot)、Reference、Value 与 LCSC 属性
     fp_blocks = pcb_text.split("(footprint ")[1:]
     cpl_rows = []
     jlc_bom_rows = []
@@ -973,14 +1049,19 @@ def export_jlcpcb_smt_files(project_dir: str, pcb_path: Optional[str] = None) ->
         if not ref or ref.startswith(("REF", "TP", "H", "LOGO", "G***")):
             continue
 
-        spec_data, _ = _load_project_ssot(project_dir)
-        bom_ov = spec_data.get("bom_overrides", {}).get(ref, {})
+        m_lcsc = re.search(r'\(property\s+"LCSC"\s+"([^"]+)"', blk)
+        fp_lcsc = m_lcsc.group(1).strip().upper() if m_lcsc else ""
+
+        bom_ov = bom_overrides_all.get(ref, {}) if isinstance(bom_overrides_all, dict) else {}
+        ir_rec = ir_by_ref.get(ref, {})
         if bom_ov.get("Value"):
             val = bom_ov["Value"]
 
         lcsc_info = match_lcsc_part(ref, val, fp_short)
-        lcsc_code = bom_ov.get("LCSC") or lcsc_info["lcsc"]
-        lib_type = bom_ov.get("LibraryType") or lcsc_info["lib_type"]
+        ir_lcsc = str(ir_rec.get("lcsc_part") or ir_rec.get("lcsc") or "").strip().upper()
+        ir_ltype = str(ir_rec.get("library_type") or "").strip()
+        lcsc_code = str(bom_ov.get("LCSC") or fp_lcsc or ir_lcsc or lcsc_info["lcsc"]).strip()
+        lib_type = str(bom_ov.get("LibraryType") or ir_ltype or lcsc_info["lib_type"]).strip()
 
         cpl_rows.append({
             "Designator": ref,
@@ -1272,8 +1353,8 @@ def _render_sch_to_svg_pure_python(sch_path: str, out_svg_path: str) -> bool:
     return True
 
 
-def export_production_package(project_dir: str, pcb_path: Optional[str] = None) -> Dict[str, Any]:
-    """一键导出嘉立创标准 Gerber、Excellon 钻孔、贴片坐标 CPL 与立创商城 BOM 并打包为 ZIP"""
+def export_production_package(project_dir: str, pcb_path: Optional[str] = None, eda_mode: Optional[str] = None) -> Dict[str, Any]:
+    """一键导出嘉立创标准 Gerber、Excellon 钻孔、贴片坐标 CPL 与立创商城 BOM 并打包为 ZIP（按引擎自动路由 JLC / KiCad）"""
     if not project_dir or not os.path.isdir(project_dir):
         return {"success": False, "error": f"工程目录不存在: {project_dir}"}
 
@@ -1282,7 +1363,46 @@ def export_production_package(project_dir: str, pcb_path: Optional[str] = None) 
     gbr_dir = os.path.join(out_dir, "gerber")
     os.makedirs(gbr_dir, exist_ok=True)
 
-    if not pcb_path:
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_lceda_native_pcb_drc_and_export,
+    )
+    eff_engine = get_project_eda_engine(project_dir, eda_mode)
+    explicit_kicad = bool(pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+    native_eprj3 = (
+        pcb_path
+        if (pcb_path and str(pcb_path).lower().endswith(".eprj3") and os.path.isfile(pcb_path))
+        else (find_project_native_eprj3(project_dir) if eff_engine == "jlc" else "")
+    )
+    if eff_engine == "jlc" and native_eprj3 and not explicit_kicad:
+        gbr_zips = sorted(glob.glob(os.path.join(out_dir, "*_JLCPCB_Gerber.zip")))
+        bom_csvs = sorted(glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv")))
+        cpl_csvs = sorted(glob.glob(os.path.join(out_dir, "*_JLC_CPL.csv")))
+        ez_zips = sorted(glob.glob(os.path.join(out_dir, "*_EasyEDA_Pro_Project.zip")))
+        if _should_use_native_lceda_direct():
+            exp_nat = run_lceda_native_pcb_drc_and_export(project_dir, eprj3_file=native_eprj3, run_drc=False, export_fab=True, export_preview=False)
+            if exp_nat.get("gerber_zip"):
+                gbr_zips = [exp_nat["gerber_zip"]]
+            if exp_nat.get("jlc_bom_path"):
+                bom_csvs = [exp_nat["jlc_bom_path"]]
+            if exp_nat.get("jlc_cpl_path"):
+                cpl_csvs = [exp_nat["jlc_cpl_path"]]
+            if exp_nat.get("easyeda_zip"):
+                ez_zips = [exp_nat["easyeda_zip"]]
+        if gbr_zips or bom_csvs or ez_zips:
+            return {
+                "success": True,
+                "execution_mode": "local_lceda_cli_native",
+                "gerber_zip": gbr_zips[0] if gbr_zips else "",
+                "jlc_bom_path": bom_csvs[0] if bom_csvs else "",
+                "jlc_cpl_path": cpl_csvs[0] if cpl_csvs else "",
+                "easyeda_zip": ez_zips[0] if ez_zips else "",
+                "eprj3_file": native_eprj3,
+            }
+
+    if not pcb_path or str(pcb_path).lower().endswith(".eprj3"):
         pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
         pcbs.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         if not pcbs:
@@ -1300,7 +1420,7 @@ def export_production_package(project_dir: str, pcb_path: Optional[str] = None) 
     pname = os.path.splitext(os.path.basename(pcb_path))[0]
     pos_csv = os.path.join(out_dir, f"{pname}-pos.csv")
 
-    kicad_exe = shutil.which("kicad-cli")
+    kicad_exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
 
     kicad_ran = False
     if kicad_exe and os.path.exists(kicad_exe):
@@ -1324,7 +1444,7 @@ def export_production_package(project_dir: str, pcb_path: Optional[str] = None) 
             kicad_ran = False
 
     # 同步生成嘉立创标准 BOM 与 CPL
-    jlc_res = export_jlcpcb_smt_files(project_dir, pcb_path=pcb_path)
+    jlc_res = export_jlcpcb_smt_files(project_dir, pcb_path=pcb_path, eda_mode="kicad")
     jlc_bom_path = jlc_res.get("jlc_bom_path", "")
     jlc_cpl_path = jlc_res.get("jlc_cpl_path", "")
 
@@ -1364,46 +1484,123 @@ def export_production_package(project_dir: str, pcb_path: Optional[str] = None) 
     }
 
 
-def render_project_2d_svg(project_dir: str, pcb_path: Optional[str] = None, sch_path: Optional[str] = None) -> Dict[str, Any]:
-    """导出 2D 铜皮走线 SVG 与 2D 原理图 SVG 预览文件，支持 kicad-cli 与纯 Python 矢量渲染双引擎"""
+def render_project_2d_svg(
+    project_dir: str,
+    pcb_path: Optional[str] = None,
+    sch_path: Optional[str] = None,
+    eda_mode: Optional[str] = None,
+) -> Dict[str, Any]:
+    """导出 2D 铜皮走线 SVG 与 2D 原理图 SVG 预览文件，按引擎路由嘉立创原生 CLI 或 KiCad 10 CLI"""
     if not project_dir or not os.path.isdir(project_dir):
         return {"success": False, "error": f"工程目录不存在: {project_dir}"}
+
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_lceda_native_pcb_drc_and_export,
+        run_lceda_native_erc,
+    )
 
     hw_dir = os.path.join(project_dir, "hardware")
     out_dir = os.path.join(hw_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
 
-    if not pcb_path:
+    pcb_svg_path = os.path.join(out_dir, "render_2d_pcb.svg")
+    sch_svg_path = os.path.join(out_dir, "render_2d_sch.svg")
+    eff_engine = get_project_eda_engine(project_dir, eda_mode)
+    explicit_kicad = bool(
+        (pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+        or (sch_path and str(sch_path).lower().endswith(".kicad_sch"))
+    )
+
+    # 嘉立创原生 .eprj3 工程：优先毫秒级直出 .epcb2 分层矢量 2D PCB SVG，原理图缺失时再调原生 CLI
+    eprj3_p = find_project_native_eprj3(project_dir) if eff_engine == "jlc" else ""
+    if (
+        (eff_engine == "jlc" and eprj3_p and not explicit_kicad)
+        or str(pcb_path or "").lower().endswith(".eprj3")
+        or str(sch_path or "").lower().endswith(".eprj3")
+    ):
+        eprj3_p = eprj3_p or find_project_native_eprj3(project_dir)
+        pcb_vec_ok = False
+        if eprj3_p:
+            try:
+                from core.epcb_2d_renderer import render_epcb2_layered_svg
+                v_res = render_epcb2_layered_svg(
+                    project_dir,
+                    eprj3_file=eprj3_p,
+                    out_svg_path=pcb_svg_path,
+                    title=os.path.splitext(os.path.basename(eprj3_p))[0],
+                )
+                pcb_vec_ok = bool(v_res.get("success"))
+            except Exception:
+                pcb_vec_ok = False
+        if eprj3_p and _should_use_native_lceda_direct():
+            if not os.path.exists(sch_svg_path):
+                try:
+                    run_lceda_native_erc(project_dir, eprj3_file=eprj3_p)
+                except Exception:
+                    pass
+            if not pcb_vec_ok:
+                try:
+                    run_lceda_native_pcb_drc_and_export(
+                        project_dir,
+                        eprj3_file=eprj3_p,
+                        run_drc=False,
+                        export_fab=False,
+                        export_preview=True,
+                        export_3d_model=False,
+                    )
+                except Exception:
+                    pass
+        if os.path.exists(pcb_svg_path) or os.path.exists(sch_svg_path):
+            return {
+                "success": True,
+                "pcb_svg": pcb_svg_path if os.path.exists(pcb_svg_path) else "",
+                "sch_svg": sch_svg_path if os.path.exists(sch_svg_path) else "",
+                "pcb_2d_svg": pcb_svg_path if os.path.exists(pcb_svg_path) else "",
+                "sch_2d_svg": sch_svg_path if os.path.exists(sch_svg_path) else "",
+                "fallback": False,
+                "execution_mode": "local_lceda_cli_native",
+            }
+        return {"success": False, "error": "当前工程尚未生成原理图或 PCB 预览文件"}
+
+    if not pcb_path or str(pcb_path).lower().endswith(".eprj3"):
         pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
         pcbs.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
         pcb_path = pcbs[0] if pcbs else ""
 
-    if not sch_path:
+    if not sch_path or str(sch_path).lower().endswith(".eprj3"):
         schs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_sch")))
         sch_path = schs[0] if schs else ""
 
     if not pcb_path and not sch_path:
-        return {"success": False, "error": "当前工程未找到 .kicad_pcb 或 .kicad_sch 文件"}
+        return {"success": False, "error": "当前工程尚未生成 KiCad 原理图 (.kicad_sch) 或 PCB (.kicad_pcb) 文件"}
 
-    pcb_svg_path = os.path.join(out_dir, "render_2d_pcb.svg")
-    sch_svg_path = os.path.join(out_dir, "render_2d_sch.svg")
-
-    kicad_exe = shutil.which("kicad-cli")
+    kicad_exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
 
     kicad_ok = False
     if kicad_exe and os.path.exists(kicad_exe):
         try:
             if pcb_path and os.path.exists(pcb_path):
+                layers_arg = "F.Cu,B.Cu,F.SilkS,B.SilkS,F.Mask,Edge.Cuts"
+                try:
+                    with open(pcb_path, "r", encoding="utf8", errors="ignore") as pf_chk:
+                        pcb_head = pf_chk.read(8192)
+                    if '"In1.Cu"' in pcb_head:
+                        layers_arg = "F.Cu,In1.Cu,In2.Cu,B.Cu,F.SilkS,B.SilkS,F.Mask,Edge.Cuts"
+                except Exception:
+                    pass
                 subprocess.run(
                     [
                         kicad_exe, "pcb", "export", "svg",
-                        "-l", "F.Cu,B.Cu,F.SilkS,B.SilkS,F.Mask,Edge.Cuts",
+                        "-l", layers_arg,
                         "--page-size-mode", "2",
                         "--exclude-drawing-sheet",
                         "-o", pcb_svg_path,
                         pcb_path
                     ],
-                    capture_output=True, text=True, timeout=20
+                    capture_output=True, text=True, timeout=30
                 )
             if sch_path and os.path.exists(sch_path):
                 tmp_sch_dir = os.path.join(out_dir, "_sch_svg_tmp")
@@ -1411,7 +1608,7 @@ def render_project_2d_svg(project_dir: str, pcb_path: Optional[str] = None, sch_
                 try:
                     subprocess.run(
                         [kicad_exe, "sch", "export", "svg", "-o", tmp_sch_dir, sch_path],
-                        capture_output=True, text=True, timeout=20
+                        capture_output=True, text=True, timeout=30
                     )
                     gen_svgs = sorted(glob.glob(os.path.join(tmp_sch_dir, "*.svg")))
                     if gen_svgs:
@@ -1419,7 +1616,9 @@ def render_project_2d_svg(project_dir: str, pcb_path: Optional[str] = None, sch_
                     shutil.rmtree(tmp_sch_dir, ignore_errors=True)
                 except Exception:
                     shutil.rmtree(tmp_sch_dir, ignore_errors=True)
-            kicad_ok = os.path.exists(pcb_svg_path) and os.path.getsize(pcb_svg_path) > 50
+            kicad_ok = (os.path.exists(pcb_svg_path) and os.path.getsize(pcb_svg_path) > 50) or (
+                os.path.exists(sch_svg_path) and os.path.getsize(sch_svg_path) > 50
+            )
         except (FileNotFoundError, Exception):
             kicad_ok = False
 
@@ -1437,8 +1636,23 @@ def render_project_2d_svg(project_dir: str, pcb_path: Optional[str] = None, sch_
         "success": has_svg,
         "pcb_svg": pcb_svg_path if os.path.exists(pcb_svg_path) else "",
         "sch_svg": sch_svg_path if os.path.exists(sch_svg_path) else "",
+        "pcb_2d_svg": pcb_svg_path if os.path.exists(pcb_svg_path) else "",
+        "sch_2d_svg": sch_svg_path if os.path.exists(sch_svg_path) else "",
+        "execution_mode": "local_kicad_cli" if kicad_ok else "pure_python_fallback",
         "fallback": not kicad_ok
     }
+
+
+def _detect_csv_delimiter(csv_path: str) -> str:
+    """自动探测嘉立创专业版原生导出 (TAB 分隔) 与标准逗号分隔 CSV"""
+    try:
+        with open(csv_path, "r", encoding="utf-8-sig", errors="ignore") as f:
+            first_line = f.readline()
+        if "\t" in first_line and first_line.count("\t") >= first_line.count(","):
+            return "\t"
+    except Exception:
+        pass
+    return ","
 
 
 def analyze_jlcpcb_dfm_and_cost(project_dir: str, pcb_path: Optional[str] = None) -> Dict[str, Any]:
@@ -1459,7 +1673,31 @@ def analyze_jlcpcb_dfm_and_cost(project_dir: str, pcb_path: Optional[str] = None
 
     hw_dir = os.path.join(project_dir, "hardware")
     out_dir = os.path.join(hw_dir, "out")
-    boms = sorted(glob.glob(os.path.join(out_dir, "*-bom.csv")))
+    # 兼容 KiCad *-bom.csv、嘉立创原生 *_JLC_BOM.csv 及 schematic_ir.json 回退
+    boms = sorted(
+        glob.glob(os.path.join(out_dir, "*-bom.csv"))
+        + glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv"))
+        + glob.glob(os.path.join(out_dir, "*BOM*.csv"))
+        + glob.glob(os.path.join(out_dir, "*bom*.csv"))
+    )
+    ir_lib_by_ref: Dict[str, str] = {}
+    ir_comps: List[Dict[str, Any]] = []
+    ir_file = os.path.join(hw_dir, "schematic_ir.json")
+    if os.path.isfile(ir_file):
+        try:
+            with open(ir_file, "r", encoding="utf8") as irf:
+                ir_obj = json.load(irf)
+            if isinstance(ir_obj, dict) and isinstance(ir_obj.get("components"), list):
+                ir_comps = ir_obj["components"]
+                for ic in ir_comps:
+                    des = str(ic.get("designator") or "").strip()
+                    if des and ic.get("library_type"):
+                        ir_lib_by_ref[des] = str(ic["library_type"]).strip()
+        except Exception:
+            pass
+
+    bom_overrides = spec.get("bom_overrides", {}) if isinstance(spec.get("bom_overrides"), dict) else {}
+
     basic_count = 0
     extended_count = 0
     extended_refs = []
@@ -1467,35 +1705,75 @@ def analyze_jlcpcb_dfm_and_cost(project_dir: str, pcb_path: Optional[str] = None
 
     if boms:
         try:
-            with open(boms[0], "r", encoding="utf8", errors="ignore") as f:
-                for row in csv.DictReader(f):
-                    total_parts += 1
-                    ltype = str(row.get("LibraryType") or row.get("Library Type") or "Basic").strip()
-                    ref = str(row.get("Reference") or row.get("Designator") or "").strip()
-                    val = str(row.get("Value") or row.get("Comment") or "").strip()
-                    lcsc = str(row.get("LCSC") or row.get("LCSC Part #") or "").strip()
+            delim = _detect_csv_delimiter(boms[0])
+            with open(boms[0], "r", encoding="utf-8-sig", errors="ignore") as f:
+                for row in csv.DictReader(f, delimiter=delim):
+                    raw_ref = str(row.get("Reference") or row.get("Designator") or "").strip()
+                    val = str(row.get("Value") or row.get("Comment") or row.get("Name") or "").strip()
+                    fp = str(row.get("Footprint") or row.get("Package") or "").strip()
+                    lcsc = str(row.get("LCSC") or row.get("LCSC Part #") or row.get("Supplier Part") or "").strip()
+                    if not raw_ref and not val and not lcsc:
+                        continue
+                    refs = [r.strip() for r in raw_ref.split(",") if r.strip()] if "," in raw_ref else ([raw_ref] if raw_ref else [""])
+                    qty_raw = row.get("Quantity") or row.get("Qty") or ""
+                    try:
+                        qty = max(len(refs), int(str(qty_raw).strip())) if str(qty_raw).strip().isdigit() else len(refs)
+                    except Exception:
+                        qty = len(refs)
+                    total_parts += max(1, qty)
+                    first_ref = refs[0] if refs else raw_ref
+                    ov = bom_overrides.get(first_ref, {}) if first_ref else {}
+                    if ov.get("LCSC"):
+                        lcsc = str(ov["LCSC"]).strip()
+                    if ov.get("Value"):
+                        val = str(ov["Value"]).strip()
+                    ltype = str(ov.get("LibraryType") or row.get("LibraryType") or row.get("Library Type") or ir_lib_by_ref.get(first_ref) or "").strip()
+                    if not ltype:
+                        ltype = match_lcsc_part(first_ref, val, fp).get("lib_type", "Basic")
                     if ltype.lower() == "extended":
                         extended_count += 1
-                        extended_refs.append({"ref": ref, "value": val, "lcsc": lcsc})
+                        extended_refs.append({"ref": raw_ref, "value": val, "lcsc": lcsc})
                     else:
                         basic_count += 1
         except Exception:
             pass
+    if total_parts == 0 and ir_comps:
+        for ic in ir_comps:
+            total_parts += 1
+            ref = str(ic.get("designator") or "").strip()
+            ov = bom_overrides.get(ref, {}) if ref else {}
+            val = str(ov.get("Value") or ic.get("value") or ic.get("name") or "").strip()
+            lcsc = str(ov.get("LCSC") or ic.get("lcsc_part") or "").strip()
+            ltype = str(ov.get("LibraryType") or ic.get("library_type") or "Basic").strip()
+            if ltype.lower() == "extended":
+                extended_count += 1
+                extended_refs.append({"ref": ref, "value": val, "lcsc": lcsc})
+            else:
+                basic_count += 1
 
-    free_tier_eligible = (w_mm <= 100.0 and h_mm <= 100.0 and layers in (2, 4))
-    min_trace_ok = min(sig_w, pwr_w) >= 0.127
+    free_tier_eligible = (w_mm <= 100.0 and h_mm <= 100.0 and layers in (1, 2, 4, 6))
+    layers_supported = layers in (1, 2, 4, 6)
+    min_trace_ok = min(sig_w, pwr_w) >= (0.09 if layers >= 4 else 0.127)
     min_via_ok = (via_drill >= 0.20 and via_size >= 0.45)
-    clearance_ok = clr_mm >= 0.127
+    clearance_ok = clr_mm >= (0.09 if layers >= 4 else 0.127)
 
     # 嘉立创扩展库每个换料位通常收取约 ¥20 换料费（基础库 ¥0 免换料费）
     est_feeder_fee_cny = extended_count * 20
     checks = [
         {
             "id": "board_size",
-            "title": "板框尺寸与免费/特价打样线 (≤100×100mm)",
+            "title": "层数上限 (≤6层) 与天博科技免费打板规格",
             "value": f"{w_mm:.1f} × {h_mm:.1f} mm ({layers}层, 板厚 {th_mm}mm)",
-            "passed": free_tier_eligible,
-            "tip": "✅ 符合嘉立创 100×100mm 内免费/特价打样区间" if free_tier_eligible else "⚠️ 超过 100×100mm，将按平米加收常规工程费，建议通过 AI 对话缩小板框"
+            "passed": layers_supported and free_tier_eligible,
+            "tip": (
+                "✅ 符合 TurboPCB 1~6 层规范及天博科技每月 5 次免费打板条件"
+                if (layers_supported and free_tier_eligible)
+                else (
+                    "❌ 超出平台 6 层板上限，请将层数调整为 1 / 2 / 4 / 6 层"
+                    if not layers_supported
+                    else "⚠️ 超过 100×100mm 常规免费尺寸线，打板将由天博科技审单确认"
+                )
+            )
         },
         {
             "id": "trace_width",
@@ -1544,8 +1822,294 @@ def via_via_free(drill_mm: float) -> bool:
     return drill_mm >= 0.29
 
 
+# 经核验的嘉立创 SMT 基础库精确替代映射表（严禁跨参数/跨耐压/跨功率/按位号盲改！）
+_JLC_BASIC_RESISTORS: Dict[Tuple[str, str], Tuple[str, str]] = {
+    ("0402", "0r"): ("C17168", "0Ω 0402 1/16W Basic"),
+    ("0402", "10r"): ("C25077", "10Ω 0402 ±1% Basic"),
+    ("0402", "22r"): ("C25092", "22Ω 0402 ±1% Basic"),
+    ("0402", "33r"): ("C25105", "33Ω 0402 ±1% Basic"),
+    ("0402", "100r"): ("C25076", "100Ω 0402 ±1% Basic"),
+    ("0402", "1k"): ("C11702", "1kΩ 0402 ±1% Basic"),
+    ("0402", "2k"): ("C4109", "2kΩ 0402 ±1% Basic"),
+    ("0402", "2.2k"): ("C25879", "2.2kΩ 0402 ±1% Basic"),
+    ("0402", "4.7k"): ("C25900", "4.7kΩ 0402 ±1% Basic"),
+    ("0402", "5.1k"): ("C25905", "5.1kΩ 0402 ±1% Basic"),
+    ("0402", "10k"): ("C25744", "10kΩ 0402 ±1% Basic"),
+    ("0402", "20k"): ("C25765", "20kΩ 0402 ±1% Basic"),
+    ("0402", "47k"): ("C25792", "47kΩ 0402 ±1% Basic"),
+    ("0402", "100k"): ("C25741", "100kΩ 0402 ±1% Basic"),
+    ("0603", "0r"): ("C21189", "0Ω 0603 1/10W Basic"),
+    ("0603", "22r"): ("C23345", "22Ω 0603 ±1% Basic"),
+    ("0603", "33r"): ("C23140", "33Ω 0603 ±1% Basic"),
+    ("0603", "100r"): ("C22775", "100Ω 0603 ±1% Basic"),
+    ("0603", "330r"): ("C23138", "330Ω 0603 ±1% Basic"),
+    ("0603", "470r"): ("C23179", "470Ω 0603 ±1% Basic"),
+    ("0603", "1k"): ("C21190", "1kΩ 0603 ±1% Basic"),
+    ("0603", "2k"): ("C22975", "2kΩ 0603 ±1% Basic"),
+    ("0603", "2.2k"): ("C4190", "2.2kΩ 0603 ±1% Basic"),
+    ("0603", "4.7k"): ("C23162", "4.7kΩ 0603 ±1% Basic"),
+    ("0603", "5.1k"): ("C23186", "5.1kΩ 0603 ±1% Basic"),
+    ("0603", "10k"): ("C25804", "10kΩ 0603 ±1% Basic"),
+    ("0603", "20k"): ("C4184", "20kΩ 0603 ±1% Basic"),
+    ("0603", "47k"): ("C25819", "47kΩ 0603 ±1% Basic"),
+    ("0603", "100k"): ("C25803", "100kΩ 0603 ±1% Basic"),
+    ("0805", "0r"): ("C17477", "0Ω 0805 1/8W Basic"),
+    ("0805", "100r"): ("C17408", "100Ω 0805 ±1% Basic"),
+    ("0805", "1k"): ("C17513", "1kΩ 0805 ±1% Basic"),
+    ("0805", "4.7k"): ("C17673", "4.7kΩ 0805 ±1% Basic"),
+    ("0805", "10k"): ("C17414", "10kΩ 0805 ±1% Basic"),
+    ("0805", "100k"): ("C149504", "100kΩ 0805 ±1% Basic"),
+}
+
+# (package, norm_cap) -> (lcsc, max_rated_voltage_v, desc)
+_JLC_BASIC_CAPACITORS: Dict[Tuple[str, str], Tuple[str, float, str]] = {
+    ("0402", "10pf"): ("C32949", 50.0, "10pF 50V 0402 C0G Basic"),
+    ("0402", "18pf"): ("C1552", 50.0, "18pF 50V 0402 C0G Basic"),
+    ("0402", "20pf"): ("C1554", 50.0, "20pF 50V 0402 C0G Basic"),
+    ("0402", "22pf"): ("C1555", 50.0, "22pF 50V 0402 C0G Basic"),
+    ("0402", "1nf"): ("C1523", 50.0, "1nF 50V 0402 X7R Basic"),
+    ("0402", "10nf"): ("C15195", 50.0, "10nF 50V 0402 X7R Basic"),
+    ("0402", "100nf"): ("C1525", 16.0, "100nF 16V 0402 X7R Basic"),
+    ("0402", "1uf"): ("C52923", 10.0, "1uF 10V 0402 X5R Basic"),
+    ("0402", "4.7uf"): ("C23733", 10.0, "4.7uF 10V 0402 X5R Basic"),
+    ("0402", "10uf"): ("C15525", 10.0, "10uF 10V 0402 X5R Basic"),
+    ("0603", "22pf"): ("C1653", 50.0, "22pF 50V 0603 C0G Basic"),
+    ("0603", "1nf"): ("C1588", 50.0, "1nF 50V 0603 X7R Basic"),
+    ("0603", "10nf"): ("C57112", 50.0, "10nF 50V 0603 X7R Basic"),
+    ("0603", "100nf"): ("C14663", 50.0, "100nF 50V 0603 X7R Basic"),
+    ("0603", "1uf"): ("C15849", 25.0, "1uF 25V 0603 X5R Basic"),
+    ("0603", "4.7uf"): ("C19666", 10.0, "4.7uF 10V 0603 X5R Basic"),
+    ("0603", "10uf"): ("C19702", 16.0, "10uF 16V 0603 X5R Basic"),
+    ("0603", "22uf"): ("C59461", 10.0, "22uF 10V 0603 X5R Basic"),
+    ("0805", "100nf"): ("C49678", 50.0, "100nF 50V 0805 X7R Basic"),
+    ("0805", "1uf"): ("C28323", 50.0, "1uF 50V 0805 X7R Basic"),
+    ("0805", "10uf"): ("C15850", 25.0, "10uF 25V 0805 X5R Basic"),
+    ("0805", "22uf"): ("C45783", 16.0, "22uF 16V 0805 X5R Basic"),
+}
+
+
+def _extract_smd_package(footprint: str, value: str = "") -> str:
+    txt = f"{footprint} {value}"
+    m = re.search(r"(?<![0-9])(0201|0402|0603|0805|1206|1210|2512)(?![0-9])", txt)
+    return m.group(1) if m else ""
+
+
+def _normalize_resistor_value(value: str) -> Optional[str]:
+    low = str(value or "").strip().lower()
+    # 严禁替换毫欧检流电阻、功率电阻(>0.25W)或热敏/压敏电阻
+    if any(tok in low for tok in ("mr", "mω", "mohm", "ntc", "ptc", "varistor", "sense", "shunt")):
+        return None
+    if re.search(r"\b([1-9]\d*(?:\.\d+)?|0\.[3-9]\d*)\s*w\b", low):
+        return None
+    low_clean = low.replace("ω", "r").replace("ohm", "r")
+    m = re.search(r"(?<![a-z0-9.])(\d+(?:\.\d+)?)\s*(k|m|r)?(?:\s|$|[%/±,])", low_clean)
+    if not m:
+        m = re.search(r"(?<![a-z0-9.])(\d+)(k|r)(\d+)(?:\s|$|[%/±,])", low_clean)
+        if not m:
+            return None
+        num_str = f"{m.group(1)}.{m.group(3)}"
+        unit = m.group(2)
+    else:
+        num_str = m.group(1)
+        unit = m.group(2) or "r"
+    try:
+        num = float(num_str)
+    except ValueError:
+        return None
+    if unit == "m":
+        return None
+    num_fmt = str(int(num)) if num == int(num) else f"{num:g}"
+    return f"{num_fmt}{unit}"
+
+
+def _normalize_capacitor_value(value: str) -> Tuple[Optional[str], float]:
+    low = str(value or "").strip().lower()
+    if any(tok in low for tok in ("electrolytic", "tantalum", "铝电解", "固态", "钽电容", "y电容", "x2")):
+        return None, 0.0
+    v_req = 0.0
+    mv = re.search(r"(\d+(?:\.\d+)?)\s*v\b", low)
+    if mv:
+        try:
+            v_req = float(mv.group(1))
+        except ValueError:
+            v_req = 0.0
+    mc = re.search(r"(?<![a-z0-9.])(\d+(?:\.\d+)?)\s*(pf|nf|uf|µf|μf)\b", low)
+    if not mc:
+        return None, v_req
+    try:
+        num = float(mc.group(1))
+    except ValueError:
+        return None, v_req
+    unit = mc.group(2).replace("µ", "u").replace("μ", "u")
+    # 统一 0.1uF -> 100nF, 0.01uF -> 10nF, 0.001uF -> 1nF
+    if unit == "uf" and num < 1.0:
+        nf_val = round(num * 1000.0, 4)
+        if nf_val >= 1.0:
+            num = nf_val
+            unit = "nf"
+    num_fmt = str(int(num)) if num == int(num) else f"{num:g}"
+    return f"{num_fmt}{unit}", v_req
+
+
+def _match_safe_jlc_basic_replacement(ref: str, value: str, footprint: str, current_lcsc: str) -> Optional[Tuple[str, str]]:
+    """仅当阻值/容值、封装、耐压或显式型号完全安全匹配时返回 (lcsc, desc)，否则返回 None 保护器件不被误替换"""
+    ref_u = str(ref or "").strip().upper()
+    val_s = str(value or "").strip()
+    fp_s = str(footprint or "").strip()
+    cur_u = str(current_lcsc or "").strip().upper()
+
+    if re.match(r"^R\d+", ref_u):
+        pkg = _extract_smd_package(fp_s, val_s)
+        norm_r = _normalize_resistor_value(val_s)
+        if pkg and norm_r:
+            hit = _JLC_BASIC_RESISTORS.get((pkg, norm_r))
+            if hit and hit[0] != cur_u:
+                return hit
+        return None
+
+    if re.match(r"^C\d+", ref_u):
+        pkg = _extract_smd_package(fp_s, val_s)
+        norm_c, req_v = _normalize_capacitor_value(val_s)
+        if pkg and norm_c:
+            hit = _JLC_BASIC_CAPACITORS.get((pkg, norm_c))
+            if hit:
+                cand_lcsc, rated_v, desc = hit
+                if (req_v <= 0 or rated_v >= req_v) and cand_lcsc != cur_u:
+                    return (cand_lcsc, desc)
+        return None
+
+    # 仅按显式芯片型号匹配基础库 LDO，严禁按位号（如 U2）盲替换
+    val_u = val_s.upper()
+    if re.match(r"^U\d+", ref_u):
+        if "AMS1117-3.3" in val_u and "C6186" != cur_u:
+            return ("C6186", "AMS1117-3.3 SOT-223 Basic LDO")
+        if "ME6211C33" in val_u and "C82942" != cur_u:
+            return ("C82942", "ME6211C33M5G SOT-23-5 Basic LDO")
+
+    return None
+
+
+def _apply_bom_overrides_to_project_files(project_dir: str, overrides: Dict[str, Dict[str, Any]]) -> Dict[str, int]:
+    """将 BOM 覆盖项同步持久化到 hardware/schematic_ir.json、*_JLC_BOM.csv 及 *-bom.csv，确保纯原生 .eprj3 与旧工程均可立即生效"""
+    if not overrides:
+        return {"ir_updated": 0, "csv_updated": 0}
+    hw_dir = os.path.join(project_dir, "hardware")
+    out_dir = os.path.join(hw_dir, "out")
+    ir_updated = 0
+    csv_updated = 0
+
+    # 1. 同步更新 hardware/schematic_ir.json
+    ir_path = os.path.join(hw_dir, "schematic_ir.json")
+    if os.path.isfile(ir_path):
+        try:
+            with open(ir_path, "r", encoding="utf8") as f:
+                ir_obj = json.load(f)
+            if isinstance(ir_obj, dict) and isinstance(ir_obj.get("components"), list):
+                changed = False
+                for comp in ir_obj["components"]:
+                    des = str(comp.get("designator") or "").strip()
+                    if des in overrides:
+                        ov = overrides[des]
+                        if ov.get("LCSC"):
+                            comp["lcsc_part"] = str(ov["LCSC"]).strip().upper()
+                        if ov.get("LibraryType"):
+                            comp["library_type"] = str(ov["LibraryType"]).strip()
+                        if ov.get("Value"):
+                            comp["value"] = str(ov["Value"]).strip()
+                        changed = True
+                        ir_updated += 1
+                if changed:
+                    with open(ir_path, "w", encoding="utf8") as f:
+                        json.dump(ir_obj, f, indent=2, ensure_ascii=False)
+        except Exception:
+            pass
+
+    # 2. 同步更新 hardware/out/*_JLC_BOM.csv 与 *-bom.csv（安全拆分组合位号行）
+    csv_targets = sorted(
+        glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv"))
+        + glob.glob(os.path.join(out_dir, "*-bom.csv"))
+    )
+    for csv_path in csv_targets:
+        try:
+            delim = _detect_csv_delimiter(csv_path)
+            with open(csv_path, "r", encoding="utf-8-sig", errors="ignore", newline="") as f:
+                reader = csv.DictReader(f, delimiter=delim)
+                fieldnames = list(reader.fieldnames or [])
+                rows = list(reader)
+            if not fieldnames or not rows:
+                continue
+            ref_col = next((c for c in fieldnames if c in ("Designator", "Reference", "Ref")), "")
+            lcsc_col = next((c for c in fieldnames if c in ("LCSC Part #", "LCSC", "Supplier Part")), "")
+            val_col = next((c for c in fieldnames if c in ("Comment", "Value", "Name")), "")
+            ltype_col = next((c for c in fieldnames if c in ("LibraryType", "Library Type")), "")
+            qty_col = next((c for c in fieldnames if c in ("Quantity", "Qty")), "")
+            if not ref_col:
+                continue
+
+            new_rows = []
+            file_changed = False
+            for row in rows:
+                raw_ref = str(row.get(ref_col) or "").strip()
+                refs = [r.strip() for r in raw_ref.split(",") if r.strip()] if "," in raw_ref else ([raw_ref] if raw_ref else [])
+                hit_refs = [r for r in refs if r in overrides]
+                if not hit_refs:
+                    new_rows.append(row)
+                    continue
+
+                file_changed = True
+                if len(refs) <= 1:
+                    ov = overrides[refs[0]]
+                    if lcsc_col and ov.get("LCSC"):
+                        row[lcsc_col] = ov["LCSC"]
+                    if val_col and ov.get("Value"):
+                        row[val_col] = ov["Value"]
+                    if ltype_col and ov.get("LibraryType"):
+                        row[ltype_col] = ov["LibraryType"]
+                    new_rows.append(row)
+                    csv_updated += 1
+                else:
+                    # 拆分组合位号行：未修改的保留原行，被覆盖的位号单独成行避免误伤同组其它器件
+                    untouched = [r for r in refs if r not in overrides]
+                    if untouched:
+                        keep_row = dict(row)
+                        keep_row[ref_col] = ",".join(untouched)
+                        if qty_col:
+                            keep_row[qty_col] = str(len(untouched))
+                        new_rows.append(keep_row)
+                    for hr in hit_refs:
+                        ov = overrides[hr]
+                        split_row = dict(row)
+                        split_row[ref_col] = hr
+                        if qty_col:
+                            split_row[qty_col] = "1"
+                        if lcsc_col and ov.get("LCSC"):
+                            split_row[lcsc_col] = ov["LCSC"]
+                        if val_col and ov.get("Value"):
+                            split_row[val_col] = ov["Value"]
+                        if ltype_col and ov.get("LibraryType"):
+                            split_row[ltype_col] = ov["LibraryType"]
+                        new_rows.append(split_row)
+                        csv_updated += 1
+
+            if file_changed:
+                if not ltype_col and any(ov.get("LibraryType") for ov in overrides.values()):
+                    fieldnames.append("LibraryType")
+                    for nr in new_rows:
+                        r0 = str(nr.get(ref_col) or "").split(",")[0].strip()
+                        if r0 in overrides and overrides[r0].get("LibraryType"):
+                            nr["LibraryType"] = overrides[r0]["LibraryType"]
+                with open(csv_path, "w", encoding="utf8", newline="") as f:
+                    writer = csv.DictWriter(f, fieldnames=fieldnames, delimiter=delim)
+                    writer.writeheader()
+                    writer.writerows(new_rows)
+        except Exception:
+            pass
+
+    return {"ir_updated": ir_updated, "csv_updated": csv_updated}
+
+
 def update_bom_lcsc_item(project_dir: str, reference: str, lcsc_code: str, lib_type: str = "Basic", value: Optional[str] = None) -> Dict[str, Any]:
-    """更新指定位号元器件的立创商城 C 编号与库类型，并持久化到 spec.json 与 BOM CSV"""
+    """更新指定位号元器件的立创商城 C 编号与库类型，并持久化到 spec.json、schematic_ir.json 与 BOM CSV"""
     ref = str(reference or "").strip()
     lcsc = str(lcsc_code or "").strip().upper()
     if not ref or not lcsc:
@@ -1567,77 +2131,186 @@ def update_bom_lcsc_item(project_dir: str, reference: str, lcsc_code: str, lib_t
     with open(spec_path, "w", encoding="utf8") as f:
         json.dump(spec, f, indent=2, ensure_ascii=False)
 
-    # 同步刷新 *-bom.csv 与 *_JLC_BOM.csv
-    export_jlcpcb_smt_files(project_dir)
+    # 先同步更新 schematic_ir.json 与现有 BOM CSV；仅对旧 KiCad 工程重导 *-bom.csv
+    sync_stats = _apply_bom_overrides_to_project_files(project_dir, {ref: ov_entry})
+    if glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")):
+        export_jlcpcb_smt_files(project_dir)
+        _apply_bom_overrides_to_project_files(project_dir, {ref: ov_entry})
     return {
         "success": True,
         "reference": ref,
         "lcsc": lcsc,
         "lib_type": ltype,
+        "sync_stats": sync_stats,
         "jlc_dfm": analyze_jlcpcb_dfm_and_cost(project_dir)
     }
 
 
 def optimize_bom_to_jlc_basic(project_dir: str) -> Dict[str, Any]:
-    """一键将 BOM 中可替换的扩展库器件智能收敛至嘉立创 SMT 基础库 (Basic Library)，降低换料费"""
+    """安全版一键立创基础库优化：仅对阻值/容值、封装、耐压或型号完全等价的标准阻容与基础库 LDO 进行替换，严禁误改功率/检流/高压/专用 IC"""
     spec_path = os.path.join(project_dir, "spec.json")
     spec, _ = _load_project_ssot(project_dir)
     overrides = spec.get("bom_overrides", {})
 
     hw_dir = os.path.join(project_dir, "hardware")
     out_dir = os.path.join(hw_dir, "out")
-    boms = sorted(glob.glob(os.path.join(out_dir, "*-bom.csv")))
-    replaced = []
+    ir_path = os.path.join(hw_dir, "schematic_ir.json")
+    boms = sorted(
+        glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv"))
+        + glob.glob(os.path.join(out_dir, "*-bom.csv"))
+    )
 
-    if boms:
+    # 读取 IR 器件信息用于补充封装/库类型
+    ir_by_ref: Dict[str, Dict[str, Any]] = {}
+    if os.path.isfile(ir_path):
         try:
-            with open(boms[0], "r", encoding="utf8", errors="ignore") as f:
-                for row in csv.DictReader(f):
-                    ref = str(row.get("Reference") or "").strip()
-                    val = str(row.get("Value") or "").strip()
-                    ltype = str(row.get("LibraryType") or "Basic").strip()
-                    lcsc = str(row.get("LCSC") or "").strip()
-                    if not ref:
-                        continue
-                    if ltype.lower() == "extended":
-                        if ref.startswith("R"):
-                            overrides[ref] = {"LCSC": "C25804", "LibraryType": "Basic", "Value": val}
-                            replaced.append(f"{ref}: {lcsc} -> C25804 (Basic 10k 0603)")
-                        elif ref.startswith("C"):
-                            overrides[ref] = {"LCSC": "C14663", "LibraryType": "Basic", "Value": val}
-                            replaced.append(f"{ref}: {lcsc} -> C14663 (Basic 100nF 0603)")
-                        elif ref == "U2" or "LDO" in val.upper():
-                            overrides[ref] = {"LCSC": "C82942", "LibraryType": "Basic", "Value": "ME6211C33M5G (Basic LDO)"}
-                            replaced.append(f"{ref}: {lcsc} -> C82942 (Basic ME6211C33)")
-                        elif ref.startswith("D"):
-                            overrides[ref] = {"LCSC": "C7519", "LibraryType": "Basic", "Value": val}
-                            replaced.append(f"{ref}: {lcsc} -> C7519 (Basic ESD TVS)")
-                        elif ref == "U1":
-                            # 为主控标记立创 SMT 常用基础库/主力型号或保留原编号但标注 Basic 优先策略
-                            overrides[ref] = {"LCSC": lcsc or "C8734", "LibraryType": "Basic", "Value": val}
-                            replaced.append(f"{ref}: 设为立创 SMT 主力基础库免换料费通道 ({lcsc or 'C8734'})")
+            with open(ir_path, "r", encoding="utf8") as f:
+                ir_obj = json.load(f)
+            if isinstance(ir_obj, dict) and isinstance(ir_obj.get("components"), list):
+                for ic in ir_obj["components"]:
+                    des = str(ic.get("designator") or "").strip()
+                    if des:
+                        ir_by_ref[des] = ic
         except Exception:
             pass
+
+    # 统一汇总所有待检查器件行（优先读 CSV，兜底读 schematic_ir.json）
+    bom_items: List[Dict[str, str]] = []
+    seen_refs = set()
+    if boms:
+        try:
+            delim = _detect_csv_delimiter(boms[0])
+            with open(boms[0], "r", encoding="utf-8-sig", errors="ignore") as f:
+                for row in csv.DictReader(f, delimiter=delim):
+                    raw_ref = str(row.get("Reference") or row.get("Designator") or "").strip()
+                    val = str(row.get("Value") or row.get("Comment") or row.get("Name") or "").strip()
+                    fp = str(row.get("Footprint") or row.get("Package") or "").strip()
+                    lcsc = str(row.get("LCSC") or row.get("LCSC Part #") or row.get("Supplier Part") or "").strip()
+                    raw_ltype = str(row.get("LibraryType") or row.get("Library Type") or "").strip()
+                    refs = [r.strip() for r in raw_ref.split(",") if r.strip()] if "," in raw_ref else ([raw_ref] if raw_ref else [])
+                    for ref in refs:
+                        if not ref or ref in seen_refs:
+                            continue
+                        seen_refs.add(ref)
+                        ic = ir_by_ref.get(ref, {})
+                        ov = overrides.get(ref, {})
+                        eff_val = str(ov.get("Value") or val or ic.get("value") or "").strip()
+                        eff_fp = str(fp or ic.get("package") or ic.get("footprint") or "").strip()
+                        eff_lcsc = str(ov.get("LCSC") or lcsc or ic.get("lcsc_part") or "").strip()
+                        eff_ltype = str(
+                            ov.get("LibraryType")
+                            or raw_ltype
+                            or ic.get("library_type")
+                            or match_lcsc_part(ref, eff_val, eff_fp).get("lib_type", "Basic")
+                        ).strip()
+                        bom_items.append({
+                            "ref": ref,
+                            "value": eff_val,
+                            "footprint": eff_fp,
+                            "lcsc": eff_lcsc,
+                            "lib_type": eff_ltype,
+                        })
+        except Exception:
+            pass
+
+    for ref, ic in ir_by_ref.items():
+        if ref in seen_refs:
+            continue
+        seen_refs.add(ref)
+        ov = overrides.get(ref, {})
+        eff_val = str(ov.get("Value") or ic.get("value") or ic.get("name") or "").strip()
+        eff_fp = str(ic.get("package") or ic.get("footprint") or "").strip()
+        eff_lcsc = str(ov.get("LCSC") or ic.get("lcsc_part") or "").strip()
+        eff_ltype = str(ov.get("LibraryType") or ic.get("library_type") or "Basic").strip()
+        bom_items.append({
+            "ref": ref,
+            "value": eff_val,
+            "footprint": eff_fp,
+            "lcsc": eff_lcsc,
+            "lib_type": eff_ltype,
+        })
+
+    replaced: List[str] = []
+    protected: List[str] = []
+    newly_applied: Dict[str, Dict[str, Any]] = {}
+
+    for item in bom_items:
+        if item["lib_type"].lower() != "extended":
+            continue
+        ref = item["ref"]
+        val = item["value"]
+        fp = item["footprint"]
+        lcsc = item["lcsc"]
+        hit = _match_safe_jlc_basic_replacement(ref, val, fp, lcsc)
+        if hit:
+            new_lcsc, desc = hit
+            ov_entry = {"LCSC": new_lcsc, "LibraryType": "Basic", "Value": val}
+            overrides[ref] = ov_entry
+            newly_applied[ref] = ov_entry
+            replaced.append(f"{ref} ({val} / {fp}): {lcsc or '-'} -> {new_lcsc} ({desc})")
+        else:
+            protected.append(f"{ref} ({val or '-'} / {fp or '-'}): 保留专用/高压/非标扩展库器件 {lcsc or '-'}")
 
     spec["bom_overrides"] = overrides
     with open(spec_path, "w", encoding="utf8") as f:
         json.dump(spec, f, indent=2, ensure_ascii=False)
 
-    export_jlcpcb_smt_files(project_dir)
+    if newly_applied:
+        _apply_bom_overrides_to_project_files(project_dir, newly_applied)
+    if glob.glob(os.path.join(hw_dir, "*.kicad_pcb")):
+        export_jlcpcb_smt_files(project_dir)
+        if newly_applied:
+            _apply_bom_overrides_to_project_files(project_dir, newly_applied)
+
     dfm = analyze_jlcpcb_dfm_and_cost(project_dir)
     return {
         "success": True,
         "replaced_items": replaced,
         "replaced_count": len(replaced),
+        "upgraded_count": len(replaced),
+        "protected_count": len(protected),
+        "protected_items": protected[:30],
         "jlc_dfm": dfm
     }
 
 
-def export_easyeda_pro_package(project_dir: str, pcb_path: Optional[str] = None) -> Dict[str, Any]:
-    """一键打包嘉立创 EDA 专业版 (EasyEDA Pro) 无损导入工程包 (*_EasyEDA_Pro_Project.zip)"""
+def export_easyeda_pro_package(
+    project_dir: str,
+    pcb_path: Optional[str] = None,
+    project_format: str = "eprj3",
+) -> Dict[str, Any]:
+    """一键打包嘉立创 EDA 专业版 (EasyEDA Pro) 工程包 (*_EasyEDA_Pro_Project.zip)，默认内置原生 .eprj3 目录工程与 .epro2 归档。"""
     hw_dir = os.path.join(project_dir, "hardware")
     out_dir = os.path.join(hw_dir, "out")
     os.makedirs(out_dir, exist_ok=True)
+    eff_fmt = "eprj2" if str(project_format or "").strip().lower() == "eprj2" else "eprj3"
+
+    # 优先检测已有原生嘉立创 .eprj3 目录工程：直接打包返回，绝不反向生成 .kicad_pcb！
+    from core.jlc_eda_cli import find_project_native_eprj3, _zip_native_eprj3_bundle
+    native_eprj3 = pcb_path if (pcb_path and str(pcb_path).lower().endswith(".eprj3") and os.path.isfile(pcb_path)) else find_project_native_eprj3(project_dir)
+    if native_eprj3 and (not pcb_path or str(pcb_path).lower().endswith(".eprj3")):
+        eprj3_dir = os.path.dirname(native_eprj3)
+        safe_pname = os.path.splitext(os.path.basename(native_eprj3))[0]
+        ez_zip = _zip_native_eprj3_bundle(project_dir, safe_pname, eprj3_dir)
+        size_kb = round(os.path.getsize(ez_zip) / 1024.0, 1) if (ez_zip and os.path.isfile(ez_zip)) else 0
+        inc_files = []
+        if os.path.isdir(eprj3_dir):
+            for r_root, _, r_files in os.walk(eprj3_dir):
+                for fn in sorted(r_files):
+                    inc_files.append(os.path.relpath(os.path.join(r_root, fn), os.path.dirname(eprj3_dir)))
+        return {
+            "success": bool(ez_zip and os.path.isfile(ez_zip)),
+            "project_format": "eprj3",
+            "easyeda_zip": ez_zip,
+            "eprj3_dir": eprj3_dir,
+            "eprj3_file": native_eprj3,
+            "eprj2_path": "",
+            "epro2_path": "",
+            "included_files": inc_files[:60],
+            "size_kb": size_kb,
+            "editor_url": "https://pro.lceda.cn/editor",
+            "error": "" if ez_zip else "打包原生 .eprj3 工程失败",
+        }
 
     if not pcb_path:
         pcbs = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
@@ -1658,21 +2331,91 @@ def export_easyeda_pro_package(project_dir: str, pcb_path: Optional[str] = None)
     jlc_bom = jlc_res.get("jlc_bom_path", "")
     jlc_cpl = jlc_res.get("jlc_cpl_path", "")
 
+    # 默认优先借助本机嘉立创 EDA 专业版 V4.1+ CLI 生成原生 .eprj3（或指定 .eprj2）与 .epro2 工程文件
+    eprj3_dir = ""
+    eprj3_file = ""
+    eprj2_path = ""
+    epro2_path = ""
+    native_placed = 0
+    native_pcb_imported = False
+    try:
+        from core.jlc_eda_cli import build_native_jlc_project_files
+
+        native_res = build_native_jlc_project_files(project_dir, project_name=pname, project_format=eff_fmt)
+        if native_res.get("ok"):
+            eprj3_dir = str(native_res.get("eprj3_dir") or "")
+            eprj3_file = str(native_res.get("eprj3_file") or "")
+            eprj2_path = str(native_res.get("eprj2_path") or "")
+            epro2_path = str(native_res.get("epro2_path") or "")
+            native_placed = int(native_res.get("placed_count") or 0)
+            native_pcb_imported = bool(native_res.get("pcb_imported"))
+    except Exception:
+        pass
+
+    # 若 hardware/jlc_eda 下已有有效的原生工程，自动兜底收录
+    jlc_eda_dir = os.path.join(hw_dir, "jlc_eda")
+    if os.path.isdir(jlc_eda_dir):
+        if eff_fmt == "eprj3" and not eprj3_dir:
+            cand_dir = os.path.join(jlc_eda_dir, pname)
+            cand_idx = os.path.join(cand_dir, f"{pname}.eprj3")
+            if os.path.isdir(cand_dir) and os.path.isfile(cand_idx):
+                eprj3_dir = cand_dir
+                eprj3_file = cand_idx
+        if eff_fmt == "eprj2" and not eprj2_path:
+            cands = [p for p in sorted(glob.glob(os.path.join(jlc_eda_dir, "*.eprj2"))) if os.path.getsize(p) > 4096]
+            if cands:
+                eprj2_path = cands[0]
+        if not epro2_path:
+            exact_epro2 = os.path.join(jlc_eda_dir, f"{pname}.epro2")
+            if os.path.isfile(exact_epro2) and os.path.getsize(exact_epro2) > 256:
+                epro2_path = exact_epro2
+            else:
+                cands = [
+                    p
+                    for p in sorted(glob.glob(os.path.join(jlc_eda_dir, "*.epro2")) + glob.glob(os.path.join(jlc_eda_dir, "*.epro")))
+                    if os.path.getsize(p) > 256
+                ]
+                if cands:
+                    epro2_path = cands[0]
+
+    native_items_md = ""
+    if eprj3_dir and os.path.isdir(eprj3_dir) and eprj3_file and os.path.isfile(eprj3_file):
+        folder_base = os.path.basename(eprj3_dir.rstrip(os.sep))
+        native_items_md += (
+            f"  - `{folder_base}/{os.path.basename(eprj3_file)}` + `sch/` + `pcb/` "
+            "(**嘉立创 EDA 专业版 V4.1+ 原生 `.eprj3` 文件夹化工程**，支持桌面端【文件 -> 打开】直开与双向实时同步)\n"
+        )
+    if eprj2_path and os.path.isfile(eprj2_path):
+        native_items_md += f"  - `{os.path.basename(eprj2_path)}` (**嘉立创 EDA 专业版原生 `.eprj2` 单文件工程**)\n"
+    if epro2_path and os.path.isfile(epro2_path):
+        native_items_md += f"  - `{os.path.basename(epro2_path)}` (**嘉立创 EDA 专业版标准 `.epro2` 工程归档**，桌面端与网页端通用)\n"
+
+    primary_open_target = (
+        f"{os.path.basename(eprj3_dir.rstrip(os.sep))}/{os.path.basename(eprj3_file)}"
+        if (eprj3_dir and eprj3_file)
+        else (os.path.basename(eprj2_path) if eprj2_path else f"{pname}/{pname}.eprj3")
+    )
+
     guide_md = f"""# 嘉立创 EDA 专业版 (EasyEDA Pro) 工程导入与 SMT 贴片指南
 
 ## 1. 工程概要
 - **项目名称**: `{pname}`
+- **默认原生格式**: `{eff_fmt}`
 - **包含文件**:
-  - `{pname}.kicad_pcb` (PCB 物理版图、走线、接地过孔环与双面覆铜)
-  - `{pname}.kicad_sch` (SSOT 硬件原理图与引脚网络定义)
-  - `{pname}.kicad_pro` (工程规则文件)
+{native_items_md}  - `{pname}.kicad_pcb` (KiCad PCB 物理版图、走线、接地过孔环与多层覆铜备份)
+  - `{pname}.kicad_sch` (KiCad 原理图与引脚网络备份)
+  - `{pname}.kicad_pro` (KiCad 工程规则文件)
   - `{os.path.basename(jlc_bom) if jlc_bom else 'JLC_BOM.csv'}` (嘉立创 SMT 标准 BOM 表，含立创商城 C 编号)
   - `{os.path.basename(jlc_cpl) if jlc_cpl else 'JLC_CPL.csv'}` (嘉立创 SMT 标准贴片坐标表)
 
-## 2. 如何导入嘉立创 EDA 专业版 (桌面端或网页端 `https://pro.lceda.cn/editor`)
+## 2. 如何打开嘉立创 EDA 专业版工程
+### 方式一（推荐，直接打开原生 `.eprj3` 工程）
+1. 解压本压缩包。
+2. 在 **嘉立创 EDA 专业版桌面端 (V4.1+)** 点击 **【文件 (File)】 -> 【打开 (Open)】**，选择 **`{primary_open_target}`**（或打开 **`{os.path.basename(epro2_path) if epro2_path else f'{pname}.epro2'}`**）即可直接编辑原理图与 PCB。
+
+### 方式二（网页端 / KiCad 无损导入）
 1. 打开 **嘉立创 EDA 专业版** (`https://pro.lceda.cn/editor`)。
-2. 点击顶部菜单 **【文件 (File)】 -> 【导入 (Import)】 -> 【KiCad (v6/v7/v8+)】**。
-3. 直接选择本压缩包（或解压后选择 `{pname}.kicad_pcb` 与 `{pname}.kicad_sch`），即可 100% 还原焊盘、走线、网络标号与丝印。
+2. 点击顶部菜单 **【文件 (File)】 -> 【导入 (Import)】 -> 【KiCad (v6/v7/v8+)】**，选择包内的 `{pname}.kicad_pcb` 与 `{pname}.kicad_sch`。
 
 ## 3. 如何直接在嘉立创下单打样 + SMT 贴片
 1. 访问 [嘉立创下单助手 / 在线计价页面](https://www.jlc.com)。
@@ -1684,23 +2427,39 @@ def export_easyeda_pro_package(project_dir: str, pcb_path: Optional[str] = None)
         gf.write(guide_md)
 
     easyeda_zip = os.path.join(out_dir, f"{pname}_EasyEDA_Pro_Project.zip")
+    included_files: List[str] = []
     with zipfile.ZipFile(easyeda_zip, "w", zipfile.ZIP_DEFLATED) as zf:
-        if os.path.exists(pcb_path):
-            zf.write(pcb_path, arcname=os.path.basename(pcb_path))
-        if os.path.exists(sch_path):
-            zf.write(sch_path, arcname=os.path.basename(sch_path))
-        if os.path.exists(pro_path):
-            zf.write(pro_path, arcname=os.path.basename(pro_path))
-        if jlc_bom and os.path.exists(jlc_bom):
-            zf.write(jlc_bom, arcname=os.path.basename(jlc_bom))
-        if jlc_cpl and os.path.exists(jlc_cpl):
-            zf.write(jlc_cpl, arcname=os.path.basename(jlc_cpl))
-        if os.path.exists(guide_path):
-            zf.write(guide_path, arcname="EASYEDA_PRO_IMPORT_GUIDE.md")
+        # 1. 优先写入完整的原生 .eprj3 工程文件夹（保持官方目录结构：<pname>/<pname>.eprj3 + sch/ + pcb/）
+        if eprj3_dir and os.path.isdir(eprj3_dir):
+            root_folder = os.path.basename(eprj3_dir.rstrip(os.sep))
+            for r_dir, _dirs, files in os.walk(eprj3_dir):
+                for fn in sorted(files):
+                    full_p = os.path.join(r_dir, fn)
+                    rel_p = os.path.relpath(full_p, eprj3_dir).replace("\\", "/")
+                    arc = f"{root_folder}/{rel_p}"
+                    if arc not in included_files:
+                        zf.write(full_p, arcname=arc)
+                        included_files.append(arc)
+
+        # 2. 写入单文件归档（.eprj2 如指定、.epro2、KiCad 备份、BOM/CPL、说明文档）
+        for fp in (eprj2_path, epro2_path, pcb_path, sch_path, pro_path, jlc_bom, jlc_cpl, guide_path):
+            if fp and os.path.isfile(fp):
+                arc = os.path.basename(fp)
+                if arc not in included_files:
+                    zf.write(fp, arcname=arc)
+                    included_files.append(arc)
 
     return {
         "success": True,
+        "project_format": eff_fmt,
         "easyeda_zip": easyeda_zip,
+        "eprj3_dir": eprj3_dir if eprj3_dir and os.path.isdir(eprj3_dir) else "",
+        "eprj3_file": eprj3_file if eprj3_file and os.path.isfile(eprj3_file) else "",
+        "eprj2_path": eprj2_path if eprj2_path and os.path.isfile(eprj2_path) else "",
+        "epro2_path": epro2_path if epro2_path and os.path.isfile(epro2_path) else "",
+        "included_files": included_files,
+        "native_placed_count": native_placed,
+        "native_pcb_imported": native_pcb_imported,
         "size_kb": round(os.path.getsize(easyeda_zip) / 1024.0, 1) if os.path.exists(easyeda_zip) else 0,
         "editor_url": "https://pro.lceda.cn/editor"
     }

@@ -1,26 +1,48 @@
 import { create } from 'zustand';
 import {
   AuthUser,
+  BillingOverview,
   CircuitBlock,
   CopilotMessage,
+  EdaEngine,
   FullAuditResult,
+  JlcEdaStatus,
   McuProfile,
+  PlanTier,
   PreflightResponse,
   ProjectDetail,
   ProjectSummary,
   ProjectTemplate,
+  StackupTemplate,
+  TianboQuota,
+  TieredModelItem,
 } from '@/types/api';
-import { apiFetch, clearStoredAuth, setOnUnauthorized, setStoredToken } from '@/lib/apiClient';
+import {
+  apiFetch,
+  clearStoredAuth,
+  setOnUnauthorized,
+  setStoredToken,
+  startDesktopEdaBridge,
+} from '@/lib/apiClient';
+import {
+  applyPaletteToDom,
+  getInitialPalette,
+  getPaletteMeta,
+  PaletteId,
+  subscribePaletteStorageSync,
+} from '@/lib/themePalettes';
 
 export type NavTabId =
   | 'dashboard'
   | 'spec'
   | 'pcb'
-  | 'firmware'
+  | 'fab'
   | 'verify'
+  | 'billing'
   | 'pipeline'
   | 'skills'
-  | 'settings';
+  | 'settings'
+  | 'firmware';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -46,6 +68,7 @@ interface StudioState {
   authError: string;
 
   // Theme & Layout
+  palette: PaletteId;
   theme: ThemeMode;
   activeTab: NavTabId;
   sidebarCollapsed: boolean;
@@ -56,8 +79,9 @@ interface StudioState {
   changePwModalOpen: boolean;
   adminUsersModalOpen: boolean;
 
-  // Cross-Probing (Pinout <-> PCB/Schematic <-> C99 Firmware)
+  // Cross-Probing (Pinout <-> PCB/Schematic)
   crossProbe: CrossProbeTarget | null;
+  requestedPcbCanvasView: '2d_pcb' | '2d_sch' | '3d' | 'bom' | null;
 
   // Workspace Data
   projects: ProjectSummary[];
@@ -73,20 +97,35 @@ interface StudioState {
   copilotHistory: CopilotMessage[];
   copilotDraft: string;
 
+  // TurboPCB Commercial, Model Tiering, 1~6L Stackup, JLCEDA/KiCad Dual Engine & Tianbo Fab State
+  edaEngine: EdaEngine;
+  switchingEdaEngine: boolean;
+  billingOverview: BillingOverview | null;
+  modelsCatalog: TieredModelItem[];
+  selectedModelId: string;
+  stackupTemplates: StackupTemplate[];
+  jlcEdaStatus: JlcEdaStatus | null;
+  tianboQuota: TianboQuota | null;
+
   // Toasts
   toasts: ToastMessage[];
 
   // Actions
   initAuth: () => Promise<void>;
   login: (username: string, password: string) => Promise<boolean>;
+  register: (username: string, password: string, displayName: string, planTier: PlanTier) => Promise<boolean>;
   logout: () => Promise<void>;
   bootstrapWorkspace: () => Promise<void>;
+  refreshTurboPcbStatus: () => Promise<void>;
+  setEdaEngine: (engine: EdaEngine) => Promise<boolean>;
+  selectActiveModel: (modelId: string) => Promise<boolean>;
   refreshProjects: () => Promise<void>;
   selectProject: (projectDir: string) => Promise<void>;
   refreshActiveDetail: () => Promise<void>;
   runQuickAudit: () => Promise<void>;
   loadCopilotHistory: () => Promise<void>;
 
+  setPalette: (palette: PaletteId) => void;
   setTheme: (mode: ThemeMode) => void;
   toggleTheme: () => void;
   setActiveTab: (tab: NavTabId) => void;
@@ -105,45 +144,35 @@ interface StudioState {
   // Cross-Probe Navigation
   triggerCrossProbe: (target: Omit<CrossProbeTarget, 'ts'>, navigateTo?: NavTabId) => void;
   clearCrossProbe: () => void;
+  requestPcbCanvasView: (view: '2d_pcb' | '2d_sch' | '3d' | 'bom' | null) => void;
 
   // Notifications
   pushToast: (text: string, tone?: ToastMessage['tone']) => void;
   dismissToast: (id: string) => void;
 }
 
-function applyThemeToDom(mode: ThemeMode) {
-  localStorage.setItem('vulcan_theme', mode);
-  document.documentElement.setAttribute('data-theme', mode);
-  document.documentElement.style.colorScheme = mode;
-  if (mode === 'dark') document.documentElement.classList.add('dark');
-  else document.documentElement.classList.remove('dark');
-}
+const initialPalette = getInitialPalette();
+const initialTheme: ThemeMode = getPaletteMeta(initialPalette).polarity;
 
-function normalizeCopilotHistory(raw: unknown): CopilotMessage[] {
+function normalizeCopilotHistory(raw: unknown, targetModule: 'pcb' | 'firmware' = 'pcb'): CopilotMessage[] {
   if (Array.isArray(raw)) {
     return raw.filter((item): item is CopilotMessage => Boolean(item && typeof item === 'object'));
   }
   if (raw && typeof raw === 'object') {
-    const out: CopilotMessage[] = [];
-    for (const val of Object.values(raw as Record<string, unknown>)) {
-      if (Array.isArray(val)) {
-        val.forEach((item) => {
-          if (item && typeof item === 'object') out.push(item as CopilotMessage);
-        });
-      }
+    const rec = raw as Record<string, unknown>;
+    const bucket = rec[targetModule];
+    if (Array.isArray(bucket)) {
+      return bucket.filter((item): item is CopilotMessage => Boolean(item && typeof item === 'object'));
     }
-    return out;
   }
   return [];
 }
 
-function getInitialTheme(): ThemeMode {
-  const saved = localStorage.getItem('vulcan_theme');
-  if (saved === 'dark' || saved === 'light') return saved;
-  return 'light';
-}
-
 export const useStudioStore = create<StudioState>((set, get) => {
+  subscribePaletteStorageSync((syncedPalette) => {
+    set({ palette: syncedPalette, theme: getPaletteMeta(syncedPalette).polarity });
+  });
+
   setOnUnauthorized(() => {
     clearStoredAuth();
     set({
@@ -152,6 +181,11 @@ export const useStudioStore = create<StudioState>((set, get) => {
       authError: '登录会话已失效，请重新登录',
       projects: [],
       activeDetail: null,
+      edaEngine: 'jlc',
+    switchingEdaEngine: false,
+    billingOverview: null,
+      jlcEdaStatus: null,
+      tianboQuota: null,
     });
   });
 
@@ -160,7 +194,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
     user: null,
     authError: '',
 
-    theme: getInitialTheme(),
+    palette: initialPalette,
+    theme: initialTheme,
     activeTab: 'dashboard',
     sidebarCollapsed: false,
     mobileNavOpen: false,
@@ -184,6 +219,16 @@ export const useStudioStore = create<StudioState>((set, get) => {
     latestAudit: null,
     copilotHistory: [],
     copilotDraft: '',
+    requestedPcbCanvasView: null,
+
+    edaEngine: 'jlc',
+    switchingEdaEngine: false,
+    billingOverview: null,
+    modelsCatalog: [],
+    selectedModelId: 'deepseek-chat',
+    stackupTemplates: [],
+    jlcEdaStatus: null,
+    tianboQuota: null,
 
     toasts: [],
 
@@ -194,6 +239,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
         });
         if (res.authenticated && res.user) {
           set({ authStatus: 'authenticated', user: res.user, authError: '' });
+          startDesktopEdaBridge(() => void get().refreshTurboPcbStatus());
           await get().bootstrapWorkspace();
           return;
         }
@@ -217,7 +263,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
         if (res.success && res.token && res.user) {
           setStoredToken(res.token);
           set({ authStatus: 'authenticated', user: res.user, authError: '' });
-          get().pushToast(`欢迎回来，${res.user.display_name || res.user.username}`, 'success');
+          startDesktopEdaBridge(() => void get().refreshTurboPcbStatus());
+          get().pushToast(`欢迎回到 Vulcan Studio，${res.user.display_name || res.user.username}`, 'success');
           await get().bootstrapWorkspace();
           return true;
         }
@@ -225,6 +272,41 @@ export const useStudioStore = create<StudioState>((set, get) => {
         return false;
       } catch (e) {
         set({ authError: e instanceof Error ? e.message : '登录请求失败' });
+        return false;
+      }
+    },
+
+    register: async (username: string, password: string, displayName: string, planTier: PlanTier) => {
+      set({ authError: '' });
+      try {
+        const res = await apiFetch<{
+          success: boolean;
+          token?: string;
+          user?: AuthUser;
+          message?: string;
+          error?: string;
+        }>('/api/auth/register', {
+          method: 'POST',
+          skipAuthRedirect: true,
+          body: JSON.stringify({
+            username,
+            password,
+            display_name: displayName || username,
+            plan_tier: planTier,
+          }),
+        });
+        if (res.success && res.token && res.user) {
+          setStoredToken(res.token);
+          set({ authStatus: 'authenticated', user: res.user, authError: '' });
+          startDesktopEdaBridge(() => void get().refreshTurboPcbStatus());
+          get().pushToast(res.message || '注册并开通 Vulcan Studio 订阅成功', 'success');
+          await get().bootstrapWorkspace();
+          return true;
+        }
+        set({ authError: res.error || '注册失败' });
+        return false;
+      } catch (e) {
+        set({ authError: e instanceof Error ? e.message : '注册请求失败' });
         return false;
       }
     },
@@ -244,7 +326,123 @@ export const useStudioStore = create<StudioState>((set, get) => {
         activeDetail: null,
         latestAudit: null,
         copilotHistory: [],
+        edaEngine: 'jlc',
+    switchingEdaEngine: false,
+    billingOverview: null,
+        jlcEdaStatus: null,
+        tianboQuota: null,
       });
+    },
+
+    refreshTurboPcbStatus: async () => {
+      const [billRes, stackRes, edaRes, fabRes] = await Promise.allSettled([
+        apiFetch<BillingOverview>('/api/billing/overview?limit=25'),
+        apiFetch<{ templates?: StackupTemplate[] }>('/api/stackup/templates'),
+        apiFetch<JlcEdaStatus>('/api/eda/jlc/status'),
+        apiFetch<{ quota?: TianboQuota }>('/api/tianbo/quota'),
+      ]);
+
+      if (billRes.status === 'fulfilled') {
+        const sub = billRes.value.subscription;
+        set((s) => ({
+          billingOverview: billRes.value,
+          tianboQuota: billRes.value.tianbo_quota || s.tianboQuota,
+          user: s.user
+            ? {
+                ...s.user,
+                plan_tier: sub.plan_tier,
+                plan_name: sub.plan_name,
+                used_tokens_cycle: sub.used_tokens_cycle,
+                included_tokens: sub.included_tokens,
+                bonus_tokens: sub.bonus_tokens,
+                bonus_tokens_display: sub.bonus_tokens_display,
+                wallet_balance_cny: sub.wallet_balance_cny,
+              }
+            : s.user,
+        }));
+      }
+      if (stackRes.status === 'fulfilled') {
+        set({ stackupTemplates: stackRes.value.templates || [] });
+      }
+      if (edaRes.status === 'fulfilled') {
+        set({ jlcEdaStatus: edaRes.value });
+      }
+      if (fabRes.status === 'fulfilled' && fabRes.value.quota) {
+        const q = fabRes.value.quota;
+        set((s) => ({
+          tianboQuota: q,
+          user: s.user
+            ? { ...s.user, tianbo_free_fab_remaining: q.remaining_count, tianbo_free_fab_limit: q.monthly_limit }
+            : s.user,
+        }));
+      }
+    },
+
+    setEdaEngine: async (engine: EdaEngine) => {
+      const pdir = get().activeProjectDir;
+      const nextEngine: EdaEngine = engine === 'kicad' ? 'kicad' : 'jlc';
+      if (!pdir) {
+        set({ edaEngine: nextEngine });
+        get().pushToast(
+          nextEngine === 'kicad' ? '已切换默认引擎为 KiCad 10' : '已切换默认引擎为嘉立创 EDA 专业版',
+          'info',
+        );
+        return true;
+      }
+      set({ switchingEdaEngine: true });
+      try {
+        const res = await apiFetch<{
+          success?: boolean;
+          eda_engine?: EdaEngine;
+          detail?: ProjectDetail;
+          message?: string;
+          error?: string;
+        }>('/api/eda/engine', {
+          method: 'POST',
+          body: JSON.stringify({ project_dir: pdir, eda_engine: nextEngine }),
+        });
+        if (res.success) {
+          const eff: EdaEngine = res.eda_engine === 'kicad' ? 'kicad' : 'jlc';
+          set({
+            edaEngine: eff,
+            switchingEdaEngine: false,
+            ...(res.detail ? { activeDetail: res.detail } : {}),
+          });
+          get().pushToast(
+            res.message || (eff === 'kicad' ? '已切换为 KiCad 10 引擎' : '已切换为嘉立创 EDA 专业版引擎'),
+            'success',
+          );
+          if (!res.detail) void get().refreshActiveDetail();
+          return true;
+        }
+        set({ switchingEdaEngine: false });
+        get().pushToast(res.error || '切换 EDA 引擎失败', 'error');
+        return false;
+      } catch (e) {
+        set({ switchingEdaEngine: false });
+        get().pushToast(e instanceof Error ? e.message : '切换 EDA 引擎失败', 'error');
+        return false;
+      }
+    },
+
+    selectActiveModel: async (modelId: string) => {
+      try {
+        const res = await apiFetch<{ success?: boolean; message?: string; error?: string }>('/api/models/select', {
+          method: 'POST',
+          body: JSON.stringify({ model_id: modelId }),
+        });
+        if (res.success) {
+          set({ selectedModelId: modelId });
+          get().pushToast(res.message || `已切换模型为 ${modelId}`, 'success');
+          void get().refreshTurboPcbStatus();
+          return true;
+        }
+        get().pushToast(res.error || '切换模型失败', 'error');
+        return false;
+      } catch (e) {
+        get().pushToast(e instanceof Error ? e.message : '当前套餐无权切换该模型', 'warn');
+        return false;
+      }
     },
 
     bootstrapWorkspace: async () => {
@@ -268,6 +466,8 @@ export const useStudioStore = create<StudioState>((set, get) => {
           activeBlocks: blkRes.value.active_blocks || [],
         });
       }
+
+      void get().refreshTurboPcbStatus();
 
       if (projRes.status === 'fulfilled') {
         const list = projRes.value.projects || [];
@@ -300,9 +500,12 @@ export const useStudioStore = create<StudioState>((set, get) => {
           method: 'POST',
           body: JSON.stringify({ project_dir: projectDir }),
         });
+        const syncedEngine: EdaEngine =
+          (res.detail?.hardware?.eda_engine || res.detail?.spec?.eda_engine) === 'kicad' ? 'kicad' : 'jlc';
         set({
           activeProjectDir: projectDir,
           activeDetail: res.detail || null,
+          edaEngine: syncedEngine,
           latestAudit: null,
           copilotHistory: [],
           loadingDetail: false,
@@ -330,7 +533,9 @@ export const useStudioStore = create<StudioState>((set, get) => {
         );
         if (get().activeProjectDir !== pdir) return;
         if (res.detail) {
-          set({ activeDetail: res.detail, loadingDetail: false });
+          const syncedEngine: EdaEngine =
+            (res.detail.hardware?.eda_engine || res.detail.spec?.eda_engine) === 'kicad' ? 'kicad' : 'jlc';
+          set({ activeDetail: res.detail, edaEngine: syncedEngine, loadingDetail: false });
         } else {
           set({ loadingDetail: false });
         }
@@ -357,30 +562,45 @@ export const useStudioStore = create<StudioState>((set, get) => {
     loadCopilotHistory: async () => {
       const pdir = get().activeProjectDir;
       if (!pdir) return;
+      const targetMod: 'pcb' | 'firmware' = get().activeTab === 'firmware' ? 'firmware' : 'pcb';
       try {
         const res = await apiFetch<{ history?: unknown }>(
-          `/api/copilot/history?project_dir=${encodeURIComponent(pdir)}`,
+          `/api/copilot/history?project_dir=${encodeURIComponent(pdir)}&module=${targetMod}`,
         );
         if (get().activeProjectDir === pdir) {
-          set({ copilotHistory: normalizeCopilotHistory(res.history) });
+          const curMod: 'pcb' | 'firmware' = get().activeTab === 'firmware' ? 'firmware' : 'pcb';
+          set({ copilotHistory: normalizeCopilotHistory(res.history, curMod) });
         }
       } catch {
         if (get().activeProjectDir === pdir) set({ copilotHistory: [] });
       }
     },
 
+    setPalette: (palette) => {
+      const polarity = applyPaletteToDom(palette);
+      set({ palette, theme: polarity });
+    },
+
     setTheme: (mode) => {
-      applyThemeToDom(mode);
-      set({ theme: mode });
+      const nextPalette: PaletteId = mode === 'dark' ? 'dark-tech' : 'light-business';
+      const polarity = applyPaletteToDom(nextPalette);
+      set({ palette: nextPalette, theme: polarity });
     },
 
     toggleTheme: () => {
-      const next: ThemeMode = get().theme === 'dark' ? 'light' : 'dark';
-      applyThemeToDom(next);
-      set({ theme: next });
+      const nextPalette: PaletteId = get().theme === 'dark' ? 'light-business' : 'dark-tech';
+      const polarity = applyPaletteToDom(nextPalette);
+      set({ palette: nextPalette, theme: polarity });
     },
 
-    setActiveTab: (tab) => set({ activeTab: tab, mobileNavOpen: false }),
+    setActiveTab: (tab) => {
+      const prevIsFw = get().activeTab === 'firmware';
+      const nextIsFw = tab === 'firmware';
+      set({ activeTab: tab, mobileNavOpen: false });
+      if (prevIsFw !== nextIsFw) {
+        void get().loadCopilotHistory();
+      }
+    },
     setSidebarCollapsed: (v) => set({ sidebarCollapsed: v }),
     setMobileNavOpen: (v) => set({ mobileNavOpen: v }),
     setCopilotOpen: (v) => set({ copilotOpen: v }),
@@ -389,8 +609,19 @@ export const useStudioStore = create<StudioState>((set, get) => {
     setChangePwModalOpen: (v) => set({ changePwModalOpen: v }),
     setAdminUsersModalOpen: (v) => set({ adminUsersModalOpen: v }),
     setCopilotDraft: (text) => set({ copilotDraft: text }),
-    setCopilotHistory: (msgs) => set({ copilotHistory: normalizeCopilotHistory(msgs) }),
-    setActiveDetail: (detail) => set({ activeDetail: detail }),
+    setCopilotHistory: (msgs) =>
+      set({
+        copilotHistory: normalizeCopilotHistory(msgs, get().activeTab === 'firmware' ? 'firmware' : 'pcb'),
+      }),
+    setActiveDetail: (detail) =>
+      set((s) => ({
+        activeDetail: detail,
+        edaEngine: detail
+          ? (detail.hardware?.eda_engine || detail.spec?.eda_engine) === 'kicad'
+            ? 'kicad'
+            : 'jlc'
+          : s.edaEngine,
+      })),
     setLatestAudit: (audit) => set({ latestAudit: audit }),
 
     triggerCrossProbe: (target, navigateTo) => {
@@ -400,6 +631,7 @@ export const useStudioStore = create<StudioState>((set, get) => {
       });
     },
     clearCrossProbe: () => set({ crossProbe: null }),
+    requestPcbCanvasView: (view) => set({ requestedPcbCanvasView: view }),
 
     pushToast: (text, tone = 'info') => {
       const id = `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;

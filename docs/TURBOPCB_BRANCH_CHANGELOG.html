@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>TurboPCB 分支更新与功能清单 · Vulcan Studio</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+
+      --bg-page-light: #f8fafc;
+      --bg-page-dark: #0b1120;
+      --bg-card-light: #ffffff;
+      --bg-card-dark: #111827;
+      --bg-subtle-light: #f1f5f9;
+      --bg-subtle-dark: #1e293b;
+
+      --ink-primary-light: #0f172a;
+      --ink-primary-dark: #f1f5f9;
+      --ink-secondary-light: #334155;
+      --ink-secondary-dark: #cbd5e1;
+      --ink-muted-light: #64748b;
+      --ink-muted-dark: #94a3b8;
+
+      --border-light: #e2e8f0;
+      --border-dark: #1f2937;
+      --border-strong-light: #cbd5e1;
+      --border-strong-dark: #334155;
+
+      --accent-light: #0369a1;
+      --accent-dark: #38bdf8;
+      --accent-soft-light: #e0f2fe;
+      --accent-soft-dark: #0c4a6e;
+
+      --ok-light: #047857;
+      --ok-dark: #34d399;
+      --ok-soft-light: #d1fae5;
+      --ok-soft-dark: #064e3b;
+
+      --bg-page: var(--bg-page-light);
+      --bg-card: var(--bg-card-light);
+      --bg-subtle: var(--bg-subtle-light);
+      --ink-primary: var(--ink-primary-light);
+      --ink-secondary: var(--ink-secondary-light);
+      --ink-muted: var(--ink-muted-light);
+      --border: var(--border-light);
+      --border-strong: var(--border-strong-light);
+      --accent: var(--accent-light);
+      --accent-soft: var(--accent-soft-light);
+      --ok: var(--ok-light);
+      --ok-soft: var(--ok-soft-light);
+
+      --radius: 12px;
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+      --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-page: var(--bg-page-dark);
+        --bg-card: var(--bg-card-dark);
+        --bg-subtle: var(--bg-subtle-dark);
+        --ink-primary: var(--ink-primary-dark);
+        --ink-secondary: var(--ink-secondary-dark);
+        --ink-muted: var(--ink-muted-dark);
+        --border: var(--border-dark);
+        --border-strong: var(--border-strong-dark);
+        --accent: var(--accent-dark);
+        --accent-soft: var(--accent-soft-dark);
+        --ok: var(--ok-dark);
+        --ok-soft: var(--ok-soft-dark);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg-page: light-dark(var(--bg-page-light), var(--bg-page-dark));
+        --bg-card: light-dark(var(--bg-card-light), var(--bg-card-dark));
+        --bg-subtle: light-dark(var(--bg-subtle-light), var(--bg-subtle-dark));
+        --ink-primary: light-dark(var(--ink-primary-light), var(--ink-primary-dark));
+        --ink-secondary: light-dark(var(--ink-secondary-light), var(--ink-secondary-dark));
+        --ink-muted: light-dark(var(--ink-muted-light), var(--ink-muted-dark));
+        --border: light-dark(var(--border-light), var(--border-dark));
+        --border-strong: light-dark(var(--border-strong-light), var(--border-strong-dark));
+        --accent: light-dark(var(--accent-light), var(--accent-dark));
+        --accent-soft: light-dark(var(--accent-soft-light), var(--accent-soft-dark));
+        --ok: light-dark(var(--ok-light), var(--ok-dark));
+        --ok-soft: light-dark(var(--ok-soft-light), var(--ok-soft-dark));
+      }
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      accent-color: var(--accent);
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink-primary);
+      background: var(--bg-page);
+    }
+
+    .container {
+      max-width: 1040px;
+      margin: 0 auto;
+      padding: 28px 20px 56px;
+    }
+
+    header.page-header {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 24px 28px;
+      margin-bottom: 20px;
+    }
+
+    .header-top {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--accent);
+      background: var(--accent-soft);
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      margin: 0 0 6px;
+      font-size: 24px;
+      line-height: 1.25;
+      letter-spacing: -0.02em;
+    }
+
+    .subtitle {
+      margin: 0;
+      color: var(--ink-secondary);
+      font-size: 14px;
+    }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px 20px;
+      margin-top: 16px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .meta-row strong {
+      color: var(--ink-primary);
+      font-weight: 600;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+
+    .kpi-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin: 0 0 4px;
+    }
+
+    .kpi-value {
+      font-size: 20px;
+      font-weight: 700;
+      color: var(--ink-primary);
+      margin: 0;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-note {
+      font-size: 11px;
+      color: var(--ink-muted);
+      margin: 2px 0 0;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    nav.quick-nav ul {
+      list-style: none;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin: 0;
+      padding: 0;
+    }
+
+    nav.quick-nav a {
+      display: inline-block;
+      padding: 5px 10px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      text-decoration: none;
+    }
+
+    nav.quick-nav a:hover,
+    nav.quick-nav a:focus-visible {
+      border-color: var(--accent);
+      color: var(--accent);
+      outline: none;
+    }
+
+    search.filter-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    search.filter-box input {
+      width: 220px;
+      height: 34px;
+      padding: 0 11px;
+      font-size: 13px;
+      color: var(--ink-primary);
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+    }
+
+    .btn-print {
+      height: 34px;
+      padding: 0 12px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-primary);
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .btn-print:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .sections {
+      display: grid;
+      gap: 14px;
+    }
+
+    section.feature-group {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 22px;
+    }
+
+    section.feature-group[hidden] {
+      display: none;
+    }
+
+    .group-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .group-head h2 {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink-primary);
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      font-size: 11px;
+      font-weight: 600;
+      border-radius: 999px;
+      color: var(--ok);
+      background: var(--ok-soft);
+    }
+
+    .feature-list {
+      margin: 0;
+      padding-left: 18px;
+      display: grid;
+      gap: 7px;
+      color: var(--ink-secondary);
+    }
+
+    .feature-list li strong {
+      color: var(--ink-primary);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      padding: 1px 5px;
+      border-radius: 5px;
+      background: var(--bg-subtle);
+      color: var(--ink-primary);
+    }
+
+    details.module-ref {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    details.module-ref summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--ink-secondary);
+    }
+
+    details.module-ref p {
+      margin: 8px 0 0;
+      line-height: 1.8;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+      margin-top: 10px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      background: var(--bg-subtle);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 28px;
+      color: var(--ink-muted);
+      background: var(--bg-card);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius);
+    }
+
+    footer {
+      margin-top: 24px;
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        color: #0f172a;
+      }
+      .toolbar, .btn-print {
+        display: none;
+      }
+      section.feature-group, header.page-header, .kpi-card {
+        break-inside: avoid;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="page-header">
+      <div class="header-top">
+        <div>
+          <span class="eyebrow">Branch: TurboPCB · Vulcan Studio 商用版</span>
+          <h1>TurboPCB 分支更新与实现功能清单</h1>
+          <p class="subtitle">基于 <code>main (acf5752)</code> 的全量演进汇总：覆盖 AI 智能体、嘉立创 V4.1+ CLI、多模型分级（含 Gemini 4 Neon XHigh）、计费与免费打板风控及独立管理后台。</p>
+        </div>
+        <button type="button" class="btn-print" id="btn-print">打印 / 导出 PDF</button>
+      </div>
+      <div class="meta-row">
+        <span><strong>分支：</strong><code>TurboPCB</code></span>
+        <span><strong>更新日期：</strong>2026-12-05</span>
+        <span><strong>前端 / 后端端口：</strong><code>15160</code> / <code>18960</code></span>
+        <span><strong>独立管理后台：</strong><code>/admin</code></span>
+        <span><strong>验证状态：</strong>自动化测试 10 项全绿 · 安全审计 PASSED</span>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="关键能力指标">
+      <article class="kpi-card">
+        <p class="kpi-label">智能体编排</p>
+        <p class="kpi-value">9 节点 / 17 工具</p>
+        <p class="kpi-note">LangGraph 有环状态图 + HITL 审批</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">专业版旗舰模型</p>
+        <p class="kpi-value">Gemini 4 Neon</p>
+        <p class="kpi-note">原生 SDK · 默认 XHigh 深度推理</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">PCB 叠层与 EDA</p>
+        <p class="kpi-value">1~6 层闭环</p>
+        <p class="kpi-note">嘉立创 V4.1+ CLI / V3 网关 / 云端回退</p>
+      </article>
+      <article class="kpi-card">
+        <p class="kpi-label">商用计费与打板</p>
+        <p class="kpi-value">1B Token / 5 次免费</p>
+        <p class="kpi-note">分模型加权计量 + 手机号防刷风控</p>
+      </article>
+    </section>
+
+    <div class="toolbar">
+      <nav class="quick-nav" aria-label="功能分类导航">
+        <ul>
+          <li><a href="#sec-agent">维吉尔智能体</a></li>
+          <li><a href="#sec-eda">嘉立创 CLI 与叠层</a></li>
+          <li><a href="#sec-llm">多模型与 Gemini</a></li>
+          <li><a href="#sec-billing">计费与打板风控</a></li>
+          <li><a href="#sec-admin">独立管理后台</a></li>
+          <li><a href="#sec-security">架构安全与运维</a></li>
+          <li><a href="#sec-summary">核心模块速查</a></li>
+        </ul>
+      </nav>
+      <search class="filter-box">
+        <label for="filter-input" class="sr-only">按关键词筛选功能清单</label>
+        <input id="filter-input" type="search" placeholder="筛选功能关键词（如 Gemini / CLI）">
+      </search>
+    </div>
+
+    <main class="sections" id="sections-root">
+      <section class="feature-group" id="sec-agent" data-keywords="维吉尔 virgil langgraph 智能体 hitl 审批 流式 markdown 上下文 压缩 32k 抽屉 拖拽">
+        <div class="group-head">
+          <h2>1. 维吉尔 (Virgil) LangGraph PCB 设计智能体</h2>
+          <span class="badge">已完成 · 端到端实测</span>
+        </div>
+        <ul class="feature-list">
+          <li><strong>9 节点有环状态图 + SQLite Checkpoint</strong>：打招呼走轻量零副作用快路径；工程任务自动循环执行工具调用、方案提案、落图布线与 DRC 自愈，会话状态落盘至 <code>virgil_checkpoints.db</code>。</li>
+          <li><strong>17 项沙箱化工程工具</strong>：覆盖工程参考资料扫描、PDF 关键词检索与分页精读、已启用 PCB Skill 渐进章节读取、立创 LCSC 基础库检索、1~6 层叠层预演、引脚冲突/ERC 预检、参数微调、DRC 扫描自愈及嘉立创 V4.1+ CLI 原生调用。</li>
+          <li><strong>人工确认门控 (HITL) 与断点恢复</strong>：整板设计或主控变更触发 LangGraph <code>interrupt()</code>，在聊天界面展示结构化审批卡片与工具轨迹；用户确认后经 <code>/api/copilot/chat/resume</code> 续跑落板，刷新页面可通过 <code>/api/copilot/pending</code> 还原，并支持一键快照回滚。</li>
+          <li><strong>防爆 32K 上下文智能压缩与容错</strong>：按模型窗口（32K 本地模型 vs 1M Gemini）动态控长，分级压缩历史工具输出、自动修复中断轮次并在遭遇 400 超长报错时无感压缩重试。</li>
+          <li><strong>前端交互升级</strong>：SSE 真流式输出（自动过滤推理标签）、纯 React Markdown 渲染，支持抽屉一键放大/还原（最高 <code>880px</code>）及左缘拖拽自由调宽。</li>
+        </ul>
+        <details class="module-ref">
+          <summary>关联核心文件</summary>
+          <p><code>core/pcb_agent_graph.py</code> · <code>core/pcb_agent_tools.py</code> · <code>core/agent_llm_adapter.py</code> · <code>core/copilot_engine.py</code> · <code>frontend/src/components/layout/CopilotDrawer.tsx</code> · <code>frontend/src/components/ui/AgentTracePanel.tsx</code> · <code>frontend/src/components/ui/DesignApprovalCard.tsx</code> · <code>frontend/src/components/ui/MarkdownMessage.tsx</code></p>
+        </details>
+      </section>
+
+      <section class="feature-group" id="sec-eda" data-keywords="嘉立创 lceda cli v4.1 eprj3 原理图 ir 叠层 1-6层 阻抗 布线 drc tauri 桥接">
+        <div class="group-head">
+          <h2>2. 嘉立创 EDA 专业版深度集成与 1~6 层闭环</h2>
+          <span class="badge">已完成 · V4.1.126 实测</span>
+        </div>
+        <ul class="feature-list">
+          <li><strong>通用电路中间表示 (Schematic IR)</strong>：不局限于固定 MCU 模板，先生成通用 <code>hardware/schematic_ir.json</code>（立创 LCSC 器件、引脚网表、阻抗网类与 ERC 预检），支持锁版后再进入布局布线。</li>
+          <li><strong>1~6 层硬约束与嘉立创标准叠层引擎</strong>：严格限制 1/2/4/6 层，内置 <code>JLC7628</code>、<code>JLC3313</code>、<code>JLC06161H-3313</code> 等叠层参数及 50Ω 单端、90Ω/100Ω 差分阻抗推荐；同步升级多层回退自动布线引擎。</li>
+          <li><strong>本机嘉立创 V4.1+ 原生 CLI 驱动</strong>：实测打通 <code>LCEDA-Pro</code> 的 <code>--session</code> / <code>--code-file</code> 执行通道、运行时 <code>doc api/format</code> 文档查询、半离线/离线模式下自动新建并打开工程（<code>eprj3</code>）及导出至指定本地目录。</li>
+          <li><strong>双协议桌面桥接 + 云端无缝回退</strong>：Tauri 2 桌面端内置环境体检，V4.1.60+ 走原生 CLI，V3.x 兼容 <code>Run API Gateway</code>，未安装客户端时自动回退云端引擎。</li>
+        </ul>
+        <details class="module-ref">
+          <summary>关联核心文件</summary>
+          <p><code>core/jlc_eda_cli.py</code> · <code>core/schematic_ir.py</code> · <code>core/stackup_engine.py</code> · <code>core/autorouter.py</code> · <code>desktop-client/src-tauri/src/main.rs</code> · <code>frontend/src/views/PcbWorkbenchView.tsx</code></p>
+        </details>
+      </section>
+
+      <section class="feature-group" id="sec-llm" data-keywords="gemini 4 neon xhigh thinking mode 思考模式 qwen openai anthropic 路由 容灾 代理 socksio .env">
+        <div class="group-head">
+          <h2>3. 多模型分级路由与 Google Gemini 原生接入</h2>
+          <span class="badge">已完成 · 实时连通验证</span>
+        </div>
+        <ul class="feature-list">
+          <li><strong>三协议统一接入</strong>：原生支持 <code>OpenAI 兼容</code>、<code>Anthropic 原生</code> 与 <strong><code>Google Gemini 原生</code></strong>（基于官方 <code>google-genai</code> 与 <code>langchain-google-genai</code>，并补齐 <code>socksio</code> 适配本机 SOCKS 代理）。</li>
+          <li><strong>专业版默认 Gemini 4 Neon (XHigh)</strong>：专业版预配 <code>gemini-4-neon</code> + <code>thinking_level="xhigh"</code>，自动读取服务端 <code>.env</code> 中的 <code>GEMINI_API_KEY</code>（密钥不入库、不暴露给前端），并按思考等级保障输出 Token 上限。</li>
+          <li><strong>多型号与思考模式自由切换</strong>：支持在管理后台自由配置不同 Gemini 型号（在线拉取当前 Key 可用模型列表 + 支持自定义 Model ID）及思考强度（<code>默认</code> / <code>minimal</code> / <code>low</code> / <code>medium</code> / <code>high</code> / <code>xhigh</code>），并兼容 <code>gemini-4-neon xhigh</code> 简写。</li>
+          <li><strong>主备容灾与多 Key 轮询修复</strong>：标准版默认内网 <code>Qwen3.8-27B</code>，专业版以 Gemini 为主、<code>Qwen3.8-27B</code> 为备用容灾；多 Key 轮询严格限定在主路由池内，杜绝主备被错误轮换。</li>
+        </ul>
+        <details class="module-ref">
+          <summary>关联核心文件</summary>
+          <p><code>core/model_router.py</code> · <code>core/llm_client.py</code> · <code>core/agent_llm_adapter.py</code> · <code>core/config_manager.py</code> · <code>requirements.txt</code></p>
+        </details>
+      </section>
+
+      <section class="feature-group" id="sec-billing" data-keywords="计费 1b token 订阅 权重 缓存 折扣 天博 打板 免费 防刷 手机号 补差价 erp">
+        <div class="group-head">
+          <h2>4. 1 Billion Token 加权计费与天博免费打板风控</h2>
+          <span class="badge">已完成 · 账本闭环</span>
+        </div>
+        <ul class="feature-list">
+          <li><strong>分模型加权等效 1B Token 计量</strong>：账本同时透明记录原始 Token、思考 Token、缓存命中（享 <code>0.2x</code> 折扣）与加权等效消耗；支持配额超额转钱包扣费及 <code>402/403</code> 权限拦截，LangGraph 智能体回调自动记账。</li>
+          <li><strong>天博科技每月 5 次免费打板防刷闭环</strong>：要求「已付费激活 + 全局唯一手机号绑定」防止多号白嫖；免费基准涵盖 1~6 层、≤100×100mm、5 片、1oz、≤1.6mm，超出规格实时计算透明补差价或转人工核价。</li>
+          <li><strong>订单状态流转与自动退额</strong>：支持下单、审核、投产、发货、驳回/取消，取消或驳回自动退还当月免费打板次数，并预留支付与工厂 ERP Webhook 适配器。</li>
+        </ul>
+        <details class="module-ref">
+          <summary>关联核心文件</summary>
+          <p><code>core/billing_engine.py</code> · <code>core/tianbo_fab.py</code> · <code>core/turbopcb_db.py</code> · <code>frontend/src/views/BillingView.tsx</code> · <code>frontend/src/views/TianboFabView.tsx</code></p>
+        </details>
+      </section>
+
+      <section class="feature-group" id="sec-admin" data-keywords="管理后台 admin 侧边栏 模型配置 用户 配额 订单 审核 隔离">
+        <div class="group-head">
+          <h2>5. 独立管理后台 (<code>/admin</code>) 与权限隔离</h2>
+          <span class="badge">已完成 · 双包隔离</span>
+        </div>
+        <ul class="feature-list">
+          <li><strong>物理拆包与折叠侧边导航</strong>：管理后台通过独立 Vite 入口（<code>admin.html</code> → <code>dist-admin/</code>）单独编译，顶部操作收敛为可折叠左侧导航栏，与普通客户工作台完全解耦。</li>
+          <li><strong>版本模型配置中心</strong>：超级管理员独立维护标准版/专业版底层模型、协议、多 Key、Gemini 型号下拉与 Thinking Mode、Token 倍率、备用故障路由及一键连通测试（展示 <code>.env</code> 密钥检测状态，不暴露明文）。</li>
+          <li><strong>用户配额与打板审单</strong>：支持新建/编辑用户、启停账号、切换订阅版本、赠送或重置 Token 配额、钱包充值，以及天博打板订单筛选、审核与物流/ERP 单号回填。</li>
+        </ul>
+        <details class="module-ref">
+          <summary>关联核心文件</summary>
+          <p><code>frontend/admin.html</code> · <code>frontend/vite.admin.config.ts</code> · <code>frontend/src/admin/AdminApp.tsx</code> · <code>frontend/src/admin/AdminConsoleView.tsx</code> · <code>web/server.py</code></p>
+        </details>
+      </section>
+
+      <section class="feature-group" id="sec-security" data-keywords="天博pcb 品牌 安全审计 dist-client 零泄露 sqlite wal s3 venv start.sh docker nginx pytest">
+        <div class="group-head">
+          <h2>6. 品牌焕新、安全审计与工程运维底座</h2>
+          <span class="badge">已完成 · 10/10 测试通过</span>
+        </div>
+        <ul class="feature-list">
+          <li><strong>「Vulcan Studio」品牌与工作台精简</strong>：全站品牌更名为「Vulcan Studio」并清理多余文字前图标；客户侧隐藏所有底层模型与管理接口细节。</li>
+          <li><strong>纯前端发行包零泄露审计</strong>：<code>scripts/build_client_dist.py</code> 构建 <code>dist-client/</code> 并自动校验 4 类红线（Python/DB、Skill/密钥文件、内网地址/API Token、管理后台代码），审计结果 <code>PASSED (0 泄露)</code>。</li>
+          <li><strong>渐进式存储与一键启停运维</strong>：SQLite WAL 零依赖开箱 + 幂等列迁移 + S3 存储抽象层；<code>./start.sh</code> / <code>./stop.sh</code> 使用防冲突端口（<code>15160</code>/<code>18960</code>）并修复 <code>bootstrap_venv.py</code> 防止覆盖 <code>.venv</code> 高版本依赖；同步完善 Docker/Nginx 云端配置。</li>
+          <li><strong>全链路自动化回归测试</strong>：新增 <code>tests/test_turbopcb_platform.py</code>（10 项测试），全面覆盖叠层约束、分级路由与 Gemini 4 Neon XHigh、1B 加权计费、免费打板风控、IR+4 层布线、WSS 桥接、管理后台隔离、维吉尔 HITL 与上下文防爆压缩。</li>
+        </ul>
+        <details class="module-ref">
+          <summary>关联核心文件</summary>
+          <p><code>core/turbopcb_db.py</code> · <code>core/storage_adapter.py</code> · <code>scripts/build_client_dist.py</code> · <code>scripts/bootstrap_venv.py</code> · <code>start.sh</code> · <code>stop.sh</code> · <code>Dockerfile.cloud</code> · <code>docker-compose.cloud.yml</code> · <code>deploy/nginx.conf</code> · <code>tests/test_turbopcb_platform.py</code></p>
+        </details>
+      </section>
+
+      <section class="feature-group" id="sec-summary" data-keywords="速查 表 模块 架构 入口">
+        <div class="group-head">
+          <h2>7. 关键入口与默认配置速查</h2>
+          <span class="badge">当前运行基线</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">能力项</th>
+                <th scope="col">当前默认配置 / 入口</th>
+                <th scope="col">说明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>客户工作台</td>
+                <td><code>http://127.0.0.1:15160</code></td>
+                <td>React 19 + TS + Vite；含维吉尔智能体、计费、天博免费打板视图</td>
+              </tr>
+              <tr>
+                <td>独立管理后台</td>
+                <td><code>http://127.0.0.1:15160/admin</code></td>
+                <td>模型/思考模式配置、用户与配额管理、打板订单审核（独立打包）</td>
+              </tr>
+              <tr>
+                <td>后端 API / WSS</td>
+                <td><code>http://127.0.0.1:18960</code></td>
+                <td>FastAPI + LangGraph SSE + 桌面 EDA 桥接 WSS + 健康检查 <code>/api/health</code></td>
+              </tr>
+              <tr>
+                <td>标准版模型</td>
+                <td><code>Qwen3.8-27B</code>（OpenAI 兼容）</td>
+                <td>内网低延迟直连，已启用 16.5K Token 上下文智能压缩防爆机制</td>
+              </tr>
+              <tr>
+                <td>专业版模型</td>
+                <td><code>gemini-4-neon</code> · <code>xhigh</code>（Gemini 原生）</td>
+                <td>自动读取 <code>.env</code> 中 <code>GEMINI_API_KEY</code>，<code>Qwen3.8-27B</code> 作故障兜底，后台随时可换型号与思考强度</td>
+              </tr>
+              <tr>
+                <td>本机 EDA 驱动</td>
+                <td>嘉立创 EDA 专业版 V4.1.126+</td>
+                <td>支持原生 CLI 新建/打开工程、运行时查文档与脚本执行；无本机端自动回退云端</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <p class="empty-state" id="empty-state" hidden>未匹配到相关条目，请清空搜索词查看完整清单。</p>
+    </main>
+
+    <footer>
+      Vulcan Studio · <code>TurboPCB</code> 分支变更摘要（基于当前工作区实际代码与验证结果自动整理）
+    </footer>
+  </div>
+
+  <script>
+    (() => {
+      const input = document.getElementById('filter-input');
+      const groups = Array.from(document.querySelectorAll('section.feature-group'));
+      const empty = document.getElementById('empty-state');
+      const printBtn = document.getElementById('btn-print');
+
+      if (printBtn) {
+        printBtn.addEventListener('click', () => window.print());
+      }
+
+      if (input) {
+        input.addEventListener('input', () => {
+          const q = input.value.trim().toLowerCase();
+          let visibleCount = 0;
+          for (const sec of groups) {
+            const hay = `${sec.dataset.keywords || ''} ${sec.textContent || ''}`.toLowerCase();
+            const show = !q || hay.includes(q);
+            sec.hidden = !show;
+            if (show) visibleCount += 1;
+          }
+          if (empty) {
+            empty.hidden = visibleCount > 0;
+          }
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

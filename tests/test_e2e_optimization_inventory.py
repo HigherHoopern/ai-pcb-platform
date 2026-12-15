@@ -819,18 +819,24 @@ class TestTier1FeatureCoverage:
         )
 
     def test_f33_static_asset_synchronization_p2_5(self):
-        """[F33] Static asset parity between canonical web/static/ and compiled dist-client/."""
+        """[F33] Compiled client distribution (dist-client/) contains clean Vite React bundle & passing security audit."""
         dist_client_dir = os.path.join(PLATFORM_ROOT, "dist-client")
-        src_static_dir = os.path.join(PLATFORM_ROOT, "web", "static")
+        index_html = os.path.join(dist_client_dir, "index.html")
+        audit_json = os.path.join(dist_client_dir, "CLIENT_BUILD_AUDIT.json")
+        assets_dir = os.path.join(dist_client_dir, "assets")
 
-        core_files = ["app.js", "auth_manager.js", "cloud_bridge.js"]
-        for fname in core_files:
-            src_file = os.path.join(src_static_dir, fname)
-            dist_file = os.path.join(dist_client_dir, "static", fname)
-            if not os.path.exists(dist_file):
-                dist_file = os.path.join(dist_client_dir, fname)
-            
-            assert os.path.exists(dist_file), f"File {fname} missing in dist-client distribution"
+        assert os.path.isfile(index_html), "dist-client/index.html missing"
+        assert os.path.isfile(audit_json), "dist-client/CLIENT_BUILD_AUDIT.json missing"
+        assert os.path.isdir(assets_dir), "dist-client/assets/ missing"
+
+        js_bundles = [fn for fn in os.listdir(assets_dir) if fn.endswith(".js")]
+        css_bundles = [fn for fn in os.listdir(assets_dir) if fn.endswith(".css")]
+        assert js_bundles, "No compiled JS bundle in dist-client/assets/"
+        assert css_bundles, "No compiled CSS bundle in dist-client/assets/"
+
+        with open(audit_json, "r", encoding="utf-8") as f:
+            audit_data = json.load(f)
+        assert (audit_data.get("security_audit") or {}).get("passed") is True
 
 
 # ==============================================================================
@@ -998,8 +1004,8 @@ class TestTier3CrossFeatureCombinations:
         )
 
         # Cleanup
-        ws_a = os.path.join(PLATFORM_ROOT, "workspaces", "users", user_a)
-        ws_b = os.path.join(PLATFORM_ROOT, "workspaces", "users", user_b)
+        ws_a = os.path.join(user_auth.USERS_WORKSPACES_ROOT, user_a)
+        ws_b = os.path.join(user_auth.USERS_WORKSPACES_ROOT, user_b)
         shutil.rmtree(ws_a, ignore_errors=True)
         shutil.rmtree(ws_b, ignore_errors=True)
 
@@ -1042,7 +1048,7 @@ class TestTier4RealWorldScenarios:
         assert bom_resp.status_code == 200
 
         # Cleanup user workspace
-        user_ws = os.path.join(PLATFORM_ROOT, "workspaces", "users", username)
+        user_ws = os.path.join(user_auth.USERS_WORKSPACES_ROOT, username)
         shutil.rmtree(user_ws, ignore_errors=True)
 
     def test_scenario_seed_project_smart_env_alarm_audit_signoff(self, client: TestClient, admin_token: str):

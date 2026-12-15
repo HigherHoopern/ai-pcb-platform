@@ -3,71 +3,264 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================
- * Vulcan Studio v4.0 — Semantic Design Tokens (Light Modern & Deep Slate Dark)
+ * TurboPCB / Vulcan Studio — 5-Palette Semantic Design Tokens
+ * 比例分配: 背景 60–70% / 功能色 20–30% / 强调色 10%
+ * 文字严格三级: 正文 >= 4.5:1，次级与小字 >= 7:1；深色优先 #121212 类深灰抬升卡片层级
  * ============================================================================ */
-:root {
-  color-scheme: light;
 
-  --surface-canvas: #f8fafc;
-  --surface-panel: #ffffff;
-  --surface-subtle: #f1f5f9;
-  --surface-hover: #e2e8f0;
-  --border-hairline: #e2e8f0;
-  --border-strong: #cbd5e1;
+/* Default: 深色科技 (炭黑 #0F0F0F · 石墨灰 #282828 · 酸黄绿 #E1FD09) */
+:root,
+:root[data-palette="dark-tech"] {
+  color-scheme: dark;
 
-  --ink-primary: #0f172a;
-  --ink-secondary: #475569;
-  --ink-muted: #64748b;
+  --surface-canvas: #121212;
+  --surface-panel: #1b1b1b;
+  --surface-subtle: #282828;
+  --surface-hover: #333333;
+  --border-hairline: #2c2c2c;
+  --border-strong: #454545;
 
-  --brand-primary: #0284c7;
-  --brand-primary-hover: #0369a1;
-  --brand-soft: #e0f2fe;
-  --brand-ink: #0369a1;
+  --ink-primary: #f2f3f0;
+  --ink-secondary: #d0d2cc;
+  --ink-muted: #a6aaa0;
 
-  --status-ok-bg: #dcfce7;
-  --status-ok-ink: #15803d;
-  --status-warn-bg: #fef3c7;
-  --status-warn-ink: #b45309;
-  --status-err-bg: #fee2e2;
-  --status-err-ink: #b91c1c;
+  --brand-primary: #e1fd09;
+  --brand-primary-hover: #cff000;
+  --brand-on-primary: #0f0f0f;
+  --brand-soft: rgba(225, 253, 9, 0.14);
+  --brand-ink: #e1fd09;
+  --accent-highlight: #e1fd09;
+  --accent-on-highlight: #0f0f0f;
 
-  --scrollbar-thumb: #cbd5e1;
+  --status-ok-bg: rgba(88, 235, 4, 0.15);
+  --status-ok-ink: #9bf75b;
+  --status-warn-bg: rgba(250, 187, 86, 0.16);
+  --status-warn-ink: #fabb56;
+  --status-err-bg: rgba(244, 63, 94, 0.18);
+  --status-err-ink: #fda4af;
+
+  --scrollbar-thumb: #454545;
   --scrollbar-track: transparent;
-  accent-color: var(--brand-primary);
+  accent-color: #c8e600;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-:root[data-theme="dark"],
-html.dark {
+/* 2. 深色金融 (深蓝灰 #263844 · 冷灰 #A0A1A3 · 亮橙 #F2743A) */
+:root[data-palette="dark-finance"] {
   color-scheme: dark;
 
-  --surface-canvas: #0b1120;
-  --surface-panel: #0f172a;
-  --surface-subtle: #162033;
-  --surface-hover: #1e293b;
-  --border-hairline: #1e293b;
-  --border-strong: #334155;
+  --surface-canvas: #152028;
+  --surface-panel: #1e2d37;
+  --surface-subtle: #263844;
+  --surface-hover: #304655;
+  --border-hairline: #2d4250;
+  --border-strong: #466173;
 
-  --ink-primary: #f1f5f9;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #94a3b8;
+  --ink-primary: #f1f3f5;
+  --ink-secondary: #cfd4d8;
+  --ink-muted: #b8bbbe;
 
-  --brand-primary: #0ea5e9;
-  --brand-primary-hover: #38bdf8;
-  --brand-soft: rgba(14, 165, 233, 0.16);
-  --brand-ink: #38bdf8;
+  --brand-primary: #f2743a;
+  --brand-primary-hover: #ff8852;
+  --brand-on-primary: #0e0b09;
+  --brand-soft: rgba(242, 116, 58, 0.18);
+  --brand-ink: #ff9c6e;
+  --accent-highlight: #f2743a;
+  --accent-on-highlight: #0e0b09;
 
   --status-ok-bg: rgba(16, 185, 129, 0.16);
-  --status-ok-ink: #34d399;
-  --status-warn-bg: rgba(245, 158, 11, 0.16);
-  --status-warn-ink: #fbbf24;
-  --status-err-bg: rgba(244, 63, 94, 0.16);
-  --status-err-ink: #fb7185;
+  --status-ok-ink: #4ade80;
+  --status-warn-bg: rgba(242, 116, 58, 0.18);
+  --status-warn-ink: #ff9c6e;
+  --status-err-bg: rgba(244, 63, 94, 0.18);
+  --status-err-ink: #fda4af;
 
-  --scrollbar-thumb: #334155;
+  --scrollbar-thumb: #466173;
   --scrollbar-track: transparent;
-  accent-color: var(--brand-primary);
+  accent-color: #f2743a;
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* 3. 深色医疗 (墨绿 #062320 · 银灰 #B4B9B4 · 酸绿 #58EB04) */
+:root[data-palette="dark-medical"] {
+  color-scheme: dark;
+
+  --surface-canvas: #062320;
+  --surface-panel: #0c2f2b;
+  --surface-subtle: #143d38;
+  --surface-hover: #1d4e48;
+  --border-hairline: #1a4741;
+  --border-strong: #2e665e;
+
+  --ink-primary: #eef3ee;
+  --ink-secondary: #ccd4cc;
+  --ink-muted: #b4b9b4;
+
+  --brand-primary: #58eb04;
+  --brand-primary-hover: #6ef71d;
+  --brand-on-primary: #062320;
+  --brand-soft: rgba(88, 235, 4, 0.15);
+  --brand-ink: #72f725;
+  --accent-highlight: #58eb04;
+  --accent-on-highlight: #062320;
+
+  --status-ok-bg: rgba(88, 235, 4, 0.16);
+  --status-ok-ink: #72f725;
+  --status-warn-bg: rgba(250, 187, 86, 0.16);
+  --status-warn-ink: #fcd34d;
+  --status-err-bg: rgba(244, 63, 94, 0.18);
+  --status-err-ink: #fda4af;
+
+  --scrollbar-thumb: #2e665e;
+  --scrollbar-track: transparent;
+  accent-color: #58eb04;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* 4. 浅色商务 (雾白 #F2F7F8 · 银灰 #DBE1E4 · 琥珀橙 #FABB56) */
+:root[data-palette="light-business"] {
+  color-scheme: light;
+
+  --surface-canvas: #f2f7f8;
+  --surface-panel: #ffffff;
+  --surface-subtle: #dbe1e4;
+  --surface-hover: #cdd5d9;
+  --border-hairline: #d3dbe0;
+  --border-strong: #adb9c0;
+
+  --ink-primary: #152026;
+  --ink-secondary: #31424c;
+  --ink-muted: #43545e;
+
+  --brand-primary: #fabb56;
+  --brand-primary-hover: #f3a934;
+  --brand-on-primary: #1f1606;
+  --brand-soft: rgba(250, 187, 86, 0.28);
+  --brand-ink: #854d00;
+  --accent-highlight: #fabb56;
+  --accent-on-highlight: #1f1606;
+
+  --status-ok-bg: #dcfce7;
+  --status-ok-ink: #14532d;
+  --status-warn-bg: #fef3c7;
+  --status-warn-ink: #854d00;
+  --status-err-bg: #fee2e2;
+  --status-err-ink: #991b1b;
+
+  --scrollbar-thumb: #9aa7ae;
+  --scrollbar-track: transparent;
+  /* Safari light-mode checkboxes preserve white checkmarks; use high-contrast amber for native controls */
+  accent-color: #b46900;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* 5. 浅色清爽 (冰白 #F0F1F6 · 灰蓝 #C2CADD · 柠檬黄 #FDF4A5) */
+:root[data-palette="light-fresh"] {
+  color-scheme: light;
+
+  --surface-canvas: #f0f1f6;
+  --surface-panel: #ffffff;
+  --surface-subtle: #e2e6f2;
+  --surface-hover: #d3daeb;
+  --border-hairline: #c2cadd;
+  --border-strong: #96a4c2;
+
+  --ink-primary: #161c2d;
+  --ink-secondary: #2f3a54;
+  --ink-muted: #45506b;
+
+  --brand-primary: #35518a;
+  --brand-primary-hover: #284070;
+  --brand-on-primary: #ffffff;
+  --brand-soft: #fdf4a5;
+  --brand-ink: #243866;
+  --accent-highlight: #fdf4a5;
+  --accent-on-highlight: #1e1c07;
+
+  --status-ok-bg: #dcfce7;
+  --status-ok-ink: #14532d;
+  --status-warn-bg: #fdf4a5;
+  --status-warn-ink: #5c4800;
+  --status-err-bg: #fee2e2;
+  --status-err-ink: #991b1b;
+
+  --scrollbar-thumb: #8d9ab8;
+  --scrollbar-track: transparent;
+  accent-color: #35518a;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+/* Ensure all primary accent buttons across views keep WCAG >= 4.5:1 foreground contrast on bright neon/amber accents */
+.bg-\[var\(--brand-primary\)\].text-white,
+.bg-\[var\(--brand-primary\)\] {
+  color: var(--brand-on-primary);
+}
+
+/* Preserve exact swatch colors in Windows Forced Colors Mode only for color picker dots */
+.palette-swatch {
+  forced-color-adjust: none;
+}
+
+@media (forced-colors: active) {
+  .sidebar-popover-panel,
+  [role="toolbar"] button[aria-pressed="true"] {
+    border: 1px solid CanvasText;
+    outline: 1px solid transparent;
+  }
+}
+
+/* Viewport-aware sidebar popover (modern-web-guidance: viewport-aware-dropdowns)
+ * Gate inset:auto / margin:0 behind @supports so non-anchor browsers don't strand the popover at (0,0). */
+.sidebar-popover-panel {
+  border: 1px solid var(--border-strong);
+  border-radius: 0.75rem;
+  background-color: var(--surface-panel);
+  color: var(--ink-primary);
+  box-shadow: 0 18px 44px -14px rgba(0, 0, 0, 0.45);
+  padding: 0.375rem;
+  min-width: 224px;
+  max-width: min(268px, calc(100vw - 1.5rem));
+  overflow: visible;
+}
+
+@supports (position-area: block-start) {
+  .sidebar-popover-panel[data-placement="above"] {
+    inset: auto;
+    margin: 0;
+    margin-block-end: 0.375rem;
+    position-area: block-start span-inline-end;
+    position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  }
+
+  .sidebar-popover-panel[data-placement="side"] {
+    inset: auto;
+    margin: 0;
+    margin-inline-start: 0.5rem;
+    position-area: inline-end span-block-start;
+    position-try-fallbacks: flip-inline, flip-block, flip-inline flip-block;
+  }
+}
+
+@supports not (position-area: block-start) {
+  .sidebar-popover-panel[data-fallback-pos="true"] {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-popover-panel {
+    opacity: 0;
+    transition: opacity 0.14s ease, display 0.14s ease, overlay 0.14s ease;
+    transition-behavior: allow-discrete;
+  }
+  .sidebar-popover-panel:is(:popover-open, .\:popover-open) {
+    opacity: 1;
+    @starting-style {
+      opacity: 0;
+    }
+  }
 }
 
 html,
@@ -266,6 +459,8 @@ textarea:focus-visible {
 .pcb-svg-stage svg {
   width: 100%;
   height: 100%;
+  max-width: 100%;
+  max-height: 100%;
   display: block;
   user-select: none;
 }
@@ -274,4 +469,133 @@ textarea:focus-visible {
   filter: drop-shadow(0 0 6px #0ea5e9) drop-shadow(0 0 12px #38bdf8);
   stroke: #0ea5e9 !important;
   stroke-width: 2.5px !important;
+}
+
+/* Virgil Copilot Markdown & smooth streaming cursor (modern-web-guidance: motion) */
+@keyframes virgil-cursor-blink {
+  0%, 45% {
+    opacity: 1;
+  }
+  55%, 100% {
+    opacity: 0.15;
+  }
+}
+
+.virgil-stream-cursor {
+  display: inline-block;
+  width: 0.42em;
+  height: 1.05em;
+  margin-inline-start: 2px;
+  vertical-align: -0.15em;
+  border-radius: 1px;
+  background-color: var(--brand-primary);
+  @media (prefers-reduced-motion: no-preference) {
+    animation: virgil-cursor-blink 1s ease-in-out infinite;
+  }
+}
+
+.virgil-md > :first-child {
+  margin-top: 0;
+}
+
+.virgil-md > :last-child {
+  margin-bottom: 0;
+}
+
+/* EDA Engine Segmented Switcher (modern-web-guidance: toolbar)
+ * Active styling is derived directly from [aria-pressed="true"] so visual and accessible state never diverge. */
+.eda-engine-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 0.5rem;
+  background-color: var(--surface-subtle);
+  border: 1px solid var(--border-hairline);
+}
+
+.eda-engine-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  min-inline-size: 52px;
+  min-block-size: 26px;
+  padding: 0 0.6rem;
+  border-radius: 0.375rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.eda-engine-group--compact .eda-engine-btn {
+  min-inline-size: 46px;
+  min-block-size: 24px;
+  padding: 0 0.5rem;
+  font-size: 11px;
+}
+
+.eda-engine-btn:hover:not(:disabled):not([aria-pressed="true"]) {
+  color: var(--ink-primary);
+}
+
+.eda-engine-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.eda-engine-btn[aria-pressed="true"] {
+  background-color: var(--brand-primary);
+  color: var(--brand-on-primary);
+  border-color: var(--brand-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+}
+
+.eda-engine-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--ink-muted);
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.eda-engine-dot--ready {
+  background-color: #22c55e;
+  opacity: 1;
+}
+
+.eda-engine-btn[aria-pressed="true"] .eda-engine-dot--ready {
+  background-color: var(--brand-on-primary);
+  opacity: 0.85;
+}
+
+@media (forced-colors: active) {
+  .eda-engine-group {
+    border: 1px solid ButtonBorder;
+  }
+  .eda-engine-btn[aria-pressed="true"] {
+    background-color: Highlight;
+    color: HighlightText;
+    border-color: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+/* Native <dialog> modal scroll containment (modern-web-guidance: dialog) */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(9, 14, 26, 0.62);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
 }

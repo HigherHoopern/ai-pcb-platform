@@ -1,0 +1,311 @@
+{
+  "meta": {
+    "kb_id": "vulcan_enterprise_schematic_spec_v1",
+    "title": "企业级电子原理图绘制、电气完整性与工业降额标准知识库",
+    "version": "1.0.0",
+    "standards_referenced": [
+      "IEC 60617 / GB/T 4728《电气简图用图形符号》",
+      "IEC 61082 / GB/T 6988《电气技术用文件的编制》",
+      "IEEE Std 315 / ANSI Y32.2 Graphic Symbols for Electrical and Electronics Diagrams",
+      "IPC-2612 Sectional Requirements for Electronic Diagramming Documentation",
+      "KiCad Library Convention (KLC) & EasyEDA Pro Hierarchical Design Guidelines",
+      "一线硬件大厂（华为 / TI / ADI）原理图评审与器件降额 Checklist"
+    ],
+    "total_cards": 12,
+    "p0_cards": 8,
+    "p1_cards": 4,
+    "compiled_at": "2026-12-10"
+  },
+  "parametric_derating": {
+    "mlcc_voltage_derating_min_ratio_p0": 1.25,
+    "mlcc_voltage_derating_recommended_ratio": 1.5,
+    "mlcc_high_voltage_rail_ratio": 2.0,
+    "forbidden_power_dielectrics": ["Y5V", "Z5U"],
+    "preferred_power_dielectrics": ["X7R", "X5R", "C0G", "NP0"],
+    "resistor_power_derating_max_ratio": 0.5,
+    "resistor_package_max_watts": {
+      "0201": 0.05,
+      "0402": 0.0625,
+      "0603": 0.10,
+      "0805": 0.125,
+      "1206": 0.25,
+      "1210": 0.50,
+      "2010": 0.75,
+      "2512": 1.00
+    },
+    "inductor_current_headroom_ratio": 1.30,
+    "semiconductor_vds_vbr_max_operating_ratio": 0.75,
+    "max_components_per_a4_sheet": 45,
+    "standard_designator_prefixes": [
+      "R", "RN", "RG", "RS", "RV", "RT", "NTC", "PTC",
+      "C", "EC", "CS", "CB",
+      "L", "FB", "T",
+      "D", "Z", "TVS", "ESD", "LED",
+      "Q", "U", "IC",
+      "J", "P", "CN", "CON", "USB", "JP",
+      "Y", "X",
+      "F", "FUSE",
+      "SW", "KEY", "BTN", "K",
+      "TP", "H", "MH", "M", "FID", "MK", "ANT", "B", "BAT", "BT", "NT", "SPK", "MIC", "BZ"
+    ],
+    "forbidden_vague_packages": ["SMD", "插件", "DIP", "TH", "UNKNOWN", "TBD", "DEFAULT", "NONE"]
+  },
+  "cards": [
+    {
+      "id": "SCH-STD-01",
+      "code": "SCH-STD-01",
+      "chapter_no": 101,
+      "section": "图面架构与分图规范",
+      "title": "模块化/层次化架构分图与 A4 图幅边界规范 (GB/T 6988 / IEC 61082)",
+      "severity": "P0",
+      "stages": ["spec", "schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on"],
+      "auto_check_ids": ["SCH-P0-02", "SCH-P1-01"],
+      "enabled": true,
+      "summary": "复杂板（>28 颗器件）必须按功能模块清晰拆页并赋予自解释中文页名；单页器件严格落在图框安全区内，严禁压占右下角标题栏或越出图框。",
+      "dos": [
+        "按系统功能域拆分图页并命名（如 `01_输入防护与快充功率级`、`02_电池保护与计量`、`03_主控MCU与人机交互`），单张 A4 图页建议控制在 15~42 颗器件以内。",
+        "所有元器件符号、引脚网络标签与批注文本必须 100% 位于图框内框以内，且严格避开右下角标题栏禁区。",
+        "多芯片大型板宜在首段或批注中明确系统电源树（Power Tree）与总线互联关系。"
+      ],
+      "donts": [
+        "严禁把上百颗器件拥挤堆叠在同一张原理图上，或出现 `OBJECTOUTSIDESHEET` / 压占标题栏重叠。",
+        "严禁毫无逻辑地把同一芯片的紧耦合去耦/反馈阻容胡乱拆散到无关图页。"
+      ]
+    },
+    {
+      "id": "SCH-STD-02",
+      "code": "SCH-STD-02",
+      "chapter_no": 102,
+      "section": "图形符号与流向规范",
+      "title": "标准图形符号、「左进右出/上正下地」流向与禁十字交叉节点铁律 (GB/T 4728 / IEC 60617)",
+      "severity": "P0",
+      "stages": ["schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on"],
+      "auto_check_ids": ["SCH-P0-03"],
+      "enabled": true,
+      "summary": "必须采用国标/IEC 标准元器件图形符号；图面布局遵循「信号流左进右出、电源流上正下地」；严禁四线十字交叉电气连通，必须错开为双 T 型连接点。",
+      "dos": [
+        "遵循「信号流向从左向右（输入接口在左 → 核心处理居中 → 输出外设在右）、电源流向上正（VCC/VDD 朝上）下地（GND 符号朝下）」的工程识图习惯。",
+        "两条正交导线若需要电气连通，必须错开绘制为两个「T 型」三线交汇点并打上实心连接圆点（Junction Dot）。",
+        "两条正交导线直接十字跨越仅代表空间交叉、电气不相连，跨越处严禁放置连接圆点。"
+      ],
+      "donts": [
+        "严禁绘制「四线十字交叉连接点（4-Way Cross Junction）」，杜绝图纸缩放或打印时误判短路/断路。",
+        "严禁把 GND 接地符号倒置朝上，或随意自创非标元器件符号。"
+      ]
+    },
+    {
+      "id": "SCH-STD-03",
+      "code": "SCH-STD-03",
+      "chapter_no": 103,
+      "section": "命名与位号规范",
+      "title": "标准位号前缀与自解释网络命名规范 (GB/T 6988 / KLC)",
+      "severity": "P0",
+      "stages": ["spec", "schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on"],
+      "auto_check_ids": ["R17", "SCH-P1-02"],
+      "enabled": true,
+      "summary": "元器件必须使用国标字母位号前缀；关键信号、电源与低有效/差分网络必须采用自解释规范命名，严禁隐式跨页暗连。",
+      "dos": [
+        "严格使用标准位号前缀：电阻 `R`、电容 `C/EC`、电感 `L`、磁珠 `FB`、二极管 `D`、防护管 `TVS/ESD/D`、晶体管/MOS `Q`、集成电路 `U`、连接器 `J/P/CN`、晶振 `Y/X`、保险丝 `F`、按键 `SW/KEY`、测试点 `TP`。",
+        "低电平有效信号统一带 `_N` 或 `#` 后缀（如 `SPI_CS_N`、`MCU_RST_N`、`INT_N`）；差分对统一带 `_P/_N` 或 `DP/DM`（如 `USB_DP/USB_DM`、`CAN_H/CAN_L`）。",
+        "电源轨命名直接体现电压值与功能域（如 `VBUS_20V`、`VBAT_4S`、`VCC_3V3_MCU`、`VDD_1V8`）。"
+      ],
+      "donts": [
+        "严禁对跨芯片核心业务信号保留无意义的自动流水网名（如 `Net-(U1-Pad5)`），也严禁大小写混用导致同名误短接或漏接。",
+        "严禁依赖隐藏电源引脚（Hidden Power Pins）暗连供电轨。"
+      ]
+    },
+    {
+      "id": "SCH-STD-04",
+      "code": "SCH-STD-04",
+      "chapter_no": 104,
+      "section": "符号封装与物料契约",
+      "title": "Datasheet 引脚 100% 强契约、规范物理封装与立创基础库绑定 (IPC-2612)",
+      "severity": "P0",
+      "stages": ["spec", "schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on"],
+      "auto_check_ids": ["R01", "R09", "R10", "R17"],
+      "enabled": true,
+      "summary": "符号引脚号/引脚名必须 100% 核对芯片手册封装表；原理图阶段必须锁死精确物理封装与可采购立创 C 编号，严禁模糊封装名。",
+      "dos": [
+        "逐脚核对 Datasheet 封装引脚表与底部散热焊盘（`EPAD`），特别确认 SOT-23 / PDFN3333 / DFN5x6 MOSFET 的 G/D/S 焊盘号及连接器线序。",
+        "每颗器件必须填写精确物理封装名（如 `0603`、`0805`、`2512`、`SOT-23-5`、`QFN-32-4x4`、`PDFN3333`、`TYPE-C-16P`）并绑定真实立创 `Cxxxxxx` 料号。",
+        "常规贴片阻容、通用 LDO/ESD/二三极管优先选用嘉立创 SMT `Basic` 基础库（目标占比 ≥ 65%），免除扩展库换料费。"
+      ],
+      "donts": [
+        "严禁在 `package` 字段填写 `SMD`、`插件`、`DIP`、`UNKNOWN` 等无法落板的模糊占位词。",
+        "严禁不查手册凭记忆编写多引脚 IC 的引脚映射。"
+      ]
+    },
+    {
+      "id": "SCH-STD-05",
+      "code": "SCH-STD-05",
+      "chapter_no": 105,
+      "section": "电源树与工业级降额",
+      "title": "电源完整性、上下电时序与元器件工业级降额铁律 (Derating Standard)",
+      "severity": "P0",
+      "stages": ["spec", "schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on", "dcdc", "ldo", "pmu", "type_c"],
+      "auto_check_ids": ["R02", "R18"],
+      "enabled": true,
+      "summary": "电容耐压 ≥ 1.5~2 倍工作电压、电阻功耗 ≤ 50% 额定功率、电感饱和电流留 ≥ 30% 裕量、高压域严禁直连低压 MCU 引脚。",
+      "dos": [
+        "MLCC 陶瓷电容额定电压 ≥ 1.5×~2.0× 轨最高电压（如 5V 轨选 ≥10V/16V，12V 轨选 ≥25V，20V VBUS 轨选 ≥35V/50V），介质优选 `X7R/X5R/C0G`。",
+        "贴片电阻长期实际功率 $P = U^2/R$ 或 $I^2 R$ 必须 ≤ 50% 封装额定功率（0603 额定 0.1W 则实际 ≤0.05W；大电流采样检流电阻须核算功耗选 1206/2512 合金电阻）。",
+        "功率电感饱和电流 $I_{sat}$ 与温升电流 $I_{rms}$ 须 ≥ 1.3× 峰值电感电流；MOSFET / 肖特基 / TVS 额定耐压留足 ≥25%~30% 尖峰裕量。",
+        "高压轨（>5V）接入 3.3V MCU ADC/检测脚前，必须经高阻分压网络（含下分压对地电阻）或电平转换隔离。"
+      ],
+      "donts": [
+        "严禁在 20V PD 快充轨或 4S 电池轨挂载 16V/10V 低耐压电容，严禁在电源滤波/退耦中使用 `Y5V` 介质电容。",
+        "严禁将小阻值 0402/0603 电阻直接跨接在 12V/20V 高压轨与 GND 之间导致过功率烧毁。"
+      ]
+    },
+    {
+      "id": "SCH-STD-06",
+      "code": "SCH-STD-06",
+      "chapter_no": 106,
+      "section": "退耦与地平面汇接",
+      "title": "多引脚芯片就近高频去耦与异名地域 (AGND/DGND/PGND) 单点汇接规范",
+      "severity": "P0",
+      "stages": ["schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on", "dcdc", "audio", "amp"],
+      "auto_check_ids": ["R03", "R17"],
+      "enabled": true,
+      "summary": "每颗 IC 供电引脚旁必须配置对地高频去耦电容；若原理图区分 AGND/DGND/PGND，必须通过 0Ω 电阻/磁珠/公共参考点实现确定性单点汇接，严禁地网悬空。",
+      "dos": [
+        "每颗 ≥8 引脚 IC 的每个 `VCC/VDD` 供电轨旁配置 `100nF` 高频去耦电容 + 局部 `4.7uF/10uF` 储能电容。",
+        "当区分功率地 `PGND`、模拟采样地 `AGND` 与数字地 `DGND/GND` 时（非光耦电气隔离场景），必须在原理图上显式放置 `0Ω` 桥接电阻、磁珠或芯片内部汇接点完成单点连通。"
+      ],
+      "donts": [
+        "严禁定义了独立的 `AGND` 或 `PGND` 网络却与主 `GND` 之间没有任何电气回流汇接路径（导致落板后两个地平面完全断路）。",
+        "严禁出现仅连接 1 个引脚的单端悬空业务网络（Single-Pin Net）。"
+      ]
+    },
+    {
+      "id": "SCH-STD-07",
+      "code": "SCH-STD-07",
+      "chapter_no": 107,
+      "section": "确定性偏置与防悬空",
+      "title": "复位/启动/使能确定性偏置、开漏总线上拉与未用引脚 NC 规范",
+      "severity": "P0",
+      "stages": ["schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on", "reset", "flash"],
+      "auto_check_ids": ["R05", "R07", "R08", "R16"],
+      "enabled": true,
+      "summary": "NRST/BOOT0/EN/WP#/HOLD# 必须配置确定性上下拉与滤波；I2C/开漏中断必须配显式上拉；LED 必须串限流电阻；空脚显式打 NC 标记。",
+      "dos": [
+        "MCU 复位脚 `NRST/RESETn` 配置 `10kΩ` 上拉（或芯片内置上拉）+ `100nF` 对地 RC 滤波电容；`BOOT0` 与电源芯片 `EN` 配置明确上下拉电阻。",
+        "`I2C (SDA/SCL)`、开漏中断 `INT_N/FAULT_N` 配置 `2.2kΩ~10kΩ` 显式上拉电阻至逻辑电源轨；SPI Flash 的 `WP#` 与 `HOLD#` 接上拉防误锁死。",
+        "发光二极管 `LED` 必须串联 `1kΩ~2.2kΩ` 限流电阻；功率 MOS 栅极严禁浮空；未用芯片引脚显式标记 `NC`。"
+      ],
+      "donts": [
+        "严禁将 `I2C` 开漏总线不接上拉直接点对点裸连，或将 `LED` 直接跨接在电源与地之间。"
+      ]
+    },
+    {
+      "id": "SCH-STD-08",
+      "code": "SCH-STD-08",
+      "chapter_no": 108,
+      "section": "接口防护与热插拔安全",
+      "title": "外露端口 EMC/ESD 物理顺序绘制与 Type-C CC 独立配置规范",
+      "severity": "P0",
+      "stages": ["schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on", "usb", "type_c", "rs232_can_485", "ethernet", "hdmi"],
+      "auto_check_ids": ["R06"],
+      "enabled": true,
+      "summary": "外露接口必须按「连接器 → 熔断/限流 → TVS/ESD → 滤波/共模 → 芯片」真实物理泄放顺序绘制；Type-C 的 CC1/CC2 严禁短接。",
+      "dos": [
+        "USB Type-C 受电口（Sink）必须在 `CC1 (A5)` 与 `CC2 (B5)` 分别独立连接各自的 `5.1kΩ` 下拉电阻至 GND（或独立接入 PD 协议芯片 CC1/CC2 脚）。",
+        "所有外露电源与信号端口就近配置浪涌/静电防护（VBUS 配对应耐压 TVS 管，USB `D+/D-` / 按键 / 通信线配低容值 ESD 二极管阵列）。",
+        "在原理图上按真实电流进入板边的先后顺序从左向右画出防护链，直接引导下游 PCB 摆件顺序。"
+      ],
+      "donts": [
+        "严禁将 Type-C 的 `CC1` 与 `CC2` 短接共用单颗 5.1kΩ 电阻（会导致带 E-Marker 线缆的 PD 充电器拒绝供电）。"
+      ]
+    },
+    {
+      "id": "SCH-STD-09",
+      "code": "SCH-STD-09",
+      "chapter_no": 109,
+      "section": "功率开关热与EMI前置",
+      "title": "开关电源功率级紧凑封装、栅极阻尼电阻 R_G、SW Snubber 与开尔文采样规范",
+      "severity": "P1",
+      "stages": ["spec", "schematic", "schematic_ir", "critic"],
+      "feature_tags": ["dcdc", "type_c", "pmu"],
+      "auto_check_ids": ["R11", "R12"],
+      "enabled": true,
+      "summary": "紧凑板优先 PDFN3333 / 双管合封；Buck 开关管栅极串联 0~4.7Ω 阻尼电阻，SW 节点预留 RC Snubber，检流电阻采用独立 CSP/CSN 开尔文差分网络。",
+      "dos": [
+        "每颗 Buck / Buck-Boost 功率 NMOS 栅极前串联 `0Ω~4.7Ω` 阻尼电阻 $R_G$，并在功率 `SW` 开关节点对 `PGND` 预留 RC Snubber 吸收位（如 `2.2Ω + 1nF/50V`）。",
+        "毫欧级电流采样电阻两端必须引出独立的 `CSP / CSN` 差分网络直连芯片采样引脚（不可直接拿大电流功率主网名代替采样负端）。",
+        "紧凑便携板端口路径管与 ≤100W 开关管优先选用低 $R_{DS(on)}$ 的 `PDFN3333 (3.3×3.3mm)` 或双管合封。"
+      ],
+      "donts": [
+        "严禁大功率开关管栅极无串联阻尼电阻长线直驱，或在紧凑板上全盘堆叠十几颗 5×6mm 大封装。"
+      ]
+    },
+    {
+      "id": "SCH-STD-10",
+      "code": "SCH-STD-10",
+      "chapter_no": 110,
+      "section": "时钟与高速差分完整性",
+      "title": "晶振匹配电容、高速差分对配对与工业总线端接及隔离屏障规范",
+      "severity": "P1",
+      "stages": ["schematic", "schematic_ir", "critic"],
+      "feature_tags": ["clock", "usb", "ethernet", "rs232_can_485", "optocoupler", "hdmi", "mipi"],
+      "auto_check_ids": ["R13", "R14", "R15", "R16"],
+      "enabled": true,
+      "summary": "无源晶振须配成对 C0G/NP0 负载电容；差分信号成对闭合；CAN/RS485 配 120Ω 终端电阻；光耦/隔离器原副边严禁共网短接。",
+      "dos": [
+        "无源晶振（Y*/X*）两端分别配置匹配负载电容（12pF~22pF C0G/NP0）接 GND，有源晶振电源脚串磁珠/小电阻加 100nF 退耦。",
+        "USB/HDMI/MIPI/网口/CAN/RS485 差分信号成对出现并闭合；CAN/RS485 收发器总线端跨接 `120Ω` 终端匹配电阻（可标 DNP 按节点位置选贴）。",
+        "光耦/数字隔离器原边与副边必须使用完全独立的电源与隔离地（如 `GND` vs `GND_ISO`）。"
+      ],
+      "donts": [
+        "严禁光耦原副边共用同一 GND 网络破坏隔离耐压，或差分对单边漏画互补信号。"
+      ]
+    },
+    {
+      "id": "SCH-STD-11",
+      "code": "SCH-STD-11",
+      "chapter_no": 111,
+      "section": "可测试性设计 (DFT)",
+      "title": "烧录调试接口引出与关键电源/信号测试点 (Test Points) 预留规范",
+      "severity": "P1",
+      "stages": ["spec", "schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on", "reset"],
+      "auto_check_ids": ["R19"],
+      "enabled": true,
+      "summary": "含 MCU 的单板必须将 SWD/JTAG/UART 烧录调试线引出至连接器或测试焊盘；主电源轨、GND 与核心通信总线应预留测试点 TP。",
+      "dos": [
+        "含 MCU 单板必须在原理图上放置标准烧录调试接口（如 4Pin SWD `3V3/SWDIO/SWCLK/GND` 排针或测试焊盘组），确保回板可烧录与 pyOCD 在线调试。",
+        "关键供电轨（VIN、VBUS、VBAT、3V3、5V）、参考地 `GND` 及关键 I2C/SPI/PWM/故障信号建议放置测试点 `TP*`。"
+      ],
+      "donts": [
+        "严禁将 MCU 烧录引脚悬空封闭在芯片内部不引出任何排针或测试点，导致贴片回板后无法刷写固件。"
+      ]
+    },
+    {
+      "id": "SCH-STD-12",
+      "code": "SCH-STD-12",
+      "chapter_no": 112,
+      "section": "图面 Layout 指令与锁图门禁",
+      "title": "面向 PCB 版图的图面工程约束批注 (Layout Directives) 与 ERC 零错误锁图门禁",
+      "severity": "P1",
+      "stages": ["schematic", "schematic_ir", "critic"],
+      "feature_tags": ["always_on", "dcdc", "impedance"],
+      "auto_check_ids": ["R20", "SCH-P0-01", "SCH-P1-03"],
+      "enabled": true,
+      "summary": "原理图必须向下游 PCB 显式传递载流线宽、受控阻抗、最小高频热回路与开尔文采样批注；进入 PCB 布局布线前必须通过原生 ERC=0 Error 与人工审阅锁图。",
+      "dos": [
+        "在原理图 IR (`layout_directives`) 与图面批注中明确标注：大电流路径额定/峰值电流与铜宽要求、90Ω/100Ω 差分阻抗对、Buck 高频热回路紧凑要求、检流电阻 Kelvin 差分走线及 NTC 贴温位置。",
+        "严格执行「先确认原理图、再画 PCB 版图」分步门禁：原理图落盘后必须通过原生 `ERC = 0 Error` + 确定性 Linter `0 P0` + 原理图规范审计 `0 P0`，并由用户审阅确认锁定后再启动 Stage B PCB 布局布线。"
+      ],
+      "donts": [
+        "严禁带着 ERC 报错或未向用户确认锁定的原理图强行进入 PCB 布局布线。"
+      ]
+    }
+  ]
+}

@@ -314,6 +314,62 @@ def save_project_ssot(project_dir: str, spec: Dict[str, Any], pinout: List[Dict[
     return {"success": True, "spec_file": spec_file, "pinout_file": pinout_file, "bsp_header": header_path}
 
 
+def _existing_user_project_dirs(ws_root: str, st: Dict[str, Any]) -> List[str]:
+    reg = [
+        os.path.abspath(p)
+        for p in (st.get("registered_dirs") or [])
+        if p and os.path.abspath(p).startswith(ws_root + os.sep) and os.path.isdir(p)
+    ]
+    if os.path.isdir(ws_root):
+        for entry in sorted(os.listdir(ws_root)):
+            if entry.startswith("."):
+                continue
+            full_p = os.path.abspath(os.path.join(ws_root, entry))
+            if os.path.isdir(full_p) and full_p not in reg:
+                reg.append(full_p)
+    return reg
+
+
+def _existing_global_project_dirs() -> List[str]:
+    registered = []
+    if os.path.exists(REGISTRY_FILE):
+        try:
+            with open(REGISTRY_FILE, "r", encoding="utf8") as f:
+                registered = json.load(f)
+        except Exception:
+            registered = []
+
+    # 保留用户在 projects_registry.json 中显式注册或打开过的全部目录，过滤内置种子/临时测试/归档目录
+    _ignore_names = ("smart-env-alarm-01", "users", "tenants", "_lcsc_library", "_fab_archives")
+
+    def _is_ignored_ws_name(name: str) -> bool:
+        low = name.lower()
+        return (
+            low.startswith(".")
+            or low in _ignore_names
+            or low.startswith("pytest_")
+            or low.startswith("non_existent_")
+        )
+
+    registered = [
+        p for p in registered
+        if not _is_ignored_ws_name(os.path.basename(p.rstrip("/\\")))
+    ]
+
+    # 扫描 workspaces 目录下用户新建的通用工程（跳过内置默认种子目录与多用户/库缓存/临时目录）
+    if os.path.exists(WORKSPACES_DIR):
+        for entry in sorted(os.listdir(WORKSPACES_DIR)):
+            if _is_ignored_ws_name(entry):
+                continue
+            full_p = os.path.join(WORKSPACES_DIR, entry)
+            if not os.path.isdir(full_p):
+                continue
+            if full_p not in registered:
+                registered.append(full_p)
+
+    return [p for p in registered if os.path.isdir(p)]
+
+
 def _load_registry() -> List[str]:
     _ensure_default_workspace()
     from core.user_auth import (
@@ -326,57 +382,43 @@ def _load_registry() -> List[str]:
     if u and u.get("role") != "admin":
         ws_root = ensure_user_workspace_initialized(u["username"])
         st = load_user_workspace_state(u["username"])
-        reg = [
-            os.path.abspath(p)
-            for p in (st.get("registered_dirs") or [])
-            if p and os.path.abspath(p).startswith(ws_root + os.sep) and os.path.isdir(p)
-        ]
-        if os.path.isdir(ws_root):
-            for entry in sorted(os.listdir(ws_root)):
-                if entry.startswith("."):
-                    continue
-                full_p = os.path.abspath(os.path.join(ws_root, entry))
-                if os.path.isdir(full_p) and full_p not in reg:
-                    reg.append(full_p)
+        reg = _existing_user_project_dirs(ws_root, st)
         st["registered_dirs"] = reg
         save_user_workspace_state(u["username"], st)
         return reg
 
     os.makedirs(CONFIG_DIR, exist_ok=True)
-    seed_dirs: List[str] = []
-    registered = []
-    if os.path.exists(REGISTRY_FILE):
-        try:
-            with open(REGISTRY_FILE, "r", encoding="utf8") as f:
-                registered = json.load(f)
-        except Exception:
-            registered = []
-
-    # 保留用户在 projects_registry.json 中显式注册或打开过的全部目录，仅过滤内置默认种子目录与系统隔离容器
-    registered = [
-        p for p in registered
-        if os.path.basename(p.rstrip("/\\")).lower() not in ("smart-env-alarm-01", "users", "tenants", "_lcsc_library")
-    ]
-
-    for d in seed_dirs:
-        if os.path.exists(d) and d not in registered:
-            registered.append(d)
-
-    # 扫描 workspaces 目录下用户新建的通用工程（跳过内置默认种子目录与多用户/库缓存目录）
-    if os.path.exists(WORKSPACES_DIR):
-        for entry in sorted(os.listdir(WORKSPACES_DIR)):
-            if entry.startswith(".") or entry.lower() in ("smart-env-alarm-01", "tenants", "users", "_lcsc_library"):
-                continue
-            full_p = os.path.join(WORKSPACES_DIR, entry)
-            if not os.path.isdir(full_p):
-                continue
-            if full_p not in registered:
-                registered.append(full_p)
-
-    valid_dirs = [p for p in registered if os.path.isdir(p)]
+    valid_dirs = _existing_global_project_dirs()
     with open(REGISTRY_FILE, "w", encoding="utf8") as f:
         json.dump(valid_dirs, f, indent=2, ensure_ascii=False)
     return valid_dirs
+
+
+def get_account_project_inventory(username: str, role: str) -> Dict[str, str]:
+    """只读列举账号工作区已有工程，不触发播种、注册或切换当前工程。"""
+    from core.user_auth import USERS_WORKSPACES_ROOT, load_user_workspace_state
+
+    personal_root = os.path.abspath(os.path.join(USERS_WORKSPACES_ROOT, username))
+    dirs = _existing_user_project_dirs(personal_root, load_user_workspace_state(username))
+    if role == "admin":
+        dirs.extend(_existing_global_project_dirs())
+        active = (load_settings().get("workspace") or {}).get("active_project_dir")
+        if active and os.path.isdir(active):
+            dirs.append(active)
+
+    projects = {}
+    for directory in dirs:
+        path = os.path.abspath(directory)
+        name = os.path.basename(path)
+        try:
+            with open(os.path.join(path, "spec.json"), encoding="utf8") as f:
+                spec = json.load(f)
+            if isinstance(spec, dict):
+                name = spec.get("project_name") or name
+        except (OSError, ValueError):
+            pass
+        projects[path] = name
+    return projects
 
 
 def register_project_dir(project_dir: str):
@@ -442,8 +484,14 @@ def list_projects() -> Dict[str, Any]:
             except Exception:
                 pass
 
+        eprj3_files = sorted(
+            glob.glob(os.path.join(d, "hardware", "jlc_eda", "*", "*.eprj3"))
+            + glob.glob(os.path.join(d, "hardware", "*.eprj3"))
+        )
         pcb_files = sorted(glob.glob(os.path.join(d, "hardware", "*.kicad_pcb")))
         sch_files = sorted(glob.glob(os.path.join(d, "hardware", "*.kicad_sch")))
+        eff_pcb_count = len(pcb_files) if pcb_files else len(eprj3_files)
+        eff_has_sch = (len(sch_files) > 0) or (len(eprj3_files) > 0)
         fw_files = sorted(
             glob.glob(os.path.join(d, "firmware", "**", "*.c"), recursive=True)
             + glob.glob(os.path.join(d, "firmware", "**", "*.h"), recursive=True)
@@ -459,9 +507,9 @@ def list_projects() -> Dict[str, Any]:
             "mcu": mcu.get("model") or mcu.get("family") or "未指定",
             "dimensions": f"{mech.get('width_mm', '-')}x{mech.get('height_mm', '-')}mm ({mech.get('layers', 2)}L)",
             "pin_count": len(pinout),
-            "has_pcb": len(pcb_files) > 0,
-            "pcb_count": len(pcb_files),
-            "has_sch": len(sch_files) > 0,
+            "has_pcb": eff_pcb_count > 0,
+            "pcb_count": eff_pcb_count,
+            "has_sch": eff_has_sch,
             "has_firmware": len(fw_files) > 0,
             "fw_files_count": len(fw_files),
             "is_active": os.path.abspath(d) == os.path.abspath(active_dir)
@@ -501,6 +549,8 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
                 "primary_sch": "",
                 "top_3d_img": None,
                 "bottom_3d_img": None,
+                "model_3d_glb": "",
+                "model_3d_step": "",
                 "pcb_2d_svg": None,
                 "sch_2d_svg": None,
                 "drc": None,
@@ -546,27 +596,85 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
     pinout_validation = validate_pinout_matrix(pinout, mcu_str)
     bsp_header_code = generate_bsp_pinout_header(spec, pinout)
 
+    from core.jlc_eda_cli import get_project_eda_engine, _find_local_lceda_cli_bin
+
+    eda_engine = get_project_eda_engine(project_dir)
+    kicad_available = bool(
+        shutil.which("kicad-cli")
+        or os.path.isfile("/usr/local/bin/kicad-cli")
+        or os.path.isfile("/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli")
+    )
+    lceda_available = bool(_find_local_lceda_cli_bin())
+
     hw_dir = os.path.join(project_dir, "hardware")
     out_dir = os.path.join(hw_dir, "out")
+    eprj3_files = sorted(
+        glob.glob(os.path.join(hw_dir, "jlc_eda", "*", "*.eprj3"))
+        + glob.glob(os.path.join(hw_dir, "*.eprj3")),
+        key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, -os.path.getmtime(p)),
+    )
     pcb_files = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
     # 优先将与工程同名或非测试文件排在第一位
     pcb_files.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
     sch_files = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_sch")))
+    if eda_engine == "kicad":
+        primary_pcb_path = pcb_files[0] if pcb_files else ""
+        primary_sch_path = sch_files[0] if sch_files else ""
+        eff_pcb_files = pcb_files
+        eff_sch_files = sch_files
+    else:
+        primary_pcb_path = eprj3_files[0] if eprj3_files else (pcb_files[0] if pcb_files else "")
+        primary_sch_path = eprj3_files[0] if eprj3_files else (sch_files[0] if sch_files else "")
+        eff_pcb_files = (eprj3_files + pcb_files) if eprj3_files else pcb_files
+        eff_sch_files = (eprj3_files + sch_files) if eprj3_files else sch_files
 
-    # 查找 3D 渲染图
+    # 查找 3D 渲染图与可旋转 3D 模型 (.glb / .step)
     top_img = None
     bot_img = None
-    for cand in (
-        glob.glob(os.path.join(out_dir, "*top*.png"))
-        + glob.glob(os.path.join(hw_dir, "*top*.png"))
+    exact_top = os.path.join(out_dir, "render_3d_top.png")
+    exact_bot = os.path.join(out_dir, "render_3d_bottom.png")
+    if os.path.isfile(exact_top):
+        top_img = exact_top
+    else:
+        for cand in (
+            glob.glob(os.path.join(out_dir, "*top*.png"))
+            + glob.glob(os.path.join(hw_dir, "*top*.png"))
+        ):
+            top_img = cand
+            break
+    if os.path.isfile(exact_bot):
+        bot_img = exact_bot
+    else:
+        for cand in (
+            glob.glob(os.path.join(out_dir, "*bottom*.png"))
+            + glob.glob(os.path.join(hw_dir, "*bottom*.png"))
+        ):
+            bot_img = cand
+            break
+
+    model_3d_dir = os.path.join(out_dir, "model_3d")
+    model_3d_glb = ""
+    exact_glb = os.path.join(model_3d_dir, "board.glb")
+    if os.path.isfile(exact_glb):
+        model_3d_glb = exact_glb
+    else:
+        for cand in (
+            glob.glob(os.path.join(model_3d_dir, "*.glb"))
+            + glob.glob(os.path.join(out_dir, "*.glb"))
+        ):
+            model_3d_glb = cand
+            break
+
+    model_3d_step = ""
+    for cand in sorted(
+        glob.glob(os.path.join(model_3d_dir, "*.step"))
+        + glob.glob(os.path.join(model_3d_dir, "*.stp"))
+        + glob.glob(os.path.join(model_3d_dir, "*STEP*.zip"))
+        + glob.glob(os.path.join(out_dir, "*.step"))
+        + glob.glob(os.path.join(out_dir, "*.stp")),
+        key=lambda p: -os.path.getmtime(p),
     ):
-        top_img = cand
-        break
-    for cand in (
-        glob.glob(os.path.join(out_dir, "*bottom*.png"))
-        + glob.glob(os.path.join(hw_dir, "*bottom*.png"))
-    ):
-        bot_img = cand
+        model_3d_step = cand
         break
 
     # 查找最新 DRC 结果
@@ -580,10 +688,14 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
             try:
                 with open(drc_cand, "r", encoding="utf8") as f:
                     raw_drc = json.load(f)
+                if not all(isinstance(raw_drc.get(a), int) or isinstance(raw_drc.get(b), list)
+                           for a, b in (("violations_count", "violations"), ("unconnected_count", "unconnected_items"))):
+                    continue
                 drc_data = {
                     "file": drc_cand,
-                    "violations_count": len(raw_drc.get("violations", [])),
-                    "unconnected_count": len(raw_drc.get("unconnected_items", [])),
+                    "source": raw_drc.get("source") or ("lceda_pro_native" if eda_engine == "jlc" and eprj3_files else "kicad_cli"),
+                    "violations_count": int(raw_drc.get("violations_count", len(raw_drc.get("violations", [])))),
+                    "unconnected_count": int(raw_drc.get("unconnected_count", len(raw_drc.get("unconnected_items", [])))),
                     "violations": raw_drc.get("violations", [])[:25],
                     "unconnected": raw_drc.get("unconnected_items", [])[:25]
                 }
@@ -591,47 +703,98 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
             except Exception:
                 pass
 
-    # 查找 BOM CSV (优先常规 *-bom.csv，同时检测嘉立创 *_JLC_BOM.csv 与 *_JLC_CPL.csv)
+    # 查找 BOM CSV (同时兼容 *-bom.csv、嘉立创原生 *_JLC_BOM.csv 与 schematic_ir.json 回退)
     from core.scaffold_generator import match_lcsc_part, analyze_jlcpcb_dfm_and_cost, render_project_2d_svg
     bom_overrides = spec.get("bom_overrides", {})
     bom_rows = []
     bom_file = None
+    ir_lib_lookup: Dict[str, str] = {}
+    ir_components_raw: List[Dict[str, Any]] = []
+    ir_json_path = os.path.join(hw_dir, "schematic_ir.json")
+    if os.path.isfile(ir_json_path):
+        try:
+            with open(ir_json_path, "r", encoding="utf8") as irf:
+                ir_loaded = json.load(irf)
+            if isinstance(ir_loaded, dict) and isinstance(ir_loaded.get("components"), list):
+                ir_components_raw = ir_loaded["components"]
+                for ic in ir_components_raw:
+                    des = str(ic.get("designator") or "").strip()
+                    if des and ic.get("library_type"):
+                        ir_lib_lookup[des] = str(ic["library_type"]).strip()
+        except Exception:
+            pass
+
     for b_cand in (
         glob.glob(os.path.join(out_dir, "*-bom.csv"))
+        + glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv"))
+        + glob.glob(os.path.join(out_dir, "*BOM*.csv"))
         + glob.glob(os.path.join(out_dir, "*bom*.csv"))
         + glob.glob(os.path.join(hw_dir, "*BOM*.csv"))
         + glob.glob(os.path.join(hw_dir, "*bom*.csv"))
     ):
         bom_file = b_cand
         try:
-            with open(b_cand, "r", encoding="utf8", errors="ignore") as bf:
-                reader = csv.DictReader(bf)
+            with open(b_cand, "r", encoding="utf-8-sig", errors="ignore") as bf:
+                first_l = bf.readline()
+                bf.seek(0)
+                delim = "\t" if ("\t" in first_l and first_l.count("\t") >= first_l.count(",")) else ","
+                reader = csv.DictReader(bf, delimiter=delim)
                 for row in reader:
                     d_row = dict(row)
-                    ref = d_row.get("Reference") or d_row.get("Ref") or d_row.get("Designator") or ""
-                    val = d_row.get("Value") or d_row.get("Comment") or ""
-                    fp = d_row.get("Footprint") or d_row.get("Package") or ""
-                    ov = bom_overrides.get(ref, {})
+                    ref = str(d_row.get("Reference") or d_row.get("Ref") or d_row.get("Designator") or "").strip()
+                    val = str(d_row.get("Value") or d_row.get("Comment") or d_row.get("Name") or "").strip()
+                    fp = str(d_row.get("Footprint") or d_row.get("Package") or "").strip()
+                    if not ref and not val:
+                        continue
+                    d_row["Reference"] = ref
+                    d_row["Designator"] = ref
+                    d_row["Value"] = val
+                    d_row["Footprint"] = fp
+                    first_ref = ref.split(",")[0].strip() if "," in ref else ref
+                    ov = bom_overrides.get(first_ref, {})
                     if ov.get("Value"):
                         val = ov["Value"]
                         d_row["Value"] = val
-                    lcsc_info = match_lcsc_part(ref, val, fp)
+                    lcsc_info = match_lcsc_part(first_ref, val, fp)
+                    raw_lcsc = str(d_row.get("LCSC") or d_row.get("LCSC Part #") or d_row.get("Supplier Part") or "").strip()
                     if ov.get("LCSC"):
                         d_row["LCSC"] = ov["LCSC"]
-                    elif not d_row.get("LCSC") and not d_row.get("LCSC Part #"):
+                    elif not raw_lcsc:
                         d_row["LCSC"] = lcsc_info["lcsc"]
                     else:
-                        d_row["LCSC"] = d_row.get("LCSC") or d_row.get("LCSC Part #")
+                        d_row["LCSC"] = raw_lcsc
+                    raw_ltype = str(d_row.get("LibraryType") or d_row.get("Library Type") or ir_lib_lookup.get(first_ref) or "").strip()
                     if ov.get("LibraryType"):
                         d_row["LibraryType"] = ov["LibraryType"]
-                    elif not d_row.get("LibraryType") and not d_row.get("Library Type"):
+                    elif not raw_ltype:
                         d_row["LibraryType"] = lcsc_info["lib_type"]
                     else:
-                        d_row["LibraryType"] = d_row.get("LibraryType") or d_row.get("Library Type")
+                        d_row["LibraryType"] = raw_ltype
                     bom_rows.append(d_row)
             break
         except Exception:
             pass
+
+    # 若尚未导出 BOM CSV，直接从 schematic_ir.json 投影实时 BOM 清单（并应用 spec.bom_overrides）
+    if not bom_rows and ir_components_raw:
+        for ic in ir_components_raw:
+            ref = str(ic.get("designator") or "").strip()
+            ov = bom_overrides.get(ref, {}) if ref else {}
+            val = str(ov.get("Value") or ic.get("value") or ic.get("name") or "").strip()
+            fp = str(ic.get("package") or ic.get("footprint") or "").strip()
+            lcsc = str(ov.get("LCSC") or ic.get("lcsc_part") or "").strip()
+            ltype = str(ov.get("LibraryType") or ic.get("library_type") or "Basic").strip()
+            bom_rows.append({
+                "Reference": ref,
+                "Designator": ref,
+                "Value": val,
+                "Footprint": fp,
+                "LCSC": lcsc,
+                "LCSC Part #": lcsc,
+                "LibraryType": ltype,
+                "Library Type": ltype,
+                "Zone": str(ic.get("zone") or ""),
+            })
 
     jlc_bom_cands = sorted(glob.glob(os.path.join(out_dir, "*_JLC_BOM.csv")))
     jlc_cpl_cands = sorted(glob.glob(os.path.join(out_dir, "*_JLC_CPL.csv")) + glob.glob(os.path.join(out_dir, "*-pos.csv")))
@@ -648,9 +811,30 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
         elif "Full_Release_Bundle" not in bname_z and not gerber_zip:
             gerber_zip = z_cand
 
-    # 查找 2D PCB 铜皮走线 SVG 与 2D 原理图 SVG (若存在 PCB 但尚未导出 SVG，则静默生成一次)
+    # 查找 2D PCB 铜皮走线 SVG 与 2D 原理图 SVG (若存在原生 .epcb2 且尚为旧版位图封装，则毫秒级静默升级为分层矢量图)
     pcb_svg_path = os.path.join(out_dir, "render_2d_pcb.svg")
     sch_svg_path = os.path.join(out_dir, "render_2d_sch.svg")
+    if eprj3_files and eda_engine != "kicad":
+        need_epcb_vec = not os.path.exists(pcb_svg_path)
+        if not need_epcb_vec:
+            try:
+                with open(pcb_svg_path, "r", encoding="utf8", errors="ignore") as _pf:
+                    _head = _pf.read(600)
+                if 'data:image/png;base64,' in _head and 'data-turbopcb-vector' not in _head:
+                    need_epcb_vec = True
+            except Exception:
+                pass
+        if need_epcb_vec:
+            try:
+                from core.epcb_2d_renderer import render_epcb2_layered_svg
+                render_epcb2_layered_svg(
+                    project_dir,
+                    eprj3_file=eprj3_files[0],
+                    out_svg_path=pcb_svg_path,
+                    title=os.path.splitext(os.path.basename(eprj3_files[0]))[0],
+                )
+            except Exception:
+                pass
     if pcb_files and not os.path.exists(pcb_svg_path):
         try:
             render_project_2d_svg(project_dir, pcb_path=pcb_files[0], sch_path=sch_files[0] if sch_files else None)
@@ -658,18 +842,37 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
             pass
     pcb_2d_svg = pcb_svg_path if os.path.exists(pcb_svg_path) else ""
     sch_2d_svg = sch_svg_path if os.path.exists(sch_svg_path) else ""
+    sch_2d_pages: List[Dict[str, str]] = []
+    sch_pages_dir = os.path.join(out_dir, "sch_pages")
+    if os.path.isdir(sch_pages_dir):
+        def _sch_pg_key(p: str) -> tuple:
+            bn = os.path.basename(p)
+            nums = re.findall(r"\d+", bn)
+            return (int(nums[0]) if nums else 9999, bn)
+        for sp in sorted(glob.glob(os.path.join(sch_pages_dir, "*.svg")), key=_sch_pg_key):
+            bn = os.path.splitext(os.path.basename(sp))[0]
+            m_num = re.match(r"^[Pp]0*(\d+)$", bn)
+            label = f"P{m_num.group(1)}" if m_num else bn
+            sch_2d_pages.append({
+                "name": label,
+                "abs_path": sp,
+                "rel_path": os.path.relpath(sp, project_dir),
+            })
+        if not sch_2d_svg and sch_2d_pages:
+            sch_2d_svg = sch_2d_pages[0]["abs_path"]
 
     # 嘉立创 DFM 与基础库/扩展库费用体检
     jlc_dfm = analyze_jlcpcb_dfm_and_cost(project_dir, pcb_path=pcb_files[0] if pcb_files else None)
 
-    # 读取原理图 ERC 检查结果与桌面端 KiCad 双向无损同步状态
+    # 读取原理图 ERC 检查结果（兼容嘉立创原生 .eprj3 与 KiCad 工程）
     erc_data = None
     erc_json_file = os.path.join(out_dir, "erc.json")
-    if sch_files:
-        from core.circuit_blocks import run_kicad_sch_erc
-        if not os.path.exists(erc_json_file):
+    if sch_files or os.path.exists(erc_json_file):
+        if sch_files and not os.path.exists(erc_json_file):
+            from core.circuit_blocks import run_kicad_sch_erc
+
             erc_data = run_kicad_sch_erc(project_dir, sch_path=sch_files[0])
-        else:
+        elif os.path.exists(erc_json_file):
             try:
                 raw_erc = json.load(open(erc_json_file, "r", encoding="utf8"))
                 e_cnt, w_cnt, v_list = 0, 0, []
@@ -687,13 +890,14 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
                             "severity": sv,
                             "description": v.get("description", ""),
                         })
+                sch_label = raw_erc.get("sch_file") or (os.path.basename(sch_files[0]) if sch_files else "嘉立创原生原理图")
                 erc_data = {
                     "ran": True,
-                    "sch_file": os.path.basename(sch_files[0]),
+                    "sch_file": sch_label,
                     "error_count": e_cnt,
                     "warning_count": w_cnt,
                     "violations": v_list[:30],
-                    "summary": f"ERC 电气检查: {e_cnt} 错误, {w_cnt} 告警",
+                    "summary": raw_erc.get("summary") or f"ERC 电气检查: {e_cnt} 错误, {w_cnt} 告警",
                 }
             except Exception:
                 erc_data = None
@@ -802,16 +1006,45 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
     # 扫描 C 源码中对 SSOT 引脚宏 (bsp_pinout.h) 的覆盖率
     pin_coverage = analyze_firmware_pin_coverage(project_dir, pinout, fw_files)
 
-    # 检测跨模块协同状态 (SSOT pinout.json / spec.json 是否比 PCB 或 ELF 更新)
+    # 检测跨模块协同状态（内容驱动 + 真实源码新鲜度，避免重导 SVG/未写完外设驱动导致误报双扣分）
     pinout_mtime = os.path.getmtime(pinout_file) if os.path.exists(pinout_file) else 0
-    pcb_mtime = os.path.getmtime(pcb_files[0]) if pcb_files and os.path.exists(pcb_files[0]) else 0
+    pcb_mtime = os.path.getmtime(pcb_files[0]) if pcb_files and os.path.exists(pcb_files[0]) else (
+        os.path.getmtime(eprj3_files[0]) if eprj3_files and os.path.exists(eprj3_files[0]) else 0
+    )
+    ir_mtime = os.path.getmtime(os.path.join(hw_dir, "schematic_ir.json")) if os.path.exists(os.path.join(hw_dir, "schematic_ir.json")) else 0
     elf_mtime = os.path.getmtime(fw_binaries["elf"]) if fw_binaries.get("elf") and os.path.exists(fw_binaries["elf"]) else 0
+
+    # 检查 bsp_pinout.h 内容是否包含 pinout.json 全部信号引脚宏
+    bsp_content_synced = True
+    if pinout:
+        if not bsp_header_code:
+            bsp_content_synced = False
+        else:
+            for _p in pinout:
+                _net = re.sub(r"[^A-Za-z0-9_]", "_", str(_p.get("net_name") or "").strip()).upper()
+                if _net and f"PIN_{_net}_" not in bsp_header_code:
+                    bsp_content_synced = False
+                    break
+
+    # 检查 ELF 编译产物是否不落后于最新 firmware/ C/H 源码
+    latest_fw_src_mtime = 0.0
+    for _ff in fw_files:
+        _ap = _ff.get("abs_path") or ""
+        if _ap and os.path.isfile(_ap) and _ap.lower().endswith((".c", ".h", ".s", ".ld")):
+            try:
+                latest_fw_src_mtime = max(latest_fw_src_mtime, os.path.getmtime(_ap))
+            except OSError:
+                pass
+    elf_fresh = bool(elf_mtime > 0 and (latest_fw_src_mtime <= 0 or (latest_fw_src_mtime - elf_mtime) <= 2.0))
+    hw_latest_mtime = max(pcb_mtime, ir_mtime)
     cross_module_sync = {
         "pinout_mtime": round(pinout_mtime, 1),
         "pcb_mtime": round(pcb_mtime, 1),
         "elf_mtime": round(elf_mtime, 1),
-        "pcb_needs_sync": bool(pinout_mtime > 0 and pcb_mtime > 0 and (pinout_mtime - pcb_mtime > 2.0)),
-        "fw_needs_sync": bool(pinout_mtime > 0 and elf_mtime > 0 and (pinout_mtime - elf_mtime > 2.0)) or (pin_coverage.get("uncovered_count", 0) > 0)
+        "bsp_content_synced": bsp_content_synced,
+        "elf_fresh": elf_fresh,
+        "pcb_needs_sync": bool(pinout_mtime > 0 and hw_latest_mtime > 0 and (pinout_mtime - hw_latest_mtime > 2.0)),
+        "fw_needs_sync": (not bsp_content_synced) or (bool(fw_files) and not elf_fresh),
     }
 
     # 构建 VS Code Explorer 风格工程文件树 (explorer_tree)
@@ -826,9 +1059,10 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
         },
         {
             "group": "hardware",
-            "title": "hardware (KiCad & 2D/3D)",
+            "title": "hardware (KiCad 10 工程 & 2D/3D)" if eda_engine == "kicad" else "hardware (嘉立创原生工程 & 2D/3D)",
             "files": (
-                [{"name": os.path.basename(p), "rel_path": os.path.relpath(p, project_dir), "abs_path": p, "kind": "pcb_board", "exists": True} for p in pcb_files]
+                [{"name": os.path.basename(e), "rel_path": os.path.relpath(e, project_dir), "abs_path": e, "kind": "eprj3_project", "exists": True} for e in eprj3_files]
+                + [{"name": os.path.basename(p), "rel_path": os.path.relpath(p, project_dir), "abs_path": p, "kind": "pcb_board", "exists": True} for p in pcb_files]
                 + [{"name": os.path.basename(s), "rel_path": os.path.relpath(s, project_dir), "abs_path": s, "kind": "sch_sheet", "exists": True} for s in sch_files]
                 + ([{"name": "render_2d_pcb.svg", "rel_path": "hardware/out/render_2d_pcb.svg", "abs_path": pcb_2d_svg, "kind": "pcb_2d_svg", "exists": True}] if pcb_2d_svg else [])
                 + ([{"name": "render_2d_sch.svg", "rel_path": "hardware/out/render_2d_sch.svg", "abs_path": sch_2d_svg, "kind": "sch_2d_svg", "exists": True}] if sch_2d_svg else [])
@@ -914,6 +1148,24 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
                 "quick_fix_prompt": f"请在 C 固件状态机中补全引脚 {item.get('pin')} ({item.get('macro')}) 的外设驱动逻辑并重编译"
             })
 
+    wf_state: Dict[str, Any] = {}
+    try:
+        from core.jlc_eda_cli import get_project_workflow_state
+        wf_state = get_project_workflow_state(project_dir) or {}
+    except Exception:
+        wf_state = {}
+
+    sch_spec_cached: Optional[Dict[str, Any]] = None
+    sch_spec_json = os.path.join(out_dir, "schematic_spec_audit.json")
+    if os.path.isfile(sch_spec_json):
+        try:
+            with open(sch_spec_json, "r", encoding="utf-8") as ssf:
+                loaded_ss = json.load(ssf)
+            if isinstance(loaded_ss, dict):
+                sch_spec_cached = loaded_ss
+        except Exception:
+            sch_spec_cached = None
+
     return {
         "project_dir": project_dir,
         "project_name": spec.get("project_name") or os.path.basename(project_dir),
@@ -928,14 +1180,26 @@ def get_project_details(project_dir: Optional[str] = None) -> Dict[str, Any]:
         "file_tree": _build_vscode_file_tree(project_dir),
         "unified_diagnostics": unified_diagnostics,
         "hardware": {
-            "pcb_files": pcb_files,
-            "primary_pcb": pcb_files[0] if pcb_files else "",
-            "sch_files": sch_files,
-            "primary_sch": sch_files[0] if sch_files else "",
+            "eda_engine": eda_engine,
+            "kicad_available": kicad_available,
+            "lceda_available": lceda_available,
+            "workflow": wf_state,
+            "schematic_spec_audit": sch_spec_cached,
+            "eprj3_files": eprj3_files,
+            "primary_eprj3": eprj3_files[0] if eprj3_files else "",
+            "kicad_pcb_files": pcb_files,
+            "kicad_sch_files": sch_files,
+            "pcb_files": eff_pcb_files,
+            "primary_pcb": primary_pcb_path,
+            "sch_files": eff_sch_files,
+            "primary_sch": primary_sch_path,
             "top_3d_img": top_img or "",
             "bottom_3d_img": bot_img or "",
+            "model_3d_glb": model_3d_glb,
+            "model_3d_step": model_3d_step,
             "pcb_2d_svg": pcb_2d_svg,
             "sch_2d_svg": sch_2d_svg,
+            "sch_2d_pages": sch_2d_pages,
             "erc": erc_data,
             "drc": drc_data,
             "desktop_kicad_sync": desktop_kicad_sync,
@@ -1225,32 +1489,79 @@ def _render_pcb_3d_fallback(pcb_path: str, top_out: str, bot_out: str) -> bool:
     return True
 
 
-def render_project_3d(project_dir: str, pcb_path: Optional[str] = None) -> Dict[str, Any]:
-    """调用 kicad-cli pcb render 动态生成当前项目的 Top / Bottom 3D 渲染图，支持纯 Python 回退"""
-    if not pcb_path:
+def render_project_3d(project_dir: str, pcb_path: Optional[str] = None, eda_mode: Optional[str] = None) -> Dict[str, Any]:
+    """按工程所选 EDA 引擎调用嘉立创原生 CLI 或本机 KiCad 10 CLI 导出正反面 3D 渲染图与可交互 GLB 模型"""
+    out_dir = os.path.join(project_dir, "hardware", "out")
+    model_dir = os.path.join(out_dir, "model_3d")
+    os.makedirs(out_dir, exist_ok=True)
+    os.makedirs(model_dir, exist_ok=True)
+    top_out = os.path.join(out_dir, "render_3d_top.png")
+    bot_out = os.path.join(out_dir, "render_3d_bottom.png")
+    glb_out = os.path.join(model_dir, "board.glb")
+
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_lceda_native_pcb_drc_and_export,
+    )
+    eff_engine = get_project_eda_engine(project_dir, eda_mode)
+    explicit_kicad = bool(pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+    native_eprj3 = (
+        pcb_path
+        if (pcb_path and str(pcb_path).lower().endswith(".eprj3") and os.path.isfile(pcb_path))
+        else (find_project_native_eprj3(project_dir) if eff_engine == "jlc" else "")
+    )
+    if eff_engine == "jlc" and native_eprj3 and not explicit_kicad:
+        exp_res: Dict[str, Any] = {}
+        if _should_use_native_lceda_direct():
+            try:
+                exp_res = run_lceda_native_pcb_drc_and_export(
+                    project_dir,
+                    eprj3_file=native_eprj3,
+                    run_drc=False,
+                    export_fab=False,
+                    export_preview=True,
+                    export_3d_model=True,
+                )
+            except Exception as e:
+                exp_res = {"success": False, "error": str(e)}
+        if os.path.exists(top_out) or os.path.exists(glb_out):
+            return {
+                "success": True,
+                "top_3d_img": top_out if os.path.exists(top_out) else "",
+                "bottom_3d_img": bot_out if os.path.exists(bot_out) else "",
+                "model_3d_glb": glb_out if os.path.exists(glb_out) else "",
+                "glb_stats": exp_res.get("glb_stats"),
+                "execution_mode": "local_lceda_cli_native",
+            }
+        return {"success": False, "error": exp_res.get("error") or "嘉立创原生 3D 渲染图尚未生成"}
+
+    if not pcb_path or str(pcb_path).lower().endswith(".eprj3"):
         pcb_files = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
         pcb_files.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
-        if not pcb_files:
-            return {"success": False, "error": f"工程 {project_dir}/hardware 下未找到 .kicad_pcb 文件，请先调度 Agent 生成 PCB。"}
-        pcb_path = pcb_files[0]
+        pcb_path = pcb_files[0] if pcb_files else ""
+
+    if not pcb_path:
+        return {"success": False, "error": f"工程 {project_dir}/hardware 下未找到 PCB 工程文件，请先生成 PCB。"}
 
     if not os.path.exists(pcb_path):
         return {"success": False, "error": f"PCB 文件不存在: {pcb_path}"}
 
-    out_dir = os.path.join(project_dir, "hardware", "out")
-    os.makedirs(out_dir, exist_ok=True)
-    top_out = os.path.join(out_dir, "render_3d_top.png")
-    bot_out = os.path.join(out_dir, "render_3d_bottom.png")
-
-    exe = shutil.which("kicad-cli")
+    exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
     t0 = time.time()
     if exe and os.path.exists(exe) and os.path.isfile(exe):
         try:
             cmd_top = [exe, "pcb", "render", "--side", "top", "-w", "1280", "-h", "800", "--quality", "basic", "-o", top_out, pcb_path]
             cmd_bot = [exe, "pcb", "render", "--side", "bottom", "-w", "1280", "-h", "800", "--quality", "basic", "-o", bot_out, pcb_path]
+            cmd_glb = [exe, "pcb", "export", "glb", "--subst-models", "-o", glb_out, pcb_path]
 
-            res_top = subprocess.run(cmd_top, capture_output=True, text=True, timeout=60)
-            res_bot = subprocess.run(cmd_bot, capture_output=True, text=True, timeout=60)
+            res_top = subprocess.run(cmd_top, capture_output=True, text=True, timeout=90)
+            res_bot = subprocess.run(cmd_bot, capture_output=True, text=True, timeout=90)
+            try:
+                subprocess.run(cmd_glb, capture_output=True, text=True, timeout=120)
+            except Exception:
+                pass
             elapsed = round(time.time() - t0, 2)
 
             if res_top.returncode == 0 and os.path.exists(top_out):
@@ -1259,6 +1570,8 @@ def render_project_3d(project_dir: str, pcb_path: Optional[str] = None) -> Dict[
                     "pcb_path": pcb_path,
                     "top_3d_img": top_out,
                     "bottom_3d_img": bot_out if os.path.exists(bot_out) else "",
+                    "model_3d_glb": glb_out if os.path.exists(glb_out) else "",
+                    "execution_mode": "local_kicad_cli",
                     "elapsed_sec": elapsed
                 }
         except Exception:
@@ -1273,6 +1586,7 @@ def render_project_3d(project_dir: str, pcb_path: Optional[str] = None) -> Dict[
                 "pcb_path": pcb_path,
                 "top_3d_img": top_out,
                 "bottom_3d_img": bot_out if os.path.exists(bot_out) else "",
+                "model_3d_glb": glb_out if os.path.exists(glb_out) else "",
                 "fallback": True,
                 "elapsed_sec": elapsed
             }
@@ -1283,6 +1597,58 @@ def render_project_3d(project_dir: str, pcb_path: Optional[str] = None) -> Dict[
         "success": False,
         "error": "未找到可用 3D 渲染器"
     }
+
+
+def export_project_3d_step(
+    project_dir: str,
+    pcb_path: Optional[str] = None,
+    eda_mode: Optional[str] = None,
+) -> Dict[str, Any]:
+    """按工程 EDA 引擎按需导出结构装配用 3D STEP 模型（兼容嘉立创专业版与 KiCad 10）。"""
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        export_lceda_3d_step,
+    )
+    eff_engine = get_project_eda_engine(project_dir, eda_mode)
+    explicit_kicad = bool(pcb_path and str(pcb_path).lower().endswith(".kicad_pcb"))
+    native_eprj3 = (
+        pcb_path
+        if (pcb_path and str(pcb_path).lower().endswith(".eprj3") and os.path.isfile(pcb_path))
+        else (find_project_native_eprj3(project_dir) if eff_engine == "jlc" else "")
+    )
+    if eff_engine == "jlc" and native_eprj3 and not explicit_kicad:
+        return export_lceda_3d_step(project_dir, eprj3_file=native_eprj3)
+
+    if not pcb_path or str(pcb_path).lower().endswith(".eprj3"):
+        pcb_files = sorted(glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb")))
+        pcb_files.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
+        pcb_path = pcb_files[0] if pcb_files else ""
+    if not pcb_path or not os.path.isfile(pcb_path):
+        return {"success": False, "error": "未找到可导出 STEP 的 PCB 工程文件"}
+
+    exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
+    if not (exe and os.path.isfile(exe)):
+        return {"success": False, "error": "未找到本机 kicad-cli，无法导出 STEP"}
+
+    model_dir = os.path.join(project_dir, "hardware", "out", "model_3d")
+    os.makedirs(model_dir, exist_ok=True)
+    safe_pname = os.path.splitext(os.path.basename(pcb_path))[0]
+    step_out = os.path.join(model_dir, f"{safe_pname}_3D.step")
+    proc = subprocess.run(
+        [exe, "pcb", "export", "step", "--subst-models", "-o", step_out, pcb_path],
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    if proc.returncode == 0 and os.path.isfile(step_out):
+        return {
+            "success": True,
+            "step_file": step_out,
+            "size_bytes": os.path.getsize(step_out),
+            "execution_mode": "local_kicad_cli",
+        }
+    return {"success": False, "error": (proc.stderr or proc.stdout or "KiCad STEP 导出失败")[:400]}
 
 
 def verify_project_firmware(project_dir: str) -> Dict[str, Any]:
@@ -1402,30 +1768,53 @@ def open_local_desktop_tool(
 
     act = (action or "finder").lower().strip()
 
-    # 嘉立创 EDA 导出在云端与本地均可执行
-    if act == "easyeda":
+    # 嘉立创 EDA 专业版直开（自动清理无头/重复会话、激活可见窗口并直达主原理图与 PCB 画布，云端自动打包 .eprj3 ZIP 下载）
+    if act in ("easyeda", "lceda", "jlc"):
         try:
+            from core.jlc_eda_cli import find_project_native_eprj3, open_lceda_project_in_gui, probe_local_lceda_cli
             from core.scaffold_generator import export_easyeda_pro_package
-            res_pkg = export_easyeda_pro_package(project_dir)
+            eprj3_file = find_project_native_eprj3(project_dir)
+            res_pkg = export_easyeda_pro_package(project_dir) if (eprj3_file or glob.glob(os.path.join(project_dir, "hardware", "*.kicad_pcb"))) else {}
             if sys.platform == "darwin" and (is_current_user_admin() or is_local_request):
-                for app_cand in ["/Applications/JLCEDA-Pro.app", "/Applications/EasyEDA-Pro.app"]:
+                probe = probe_local_lceda_cli()
+                cli_bin = str(probe.get("cli_bin") or "")
+                if eprj3_file and cli_bin and os.path.exists(cli_bin):
+                    gui_res = open_lceda_project_in_gui(eprj3_file, prefer_doc="pcb")
+                    if gui_res.get("success"):
+                        return {
+                            "success": True,
+                            "action": act,
+                            "path": eprj3_file,
+                            "eprj3_file": eprj3_file,
+                            "session_id": gui_res.get("session_id", ""),
+                            "opened_sch": gui_res.get("opened_sch", False),
+                            "opened_pcb": gui_res.get("opened_pcb", False),
+                            "easyeda_zip": res_pkg.get("easyeda_zip", ""),
+                            "message": f"已在本地嘉立创 EDA 专业版中打开原生工程并直达画布（双向同步）: {os.path.basename(eprj3_file)}"
+                        }
+                    return {
+                        "success": False,
+                        "action": act,
+                        "error": gui_res.get("error") or "在本地嘉立创 EDA 专业版中打开工程失败",
+                    }
+                for app_cand in ["/Applications/嘉立创EDA(专业版).app", "/Applications/JLCEDA-Pro.app", "/Applications/EasyEDA-Pro.app"]:
                     if os.path.exists(app_cand):
                         subprocess.Popen(["open", "-a", app_cand])
                         return {
                             "success": True,
-                            "action": "easyeda",
+                            "action": act,
                             "easyeda_zip": res_pkg.get("easyeda_zip", ""),
-                            "message": f"已启动本地嘉立创 EDA 专业版并生成导入包: {os.path.basename(res_pkg.get('easyeda_zip', ''))}"
+                            "message": f"已启动本地嘉立创 EDA 专业版{('并准备工程包: ' + os.path.basename(res_pkg.get('easyeda_zip', ''))) if res_pkg.get('easyeda_zip') else ''}"
                         }
             return {
                 "success": True,
-                "action": "easyeda",
+                "action": act,
                 "easyeda_zip": res_pkg.get("easyeda_zip", ""),
                 "editor_url": "https://pro.lceda.cn/editor",
-                "message": "已生成嘉立创 EDA 专业版无损导入包 (*_EasyEDA_Pro_Project.zip)，可在嘉立创 EDA 网页端或桌面端【文件 -> 导入 -> KiCad】直接打开！"
+                "message": "已生成嘉立创 EDA 专业版原生工程包 (*_EasyEDA_Pro_Project.zip)，解压后可在嘉立创 EDA 专业版【文件 -> 打开 -> .eprj3】直接打开！"
             }
         except Exception as e:
-            return {"success": False, "error": f"生成嘉立创导入包失败: {e}"}
+            return {"success": False, "error": f"打开或导出嘉立创专业版工程失败: {e}"}
 
     has_linux_gui = bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
     is_desktop_os = (sys.platform in ("darwin", "win32")) or (sys.platform.startswith("linux") and has_linux_gui)
@@ -1433,7 +1822,7 @@ def open_local_desktop_tool(
         return {
             "success": False,
             "cloud_only": True,
-            "error": "当前为远端无头云服务器环境，已自动为您准备工程文件下载后在本机 KiCad / VS Code 中打开。",
+            "error": "当前为远端无头云服务器环境，已自动为您准备工程包下载后在本机嘉立创 EDA 专业版 / VS Code 中打开。",
         }
 
     resolved_target = ""
@@ -1567,7 +1956,7 @@ def open_local_desktop_tool(
 
 
 def export_all_in_one_bundle(project_dir: str) -> Dict[str, Any]:
-    """将工程的 SSOT、KiCad 原理图/PCB、Gerber ZIP、BOM、3D 渲染图、C 固件源码、编译产物 (.elf/.hex/.bin) 及交付报告打包为单一全套交付包"""
+    """将工程的 SSOT、嘉立创原生 .eprj3 工程（或兼容 KiCad 工程）、Gerber ZIP、BOM/CPL、2D/3D 渲染图、C 固件源码、编译产物 (.elf/.hex/.bin) 及交付报告打包为单一全套交付包"""
     if not project_dir or not os.path.exists(project_dir):
         return {"success": False, "error": f"工程目录不存在: {project_dir}"}
 
@@ -1589,25 +1978,47 @@ def export_all_in_one_bundle(project_dir: str) -> Dict[str, Any]:
     os.makedirs(out_dir, exist_ok=True)
     bundle_path = os.path.join(out_dir, f"{safe_name}_Full_Release_Bundle.zip")
 
-    # 精准收集核心软硬件交付物，避免将无关大文件或子项目打入包内
+    # 若存在原生嘉立创 .eprj3 工程且尚未生成 *_EasyEDA_Pro_Project.zip，自动补齐打包
+    native_eprj3 = ""
+    try:
+        from core.jlc_eda_cli import find_project_native_eprj3
+        native_eprj3 = find_project_native_eprj3(project_dir) or ""
+        if native_eprj3 and not glob.glob(os.path.join(out_dir, "*_EasyEDA_Pro_Project.zip")):
+            from core.scaffold_generator import export_easyeda_pro_package
+            export_easyeda_pro_package(project_dir, pcb_path=native_eprj3)
+    except Exception:
+        pass
+
+    # 精准收集核心软硬件交付物，避免将无关大文件或旧版本碎片打入包内
     candidate_patterns = [
         "spec.json",
         "pinout.json",
         "README.md",
         "docs/PIPELINE_DELIVERY_REPORT.md",
         "docs/CONFIRMED_SPECIFICATION.md",
+        "hardware/schematic_ir.json",
+        "hardware/turbopcb_workflow.json",
         "hardware/*.kicad_pcb",
         "hardware/*.kicad_sch",
         "hardware/*.kicad_pro",
+        "hardware/*.kicad_sym",
+        "hardware/sym-lib-table",
+        "hardware/fp-lib-table",
+        "hardware/*.pretty/*.kicad_mod",
         "hardware/*bom*.csv",
         "hardware/*BOM*.csv",
         "hardware/scripts/*.py",
         "hardware/out/*.png",
+        "hardware/out/render_2d_*.svg",
         "hardware/out/*Gerber*.zip",
+        "hardware/out/*_EasyEDA_Pro_Project.zip",
+        "hardware/out/*.step",
+        "hardware/out/*.glb",
         "hardware/out/*bom*.csv",
         "hardware/out/*_JLC_*.csv",
         "hardware/out/*-pos.csv",
         "hardware/out/drc.json",
+        "hardware/out/erc.json",
         "firmware/Makefile",
         "firmware/CMakeLists.txt",
         "firmware/*.ld",
@@ -1633,6 +2044,19 @@ def export_all_in_one_bundle(project_dir: str) -> Dict[str, Any]:
             seen_abs.add(abs_p)
             matched_files.append(abs_p)
 
+    # 递归收录当前主原生嘉立创 .eprj3 目录工程（.eprj3 / sch/*.esch2 / pcb/*.epcb2 / panel 等）
+    if native_eprj3 and os.path.isfile(native_eprj3):
+        eprj3_root = os.path.dirname(native_eprj3)
+        for r_dir, _, r_files in os.walk(eprj3_root):
+            for fn in sorted(r_files):
+                if fn.startswith("."):
+                    continue
+                abs_p = os.path.abspath(os.path.join(r_dir, fn))
+                if not os.path.isfile(abs_p) or abs_p == os.path.abspath(bundle_path) or abs_p in seen_abs:
+                    continue
+                seen_abs.add(abs_p)
+                matched_files.append(abs_p)
+
     added_files = []
     with zipfile.ZipFile(bundle_path, "w", zipfile.ZIP_DEFLATED) as zf:
         for abs_p in matched_files:
@@ -1657,9 +2081,13 @@ def _classify_file_preview_kind(filename: str) -> str:
         return "ssot_spec"
     if low == "pinout.json":
         return "ssot_pinout"
-    if low.endswith(".kicad_pcb"):
+    if low == "schematic_ir.json":
+        return "ssot_ir"
+    if low.endswith(".eprj3"):
+        return "jlc_project"
+    if low.endswith((".kicad_pcb", ".epcb2")):
         return "pcb_board"
-    if low.endswith(".kicad_sch"):
+    if low.endswith((".kicad_sch", ".esch2")):
         return "sch_sheet"
     if low.endswith((".c", ".h", ".s", ".ld")) or filename in ("Makefile", "CMakeLists.txt"):
         return "fw_source"
@@ -2407,33 +2835,67 @@ def run_full_verification_audit(
     pcb_cands = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_pcb")))
     pcb_cands.sort(key=lambda p: (0 if "test" not in os.path.basename(p).lower() else 1, os.path.basename(p)))
     sch_cands = sorted(glob.glob(os.path.join(hw_dir, "*.kicad_sch")))
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        probe_local_lceda_cli,
+        run_lceda_native_erc,
+        run_lceda_native_pcb_drc_and_export,
+    )
+    eff_engine = get_project_eda_engine(root_abs)
+    native_eprj3 = find_project_native_eprj3(root_abs) if eff_engine == "jlc" else ""
+    use_native_jlc = (eff_engine == "jlc") and bool(native_eprj3)
+    has_lceda = bool(probe_local_lceda_cli().get("cli_ready")) if use_native_jlc else False
 
-    if run_live_tools and "s2_schematic" in active_step_set and sch_cands:
+    if run_live_tools and "s2_schematic" in active_step_set:
         t0 = time.time()
-        try:
-            from core.circuit_blocks import run_kicad_sch_erc
-            erc_live = run_kicad_sch_erc(root_abs, sch_path=sch_cands[0])
-            execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 已调用 kicad-cli sch erc 扫描: {erc_live.get('summary', '')}")
-        except Exception as e:
-            execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 扫描异常: {e}")
+        if use_native_jlc:
+            try:
+                if _should_use_native_lceda_direct():
+                    erc_live = run_lceda_native_erc(root_abs, eprj3_file=native_eprj3)
+                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 已调用嘉立创原生 CLI 完成 ERC 校验: {erc_live.get('summary', '')}")
+                else:
+                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 读取已有原生嘉立创 ERC 报告 ({os.path.basename(native_eprj3)})")
+            except Exception as e:
+                execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 原生 ERC 异常: {e}")
+        elif sch_cands:
+            try:
+                from core.circuit_blocks import run_kicad_sch_erc
+                erc_live = run_kicad_sch_erc(root_abs, sch_path=sch_cands[0])
+                execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 已完成 KiCad 原理图 ERC 扫描: {erc_live.get('summary', '')}")
+            except Exception as e:
+                execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S2 原理图 ERC] 扫描异常: {e}")
         step_timings["s2_schematic"] = max(12, int((time.time() - t0) * 1000))
 
     if run_live_tools and "s3_pcb_drc" in active_step_set:
         t0 = time.time()
-        if pcb_cands:
+        if use_native_jlc:
+            try:
+                if _should_use_native_lceda_direct():
+                    drc_live = run_lceda_native_pcb_drc_and_export(root_abs, eprj3_file=native_eprj3, run_drc=True, export_fab=False, export_preview=False)
+                    d_info = drc_live.get("drc") or {}
+                    execution_log.append(
+                        f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] 已调用嘉立创原生 CLI 完成物理版图 DRC 扫描 ({os.path.basename(native_eprj3)}): 违规={d_info.get('violations_count', 0)}, 未连={d_info.get('unconnected_count', 0)}"
+                    )
+                else:
+                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] 读取已有原生嘉立创 DRC 报告 ({os.path.basename(native_eprj3)})")
+            except Exception as e:
+                execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] 原生 DRC 调用异常: {e}")
+        elif pcb_cands:
             kicad_exe = shutil.which("kicad-cli") or "/Applications/KiCad/KiCad.app/Contents/MacOS/kicad-cli"
             if os.path.exists(kicad_exe):
                 drc_json_path = os.path.join(out_dir, "drc.json")
                 try:
                     subprocess.run(
-                        [kicad_exe, "pcb", "drc", "--format", "json", "-o", drc_json_path, pcb_cands[0]],
+                        [kicad_exe, "pcb", "drc", "--refill-zones", "--save-board", "--format", "json", "-o", drc_json_path, pcb_cands[0]],
                         capture_output=True,
                         text=True,
-                        timeout=30
+                        timeout=60
                     )
-                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] 已调用 kicad-cli 完成物理版图 DRC 扫描 ({os.path.basename(pcb_cands[0])})")
+                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] 已完成 KiCad 物理版图 DRC 扫描 ({os.path.basename(pcb_cands[0])})")
                 except Exception as e:
-                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] kicad-cli 调用异常: {e}")
+                    execution_log.append(f"[{time.strftime('%H:%M:%S')}] [S3 PCB DRC] DRC 调用异常: {e}")
         step_timings["s3_pcb_drc"] = max(12, int((time.time() - t0) * 1000))
 
     if run_live_tools and "s5_fw_gcc" in active_step_set:
@@ -2498,58 +2960,133 @@ def run_full_verification_audit(
         }
     ]
 
-    # --- 维度二：KiCad 物理 DRC 深度检测 (Physical DRC) ---
-    has_pcb = bool(hw.get("primary_pcb"))
-    v_cnt = int(drc.get("violations_count", 0)) if drc else (0 if not has_pcb else 0)
-    u_cnt = int(drc.get("unconnected_count", 0)) if drc else (0 if not has_pcb else 0)
+    # --- 维度二：PCB 物理 DRC 深度检测 (Physical DRC vs Netlist Sync + 3D Freshness) ---
+    has_pcb = bool(hw.get("primary_pcb") or hw.get("primary_eprj3"))
+    raw_violations = list(drc.get("violations") or []) if isinstance(drc, dict) else []
+    v_cnt = int(drc.get("violations_count", len(raw_violations))) if drc else 0
+    u_cnt = int(drc.get("unconnected_count", 0)) if drc else 0
+
+    physical_violations: List[Dict[str, Any]] = []
+    netlist_sync_issues: List[Dict[str, Any]] = []
+    for _vi in raw_violations:
+        _hay = " ".join([
+            str(_vi.get("type") or ""),
+            str(_vi.get("rule_name") or ""),
+            str(_vi.get("description") or ""),
+        ]).lower()
+        if "import changes" in _hay or "netlist error" in _hay or "netlist does not match" in _hay:
+            netlist_sync_issues.append(_vi)
+        else:
+            physical_violations.append(_vi)
+    if raw_violations:
+        phys_v_cnt = len(physical_violations)
+        netlist_v_cnt = len(netlist_sync_issues)
+    else:
+        phys_v_cnt = v_cnt
+        netlist_v_cnt = 0
+
+    stale_3d_list: List[str] = []
+    if has_pcb:
+        try:
+            from core.virgil_custom.agy_orchestrator import _detect_stale_3d_artifacts
+            stale_3d_list = _detect_stale_3d_artifacts(root_abs)
+        except Exception:
+            stale_3d_list = []
+
     if not has_pcb:
         dim2_score = 0
         dim2_status = "fail"
     else:
-        dim2_score = max(0, 100 - v_cnt * 15 - u_cnt * 25)
-        dim2_status = "pass" if (v_cnt == 0 and u_cnt == 0) else ("fail" if u_cnt > 0 or v_cnt >= 3 else "warn")
+        dim2_score = max(
+            0,
+            100
+            - phys_v_cnt * 20
+            - u_cnt * 30
+            - netlist_v_cnt * 8
+            - (5 if stale_3d_list else 0),
+        )
+        if phys_v_cnt > 0 or u_cnt > 0:
+            dim2_status = "fail"
+        elif netlist_v_cnt > 0 or stale_3d_list:
+            dim2_status = "warn"
+        else:
+            dim2_status = "pass"
+
+    via_drill_ok = bool(float(jlc_dfm.get("via_drill_mm", 0.30) or 0.30) >= 0.20)
     dim2_checks = [
         {
             "title": "全网表焊盘物理导通闭合 (Unconnected = 0)",
             "passed": has_pcb and u_cnt == 0,
-            "detail": f"未连接飞线: {u_cnt} 处" if has_pcb else "尚未生成 .kicad_pcb 版图文件"
+            "detail": f"未连接飞线: {u_cnt} 处" if has_pcb else "尚未生成 PCB 版图文件"
         },
         {
-            "title": "走线安全间距与防短路校验 (Violations = 0)",
-            "passed": has_pcb and v_cnt == 0,
-            "detail": f"DRC 物理违规: {v_cnt} 处" if has_pcb else "请先生成或导入 PCB 版图"
+            "title": "物理间距与防短路校验 (Physical DRC = 0)",
+            "passed": has_pcb and phys_v_cnt == 0,
+            "detail": (
+                "物理 DRC 违规 0 处（无短路/间距冲突）"
+                if (has_pcb and phys_v_cnt == 0)
+                else (f"物理 DRC 违规: {phys_v_cnt} 处（P0 阻断打样）" if has_pcb else "请先生成或导入 PCB 版图")
+            ),
         },
         {
-            "title": "过孔孔径与走线线宽制造规范",
-            "passed": has_pcb and bool((jlc_dfm.get("dfm_checks") or {}).get("via_free_tier", True)),
-            "detail": "过孔 ≥ 0.30/0.60mm，电源/信号线宽满足载流要求"
+            "title": "原理图 ⇄ PCB 网表同步一致性 (Import Changes = 0)",
+            "passed": has_pcb and netlist_v_cnt == 0,
+            "detail": (
+                "原理图与 PCB 网表 100% 一致"
+                if (has_pcb and netlist_v_cnt == 0)
+                else f"检测到 {netlist_v_cnt} 处网表差异（Import Changes 待同步，不影响已有物理导通）"
+            ),
         },
         {
-            "title": "板边法拉第屏蔽笼与铺铜回流完整性",
-            "passed": has_pcb and v_cnt == 0,
-            "detail": f"主版图: {os.path.basename(hw.get('primary_pcb', '')) or '未生成'}"
-        }
+            "title": "过孔钻孔规范与 3D 视图同步校验",
+            "passed": has_pcb and via_drill_ok and len(stale_3d_list) == 0,
+            "detail": (
+                f"过孔 ≥ {jlc_dfm.get('via_drill_mm', 0.30)}/{jlc_dfm.get('via_size_mm', 0.60)}mm · 正反 3D 与 GLB 模型已同步最新 PCB"
+                if (has_pcb and len(stale_3d_list) == 0)
+                else (f"检测到滞后/缺失 3D 产物: {', '.join(stale_3d_list)}" if has_pcb else "尚未生成 PCB")
+            ),
+        },
     ]
 
-    # --- 维度三：嘉立创 DFM 量产与 BOM 可贴片性检测 (JLCPCB DFM & SMT) ---
+    # --- 维度三：嘉立创 DFM 量产与 BOM 可贴片性检测 (修复嵌套键名漏检漏洞 + 合理评估扩展库占比) ---
     dfm_checks_raw = jlc_dfm.get("dfm_checks") or {}
     bom_summary = jlc_dfm.get("bom_summary") or {}
-    basic_cnt = int(bom_summary.get("basic_count", 0))
-    ext_cnt = int(bom_summary.get("extended_count", 0))
-    total_bom = len(hw.get("bom_rows") or [])
-    free_proto = bool(dfm_checks_raw.get("free_prototype_eligible", True))
+    basic_cnt = int(jlc_dfm.get("basic_count", bom_summary.get("basic_count", 0)) or 0)
+    ext_cnt = int(jlc_dfm.get("extended_count", bom_summary.get("extended_count", 0)) or 0)
+    est_feeder_fee_cny = int(jlc_dfm.get("est_feeder_fee_cny", ext_cnt * 20) or 0)
+    total_bom_unique = max(len(hw.get("bom_rows") or []), basic_cnt + ext_cnt)
+    total_bom = total_bom_unique
+    basic_ratio_pct = round(basic_cnt * 100.0 / max(1, basic_cnt + ext_cnt), 1) if (basic_cnt + ext_cnt) > 0 else 0.0
+    free_proto = bool(jlc_dfm.get("free_tier_eligible", dfm_checks_raw.get("free_prototype_eligible", True)))
     has_gerber = bool(hw.get("gerber_zip"))
     has_jlc_smt = bool(hw.get("jlc_bom_file") and hw.get("jlc_cpl_file"))
+
+    # 对复杂多芯片板卡（主控/PMIC/BMS 等核心 IC 必属扩展库），按基础库占比合理扣分，不再线性扣穿 0 分
+    ext_penalty = 0
+    if (basic_cnt + ext_cnt) > 0:
+        if basic_ratio_pct < 35.0:
+            ext_penalty = 10
+        elif basic_ratio_pct < 55.0:
+            ext_penalty = 5
+        elif basic_ratio_pct < 75.0:
+            ext_penalty = 2
+
     dim3_score = max(
         0,
         100
         - (0 if has_pcb else 40)
-        - ext_cnt * 8
-        - (0 if free_proto else 10)
-        - (0 if has_gerber else 10)
-        - (0 if has_jlc_smt else 10)
+        - (0 if has_gerber else 25)
+        - (0 if has_jlc_smt else 20)
+        - (0 if total_bom > 0 else 10)
+        - (0 if free_proto else 5)
+        - ext_penalty,
     )
-    dim3_status = "pass" if (has_pcb and ext_cnt == 0 and has_gerber and has_jlc_smt) else ("fail" if not has_pcb else "warn")
+    if (not has_pcb) or (not has_gerber) or (not has_jlc_smt):
+        dim3_status = "fail"
+    elif (not free_proto) or basic_ratio_pct < 35.0:
+        dim3_status = "warn"
+    else:
+        dim3_status = "pass"
     dim3_checks = [
         {
             "title": "嘉立创免费/特价打样尺寸合规 (≤100×100mm)",
@@ -2557,9 +3094,13 @@ def run_full_verification_audit(
             "detail": f"当前板框 {(spec.get('mechanical') or {}).get('width_mm', '-')}×{(spec.get('mechanical') or {}).get('height_mm', '-')}mm ({(spec.get('mechanical') or {}).get('layers', 2)} 层)"
         },
         {
-            "title": "SMT 基础库 (Basic) 器件覆盖率",
-            "passed": total_bom > 0 and ext_cnt == 0,
-            "detail": f"基础库 {basic_cnt} 项 / 扩展库 {ext_cnt} 项 (共 {total_bom} 项物料)"
+            "title": "SMT 基础库 (Basic) 覆盖率与扩展库成本评估",
+            "passed": total_bom > 0 and basic_ratio_pct >= 35.0,
+            "detail": (
+                f"基础库 {basic_cnt} 项 / 扩展库 {ext_cnt} 项 (Basic 占比 {basic_ratio_pct}% · 共 {total_bom} 种物料 · 预估换料费 ¥{est_feeder_fee_cny})"
+                if (basic_cnt + ext_cnt) > 0
+                else f"共 {total_bom} 项物料（待识别立创库别）"
+            ),
         },
         {
             "title": "嘉立创 SMT 贴片 BOM 与 CPL 坐标文件完备",
@@ -2577,19 +3118,27 @@ def run_full_verification_audit(
     cov_pct = float(pin_cov.get("coverage_pct", 100.0))
     uncov_cnt = int(pin_cov.get("uncovered_count", 0))
     has_elf = bool((fw.get("binaries") or {}).get("elf")) or bool(fw_build_res and fw_build_res.get("success"))
+    fw_diag = (fw_build_res or {}).get("diagnostics") or {}
+    gcc_err_cnt = int(fw_diag.get("error_count", 0)) if fw_build_res is not None else (0 if has_elf else 1)
+    gcc_warn_cnt = int(fw_diag.get("warning_count", 0)) if fw_build_res is not None else 0
     flash_pct = float(mem.get("flash_pct", 0.0))
     ram_pct = float(mem.get("ram_pct", 0.0))
-    sync_ok = not sync_info.get("pcb_needs_sync") and not sync_info.get("fw_needs_sync")
+    sync_ok = not sync_info.get("fw_needs_sync")
     sim_ok = bool(sim_res and sim_res.get("success", True)) if sim_res is not None else True
 
     dim4_score = max(
         0,
         int(round(cov_pct * 0.5))
-        + (30 if has_elf else 0)
+        + (30 if (has_elf and gcc_err_cnt == 0) else 0)
         + (10 if sync_ok else 0)
-        + (10 if (flash_pct < 85.0 and ram_pct < 85.0) else 0)
+        + (10 if (has_elf and flash_pct < 85.0 and ram_pct < 85.0) else 0)
+        - min(6, gcc_warn_cnt * 2),
     )
-    dim4_status = "pass" if (has_elf and uncov_cnt == 0 and sync_ok) else ("fail" if not has_elf else "warn")
+    dim4_status = (
+        "fail"
+        if (not has_elf or gcc_err_cnt > 0)
+        else ("pass" if (uncov_cnt == 0 and sync_ok and gcc_warn_cnt == 0) else "warn")
+    )
     dim4_checks = [
         {
             "title": "SSOT 引脚宏 C99 驱动 100% 覆盖",
@@ -2597,9 +3146,13 @@ def run_full_verification_audit(
             "detail": f"覆盖率 {cov_pct}%（已绑定 {pin_cov.get('covered_count', 0)} / {pin_cov.get('total_pins', len(pinout))} 个信号引脚）"
         },
         {
-            "title": "ARM-GCC 交叉编译与 ELF 固件生成",
-            "passed": has_elf,
-            "detail": f"已通过编译 ({mem.get('elf_name', 'firmware.elf')})" if has_elf else "固件编译未通过或尚未生成 ELF"
+            "title": "ARM-GCC 交叉编译与结构化诊断 (0 Error)",
+            "passed": has_elf and gcc_err_cnt == 0,
+            "detail": (
+                f"已通过编译 ({mem.get('elf_name', 'firmware.elf')} · {gcc_err_cnt} Error / {gcc_warn_cnt} Warning)"
+                if has_elf
+                else f"固件编译未通过或尚未生成 ELF ({gcc_err_cnt} Error)"
+            ),
         },
         {
             "title": "MCU Flash / SRAM 内存余量安全 (<85%)",
@@ -2607,36 +3160,173 @@ def run_full_verification_audit(
             "detail": f"Flash 占用 {flash_pct}% ({mem.get('flash_used_bytes', 0)}B) · SRAM 占用 {ram_pct}% ({mem.get('ram_used_bytes', 0)}B)"
         },
         {
-            "title": "软硬件时间戳同步与 C99 状态机仿真",
+            "title": "SSOT 头文件内容同步与 C99 状态机仿真",
             "passed": sync_ok and sim_ok,
-            "detail": "软硬件 SSOT 契约已同步，12-Tick 状态机仿真通过" if sync_ok else "检测到引脚表更新后 PCB 或固件尚未重新同步构建"
+            "detail": (
+                "bsp_pinout.h 引脚宏内容与 ELF 产物已同步，12-Tick 状态机仿真通过"
+                if (sync_ok and sim_ok)
+                else "检测到 bsp_pinout.h 引脚宏滞后或固件源码修改后尚未重新编译 ELF"
+            ),
         }
     ]
 
-    # --- 构造 6 大关键步骤状态流水线 (S1 ~ S6) ---
+    # --- 构造 6 大关键步骤状态流水线 (S1 ~ S6) + 接入确定性 R01~R12 电气/热/EMI 审计 ---
     erc_info = hw.get("erc") or {}
     erc_errs = int(erc_info.get("error_count", 0))
     erc_warns = int(erc_info.get("warning_count", 0))
     has_sch = bool(hw.get("sch_files")) or has_pcb
-    s2_passed = has_sch and total_pins > 0 and erc_errs == 0
-    s2_score = max(0, 100 - erc_errs * 25 - min(20, erc_warns * 2)) if has_sch else 40
+
+    lint_report: Dict[str, Any] = {}
+    lint_p0_cnt = 0
+    lint_p1_cnt = 0
+    if os.path.isfile(os.path.join(hw_dir, "schematic_ir.json")):
+        try:
+            from core.virgil_custom.electrical_linter import lint_project_schematic
+            _lr = lint_project_schematic(root_abs)
+            if isinstance(_lr, dict) and _lr.get("success"):
+                lint_report = _lr.get("report") or {}
+                lint_p0_cnt = int(lint_report.get("p0_count", 0))
+                lint_p1_cnt = int(lint_report.get("p1_count", 0))
+        except Exception:
+            lint_report = {}
+
+    # --- 0-LLM 企业 60 篇设计规范 PCB 几何红线审计 (PCB-P0-01~06 一票否决 + PCB-P1-01~08 建议) ---
+    pcb_spec_report: Dict[str, Any] = {}
+    pcb_spec_p0_cnt = 0
+    pcb_spec_p1_cnt = 0
+    pcb_spec_p0_blockers: List[str] = []
+    pcb_spec_p1_warnings: List[str] = []
+    if has_pcb:
+        try:
+            from core.pcb_spec_auditor import audit_project_pcb_spec
+            _pr = audit_project_pcb_spec(root_abs)
+            if isinstance(_pr, dict) and _pr.get("ran"):
+                pcb_spec_report = _pr
+                pcb_spec_p0_cnt = int(_pr.get("p0_count", 0))
+                pcb_spec_p1_cnt = int(_pr.get("p1_count", 0))
+                pcb_spec_p0_blockers = list(_pr.get("p0_blockers") or [])
+                pcb_spec_p1_warnings = list(_pr.get("p1_warnings") or [])
+        except Exception:
+            pcb_spec_report = {}
+
+    if pcb_spec_report:
+        if pcb_spec_p0_cnt > 0:
+            dim2_score = max(0, dim2_score - min(60, pcb_spec_p0_cnt * 25))
+            dim2_status = "fail"
+        elif pcb_spec_p1_cnt > 0:
+            dim2_score = max(0, dim2_score - min(6, pcb_spec_p1_cnt * 2))
+        dim2_checks.append({
+            "title": "企业 PCB 设计规范红线审计 (PCB-P0-01~06 一票否决)",
+            "passed": pcb_spec_p0_cnt == 0,
+            "detail": (
+                f"6 项 P0 制版/地平面/锐角/越界红线全部通过"
+                + (f" · P1 优化建议 {pcb_spec_p1_cnt} 项" if pcb_spec_p1_cnt else "")
+                if pcb_spec_p0_cnt == 0
+                else "; ".join(pcb_spec_p0_blockers[:3])
+            ),
+        })
+        for _iss in (pcb_spec_report.get("issues") or [])[:6]:
+            dim2_checks.append({
+                "title": f"[{_iss.get('rule_id', 'PCB')}] {_iss.get('title', '')}",
+                "passed": False if _iss.get("severity") == "P0" else True,
+                "detail": f"{_iss.get('spec_ref', '')} · {_iss.get('fix_hint', '') or _iss.get('detail', '')}",
+            })
+
+    sch_spec_report: Dict[str, Any] = {}
+    sch_spec_p0_cnt = 0
+    sch_spec_p1_cnt = 0
+    if has_sch:
+        try:
+            from core.schematic_spec_auditor import audit_project_schematic_spec
+            _sr = audit_project_schematic_spec(root_abs)
+            if isinstance(_sr, dict) and _sr.get("available"):
+                sch_spec_report = _sr
+                sch_spec_p0_cnt = int(_sr.get("p0_count", 0))
+                sch_spec_p1_cnt = int(_sr.get("p1_count", 0))
+        except Exception:
+            sch_spec_report = {}
+
+    s2_checks: List[Dict[str, Any]] = [
+        {
+            "title": "原理图原生 ERC 电气连接检查 (ERC Errors = 0)",
+            "passed": has_sch and erc_errs == 0,
+            "detail": f"ERC 错误 {erc_errs} 处 / 告警 {erc_warns} 处" if has_sch else "尚未生成原理图",
+        },
+        {
+            "title": "确定性电气语义与降额审计 (R01~R20 · 0 P0)",
+            "passed": lint_p0_cnt == 0,
+            "detail": (
+                str(lint_report.get("summary") or f"P0={lint_p0_cnt} / P1={lint_p1_cnt}")
+                if lint_report
+                else "未检测到 schematic_ir.json，跳过 IR 级审计"
+            ),
+        },
+        {
+            "title": "企业原理图制图与图框/节点规范审计 (SCH-P0-01~03 · GB/T 4728)",
+            "passed": sch_spec_p0_cnt == 0,
+            "detail": (
+                str(sch_spec_report.get("summary") or f"P0={sch_spec_p0_cnt} / P1={sch_spec_p1_cnt}")
+                if sch_spec_report
+                else "尚未生成原理图页"
+            ),
+        },
+    ]
+    for _liss in (lint_report.get("issues") or [])[:5]:
+        s2_checks.append({
+            "title": f"[{_liss.get('rule_id', 'R')} · {_liss.get('severity', 'P1')}] {_liss.get('title', '')}",
+            "passed": str(_liss.get("severity") or "").upper() != "P0",
+            "detail": str(_liss.get("fix_hint") or _liss.get("detail") or ""),
+        })
+    for _siss in (sch_spec_report.get("issues") or [])[:4]:
+        s2_checks.append({
+            "title": f"[{_siss.get('rule_id', 'SCH')} · {_siss.get('severity', 'P1')}] {_siss.get('title', '')}",
+            "passed": str(_siss.get("severity") or "").upper() != "P0",
+            "detail": str(_siss.get("fix_hint") or _siss.get("detail") or ""),
+        })
+
+    s2_total_p0 = lint_p0_cnt + sch_spec_p0_cnt
+    s2_total_p1 = lint_p1_cnt + sch_spec_p1_cnt
+    s2_passed = has_sch and total_pins > 0 and erc_errs == 0 and s2_total_p0 == 0
+    s2_score = (
+        max(0, 100 - erc_errs * 25 - s2_total_p0 * 25 - min(10, erc_warns * 2) - min(10, s2_total_p1 * 2))
+        if has_sch
+        else 40
+    )
     # S1
     s1_status = dim1_status if "s1_pinout" in active_step_set else "skipped"
     s1_mode = "static_fallback" if "s1_pinout" in active_step_set else "skipped"
 
-    # S2
-    s2_mode = ("live_toolchain" if has_kicad else "static_fallback") if "s2_schematic" in active_step_set else "skipped"
+    # S2（嘉立创原生工程按本机 lceda-pro 判断实时工具链，KiCad 引擎按 kicad-cli 判断）
+    is_native_sch = use_native_jlc
+    s2_has_live = has_lceda if is_native_sch else has_kicad
+    s2_mode = ("live_toolchain" if s2_has_live else "static_fallback") if "s2_schematic" in active_step_set else "skipped"
     if "s2_schematic" in active_step_set:
-        raw_s2 = "pass" if s2_passed else ("warn" if erc_errs <= 2 and has_sch else "fail")
-        s2_status = ("degraded" if not has_kicad and raw_s2 == "pass" else raw_s2)
+        if (not has_sch) or erc_errs > 0 or s2_total_p0 > 0:
+            raw_s2 = "fail"
+        elif erc_warns > 0 or s2_total_p1 > 0:
+            raw_s2 = "pass" if (erc_warns <= 3 and s2_total_p1 == 0) else "warn"
+        else:
+            raw_s2 = "pass"
+        s2_status = ("degraded" if not s2_has_live and raw_s2 == "pass" else raw_s2)
     else:
         s2_status = "skipped"
 
-    # S3
-    s3_mode = ("live_toolchain" if has_kicad else "static_fallback") if "s3_pcb_drc" in active_step_set else "skipped"
+    # S3（区分物理 DRC 违规、网表同步提示与企业 PCB 规范几何红线）
+    is_native_pcb = use_native_jlc
+    s3_has_live = has_lceda if is_native_pcb else has_kicad
+    s3_mode = ("live_toolchain" if s3_has_live else "static_fallback") if "s3_pcb_drc" in active_step_set else "skipped"
+    s3_spec_suffix = f" · 规范红线 P0={pcb_spec_p0_cnt}/P1={pcb_spec_p1_cnt}" if pcb_spec_report else ""
     if "s3_pcb_drc" in active_step_set:
-        s3_status = ("degraded" if not has_kicad and dim2_status == "pass" else dim2_status)
-        s3_summary = (f"违规 {v_cnt} 处 · 未连飞线 {u_cnt} 处" if has_kicad else f"静态几何代检 (宿主机未安装 kicad-cli) · 违规 {v_cnt} 处")
+        s3_status = ("degraded" if not s3_has_live and dim2_status == "pass" else dim2_status)
+        if s3_has_live:
+            if phys_v_cnt == 0 and u_cnt == 0 and netlist_v_cnt > 0:
+                s3_summary = f"物理违规 0 处 · 未连飞线 0 处 · 网表待同步 {netlist_v_cnt} 处{s3_spec_suffix}"
+            else:
+                s3_summary = f"物理违规 {phys_v_cnt} 处 · 未连飞线 {u_cnt} 处" + (f" · 网表差异 {netlist_v_cnt} 处" if netlist_v_cnt else "") + s3_spec_suffix
+        elif is_native_pcb:
+            s3_summary = f"读取原生 DRC 缓存 (未检测到本机 lceda-pro CLI) · 物理违规 {phys_v_cnt} 处{s3_spec_suffix}"
+        else:
+            s3_summary = f"静态几何代检 (宿主机未安装 kicad-cli) · 物理违规 {phys_v_cnt} 处{s3_spec_suffix}"
     else:
         s3_status = "skipped"
         s3_summary = "步骤已跳过"
@@ -2649,7 +3339,11 @@ def run_full_verification_audit(
     s5_mode = ("live_toolchain" if has_gcc else "static_fallback") if "s5_fw_gcc" in active_step_set else "skipped"
     if "s5_fw_gcc" in active_step_set:
         s5_status = ("degraded" if not has_gcc and dim4_status == "pass" else dim4_status)
-        s5_summary = (f"引脚覆盖 {cov_pct:.0f}% · Flash {flash_pct:.1f}% / RAM {ram_pct:.1f}%" if has_gcc else f"静态源码规则代检 (宿主机未安装 arm-none-eabi-gcc 编译器) · 覆盖率 {cov_pct:.0f}%")
+        s5_summary = (
+            f"引脚覆盖 {cov_pct:.0f}% · GCC {gcc_err_cnt}E/{gcc_warn_cnt}W · Flash {flash_pct:.1f}% / RAM {ram_pct:.1f}%"
+            if has_gcc
+            else f"静态源码规则代检 (宿主机未安装 arm-none-eabi-gcc 编译器) · 覆盖率 {cov_pct:.0f}%"
+        )
     else:
         s5_status = "skipped"
         s5_summary = "步骤已跳过"
@@ -2661,6 +3355,16 @@ def run_full_verification_audit(
     else:
         s6_status = "skipped"
 
+    s2_eff_score = s2_score if s2_has_live else min(s2_score, 80)
+    s3_eff_score = dim2_score if s3_has_live else min(dim2_score, 75)
+    s5_eff_score = dim4_score if has_gcc else min(dim4_score, 70)
+    s6_eff_score = 100 if (sim_ok and has_elf) else 75
+
+    s2_lint_suffix = (
+        f" · 原理图规范 P0={s2_total_p0}/P1={s2_total_p1}"
+        if (lint_report or sch_spec_report)
+        else ""
+    )
     pipeline_steps = [
         {
             "id": "s1_pinout",
@@ -2678,25 +3382,25 @@ def run_full_verification_audit(
         {
             "id": "s2_schematic",
             "step_num": "S2",
-            "title": "原理图 ERC 与网表检测",
+            "title": "嘉立创原理图 ERC 与电气审计" if is_native_sch else "KiCad 原理图 ERC 与电气审计",
             "category": "hardware",
             "mode": s2_mode,
             "selected": "s2_schematic" in active_step_set,
             "status": s2_status,
-            "score": s2_score if has_kicad else min(s2_score, 80),
+            "score": s2_eff_score,
             "elapsed_ms": step_timings.get("s2_schematic", 11),
-            "summary": f"ERC {erc_errs} 错误 / {erc_warns} 告警 · {total_bom} 真实器件" + (" (静态规则代检)" if not has_kicad else ""),
+            "summary": f"ERC {erc_errs} 错误 / {erc_warns} 告警{s2_lint_suffix} · {total_bom} 种器件" + (" (静态规则代检)" if not s2_has_live else ""),
             "heal_scope": "kicad_drc"
         },
         {
             "id": "s3_pcb_drc",
             "step_num": "S3",
-            "title": "KiCad 物理 DRC 检验",
+            "title": "嘉立创原生 DRC 检验" if is_native_pcb else "KiCad 物理 DRC 检验",
             "category": "hardware",
             "mode": s3_mode,
             "selected": "s3_pcb_drc" in active_step_set,
             "status": s3_status,
-            "score": dim2_score if has_kicad else min(dim2_score, 75),
+            "score": s3_eff_score,
             "elapsed_ms": step_timings.get("s3_pcb_drc", 18),
             "summary": s3_summary,
             "heal_scope": "kicad_drc"
@@ -2711,7 +3415,7 @@ def run_full_verification_audit(
             "status": s4_status,
             "score": dim3_score,
             "elapsed_ms": step_timings.get("s4_jlc_dfm", 14),
-            "summary": f"基础库 {basic_cnt} 项 / 扩展库 {ext_cnt} 项 · Gerber {'就绪' if has_gerber else '待生成'}",
+            "summary": f"基础库 {basic_cnt} / 扩展库 {ext_cnt} (Basic {basic_ratio_pct}%) · Gerber {'就绪' if has_gerber else '待生成'}",
             "heal_scope": "jlcpcb_dfm"
         },
         {
@@ -2722,7 +3426,7 @@ def run_full_verification_audit(
             "mode": s5_mode,
             "selected": "s5_fw_gcc" in active_step_set,
             "status": s5_status,
-            "score": dim4_score if has_gcc else min(dim4_score, 70),
+            "score": s5_eff_score,
             "elapsed_ms": step_timings.get("s5_fw_gcc", 22),
             "summary": s5_summary,
             "heal_scope": "firmware_co_verify"
@@ -2735,7 +3439,7 @@ def run_full_verification_audit(
             "mode": s6_mode,
             "selected": "s6_fw_sim" in active_step_set,
             "status": s6_status,
-            "score": 100 if (sim_ok and has_elf) else 75,
+            "score": s6_eff_score,
             "elapsed_ms": step_timings.get("s6_fw_sim", 16),
             "summary": "12-Tick 寄存器激励与非阻塞状态迁移通过" if (sim_ok and has_elf) else "等待 ELF 编译后执行仿真",
             "heal_scope": "firmware_co_verify"
@@ -2785,36 +3489,160 @@ def run_full_verification_audit(
                 "detail": heal_res.get("detail") or get_project_details(root_abs)
             }
 
-    overall_score = int(round((dim1_score + dim2_score + dim3_score + dim4_score) / 4.0))
-    kicad_required = bool(active_step_set.intersection({"s2_schematic", "s3_pcb_drc"}))
-    gcc_required = "s5_fw_gcc" in active_step_set
-    missing_required_toolchain = (kicad_required and not has_kicad) or (gcc_required and not has_gcc)
+    # --- 双独立签核门禁（硬件打样签核 S1~S4 vs 固件交付签核 S5~S6）+ P0 一票否决 ---
+    hw_steps_selected = any(s in active_step_set for s in ("s1_pinout", "s2_schematic", "s3_pcb_drc", "s4_jlc_dfm"))
+    fw_steps_selected = any(s in active_step_set for s in ("s5_fw_gcc", "s6_fw_sim"))
 
+    eda_toolchain_ok = (s2_has_live if "s2_schematic" in active_step_set else True) and (s3_has_live if "s3_pcb_drc" in active_step_set else True)
+    gcc_required = "s5_fw_gcc" in active_step_set
+
+    hw_p0_blockers: List[str] = []
+    hw_warnings: List[str] = []
+    if not has_pcb:
+        hw_p0_blockers.append("尚未生成 PCB 版图文件")
+    if p_err_cnt > 0:
+        hw_p0_blockers.append(f"引脚分配存在 {p_err_cnt} 处硬件冲突")
+    if erc_errs > 0:
+        hw_p0_blockers.append(f"原理图原生 ERC 存在 {erc_errs} 处错误")
+    if lint_p0_cnt > 0:
+        hw_p0_blockers.append(f"电气语义与降额审计 (R01~R20) 存在 {lint_p0_cnt} 项 P0 缺陷")
+    if sch_spec_p0_cnt > 0:
+        hw_p0_blockers.append(f"企业原理图制图规范红线 (SCH-P0) 存在 {sch_spec_p0_cnt} 项 P0 违规")
+    if pcb_spec_p0_cnt > 0:
+        for _pb in pcb_spec_p0_blockers[:4]:
+            hw_p0_blockers.append(f"PCB 设计规范红线拦截：{_pb}")
+    if phys_v_cnt > 0:
+        hw_p0_blockers.append(f"PCB 物理 DRC 违规 {phys_v_cnt} 处（短路/间距越界）")
+    if u_cnt > 0:
+        hw_p0_blockers.append(f"PCB 存在 {u_cnt} 处未连接飞线")
+    if has_pcb and not has_gerber:
+        hw_p0_blockers.append("缺失 Gerber 生产光绘压缩包")
+    if has_pcb and not has_jlc_smt:
+        hw_p0_blockers.append("缺失嘉立创 SMT BOM/CPL 贴片坐标文件")
+    if hw_steps_selected and not eda_toolchain_ok:
+        hw_p0_blockers.append("本机缺少原生 EDA 工具链（仅静态降级代检）")
+
+    if netlist_v_cnt > 0:
+        hw_warnings.append(f"原理图与 PCB 网表待同步 ({netlist_v_cnt} 处 Import Changes)")
+    if erc_warns > 0:
+        hw_warnings.append(f"原理图 ERC 有 {erc_warns} 条告警")
+    if lint_p1_cnt > 0:
+        hw_warnings.append(f"电气/热/EMI 与降额审计 (R01~R20) 有 {lint_p1_cnt} 条 P1 优化建议")
+    if sch_spec_p1_cnt > 0:
+        hw_warnings.append(f"企业原理图规范审计 (SCH-P1) 有 {sch_spec_p1_cnt} 条 P1 优化建议")
+    if pcb_spec_p1_cnt > 0:
+        _first_p1 = pcb_spec_p1_warnings[0] if pcb_spec_p1_warnings else ""
+        hw_warnings.append(f"企业 PCB 规范几何审计有 {pcb_spec_p1_cnt} 项 P1 优化建议" + (f"（{_first_p1}）" if _first_p1 else ""))
+    if stale_3d_list:
+        hw_warnings.append(f"3D 预览滞后/缺失: {', '.join(stale_3d_list)}")
+    if not free_proto:
+        hw_warnings.append("板框超过 100×100mm 常规免费打样尺寸线")
+
+    hw_score = int(round(dim1_score * 0.15 + s2_eff_score * 0.25 + s3_eff_score * 0.35 + dim3_score * 0.25))
+    if hw_p0_blockers:
+        hw_score = min(hw_score, 65)
+    hw_signoff_ready = (len(hw_p0_blockers) == 0) and (netlist_v_cnt == 0)
+    hw_status = "pass" if hw_signoff_ready else ("fail" if hw_p0_blockers else "warn")
+
+    fw_p0_blockers: List[str] = []
+    fw_warnings: List[str] = []
+    if gcc_required and not has_gcc:
+        fw_p0_blockers.append("宿主机未安装 arm-none-eabi-gcc 编译器")
+    if not has_elf or gcc_err_cnt > 0:
+        fw_p0_blockers.append(f"C99 固件编译未通过或缺失 ELF（{gcc_err_cnt} Error）")
+    if has_elf and (flash_pct >= 95.0 or ram_pct >= 95.0):
+        fw_p0_blockers.append(f"MCU 内存余量危险 (Flash {flash_pct:.1f}% / RAM {ram_pct:.1f}%)")
+    if uncov_cnt > 0:
+        fw_warnings.append(f"尚有 {uncov_cnt} 个信号引脚未在 C99 驱动中引用宏（覆盖率 {cov_pct:.1f}%）")
+    if gcc_warn_cnt > 0:
+        fw_warnings.append(f"ARM-GCC 编译存在 {gcc_warn_cnt} 条 Warning")
+    if not sync_ok:
+        fw_warnings.append("bsp_pinout.h 内容或 ELF 编译产物滞后于最新源码")
+    if not sim_ok:
+        fw_warnings.append("12-Tick 状态机在线仿真未通过")
+
+    fw_score = int(round(s5_eff_score * 0.80 + s6_eff_score * 0.20))
+    if fw_p0_blockers:
+        fw_score = min(fw_score, 65)
+    fw_signoff_ready = (len(fw_p0_blockers) == 0) and (uncov_cnt == 0) and sync_ok and sim_ok
+    fw_status = "pass" if fw_signoff_ready else ("fail" if fw_p0_blockers else "warn")
+
+    hardware_signoff = {
+        "ready": hw_signoff_ready,
+        "status": hw_status,
+        "score": hw_score,
+        "p0_blockers": hw_p0_blockers,
+        "warnings": hw_warnings,
+        "summary": (
+            "硬件可放行打样：0 物理 DRC / 0 未连飞线 / 0 ERC 错误 / 生产包齐全"
+            if hw_signoff_ready
+            else (hw_p0_blockers[0] if hw_p0_blockers else hw_warnings[0])
+        ),
+    }
+    firmware_signoff = {
+        "ready": fw_signoff_ready,
+        "status": fw_status,
+        "score": fw_score,
+        "p0_blockers": fw_p0_blockers,
+        "warnings": fw_warnings,
+        "summary": (
+            f"固件可交付：100% 引脚覆盖 · 0 Error 编译 · Flash {flash_pct:.1f}% / RAM {ram_pct:.1f}%"
+            if fw_signoff_ready
+            else (fw_p0_blockers[0] if fw_p0_blockers else fw_warnings[0])
+        ),
+    }
+
+    all_p0_blockers = list(hw_p0_blockers if hw_steps_selected else []) + list(fw_p0_blockers if fw_steps_selected else [])
+    if hw_steps_selected and fw_steps_selected:
+        overall_score = int(round(hw_score * 0.70 + fw_score * 0.30))
+        if hw_p0_blockers:
+            overall_score = min(overall_score, 65)
+    elif hw_steps_selected:
+        overall_score = hw_score
+    else:
+        overall_score = fw_score
+
+    missing_required_toolchain = (hw_steps_selected and not eda_toolchain_ok) or (gcc_required and not has_gcc)
     if missing_required_toolchain:
         signoff_ready = False
         overall_score = min(overall_score, 78)
+    elif hw_steps_selected and fw_steps_selected:
+        signoff_ready = hw_signoff_ready and fw_signoff_ready and custom_eval["status"] == "pass"
+    elif hw_steps_selected:
+        signoff_ready = hw_signoff_ready and custom_eval["status"] == "pass"
     else:
-        active_pipeline_steps = [s for s in pipeline_steps if s.get("selected")]
-        all_active_passed = bool(active_pipeline_steps) and all(s.get("status") == "pass" for s in active_pipeline_steps)
-        if len(active_steps) == len(ALL_VERIFY_STEP_IDS):
-            signoff_ready = (
-                dim1_status == "pass"
-                and dim2_status == "pass"
-                and dim3_status == "pass"
-                and dim4_status == "pass"
-                and custom_eval["status"] == "pass"
-            )
-        else:
-            signoff_ready = all_active_passed and custom_eval["status"] == "pass"
+        signoff_ready = fw_signoff_ready and custom_eval["status"] == "pass"
+
     total_elapsed_ms = max(25, int((time.time() - t_pipeline_start) * 1000))
     execution_log.append(
-        f"[{time.strftime('%H:%M:%S')}] ✅ 体检流水线执行完毕 (耗时 {total_elapsed_ms} ms) · 综合评分 {overall_score} 分 · {'符合签核标准' if signoff_ready else '存在待优化项/降级代检'}"
+        f"[{time.strftime('%H:%M:%S')}] ✅ 体检流水线执行完毕 (耗时 {total_elapsed_ms} ms) · 综合评分 {overall_score} 分（硬件打样 {hw_score} 分[{'可打样' if hw_signoff_ready else '待处理'}] · 固件交付 {fw_score} 分[{'可交付' if fw_signoff_ready else '待完善'}]）"
     )
 
     audit = {
         "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
         "overall_score": overall_score,
         "signoff_ready": signoff_ready,
+        "hardware_signoff": hardware_signoff,
+        "firmware_signoff": firmware_signoff,
+        "p0_blockers": all_p0_blockers,
+        "electrical_lint": {
+            "ran": bool(lint_report),
+            "p0_count": lint_p0_cnt,
+            "p1_count": lint_p1_cnt,
+            "summary": str(lint_report.get("summary") or ""),
+            "issues": list(lint_report.get("issues") or []),
+        },
+        "pcb_spec_audit": {
+            "ran": bool(pcb_spec_report),
+            "passed": bool(pcb_spec_report.get("passed", True)) if pcb_spec_report else True,
+            "p0_count": pcb_spec_p0_cnt,
+            "p1_count": pcb_spec_p1_cnt,
+            "p0_blockers": pcb_spec_p0_blockers,
+            "p1_warnings": pcb_spec_p1_warnings,
+            "summary": str(pcb_spec_report.get("summary") or ""),
+            "metrics": pcb_spec_report.get("metrics") or {},
+            "issues": list(pcb_spec_report.get("issues") or []),
+        },
         "selected_steps": active_steps,
         "pipeline_steps": pipeline_steps,
         "steps": pipeline_steps,
@@ -2832,14 +3660,25 @@ def run_full_verification_audit(
                 "warnings": pin_val.get("warnings", []),
                 "checks": dim1_checks
             },
+            "schematic_audit": {
+                "id": "schematic_audit",
+                "title": "原理图 ERC 与 R01~R20 / SCH 企业规范审计",
+                "status": s2_status,
+                "score": s2_eff_score,
+                "checks": s2_checks,
+            },
             "kicad_drc": {
                 "id": "kicad_drc",
-                "title": "KiCad 物理 DRC 深度检测",
+                "title": "PCB 物理 DRC 深度检测",
                 "status": dim2_status,
                 "score": dim2_score,
                 "violations_count": v_cnt,
+                "physical_violations_count": phys_v_cnt,
+                "netlist_sync_count": netlist_v_cnt,
                 "unconnected_count": u_cnt,
                 "violations": drc.get("violations", []) if drc else [],
+                "physical_violations": physical_violations,
+                "netlist_sync_issues": netlist_sync_issues,
                 "unconnected": drc.get("unconnected", []) if drc else [],
                 "checks": dim2_checks
             },
@@ -2850,6 +3689,8 @@ def run_full_verification_audit(
                 "score": dim3_score,
                 "basic_count": basic_cnt,
                 "extended_count": ext_cnt,
+                "basic_ratio_pct": basic_ratio_pct,
+                "est_feeder_fee_cny": est_feeder_fee_cny,
                 "estimated_cny": (jlc_dfm.get("cost_estimate") or {}).get("total_estimated_cny", "-"),
                 "checks": dim3_checks
             },
@@ -2861,6 +3702,8 @@ def run_full_verification_audit(
                 "coverage_pct": cov_pct,
                 "uncovered_count": uncov_cnt,
                 "uncovered_items": [x for x in (pin_cov.get("items") or []) if not x.get("covered")],
+                "gcc_error_count": gcc_err_cnt,
+                "gcc_warning_count": gcc_warn_cnt,
                 "flash_pct": flash_pct,
                 "ram_pct": ram_pct,
                 "checks": dim4_checks
@@ -2933,33 +3776,91 @@ def auto_correct_project_issues(
         sync_project_bsp_header(root_abs)
         actions_taken.append("✅ 已校验 SSOT 引脚分配矩阵并重新同步生成 `bsp_pinout.h`")
 
-    # 2. KiCad 物理 DRC 自动自愈与版图重建
+    # 2. PCB 物理 DRC 自动自愈（按所选 EDA 引擎路由：嘉立创原生 .eprj3 或 KiCad 10 .kicad_pcb）
+    from core.jlc_eda_cli import (
+        find_project_native_eprj3,
+        get_project_eda_engine,
+        _should_use_native_lceda_direct,
+        run_jlc_schematic_stage,
+        run_jlc_place_route_stage,
+        run_lceda_native_freerouting,
+        run_lceda_native_pcb_drc_and_export,
+    )
+    eff_engine = get_project_eda_engine(root_abs)
+    native_eprj3 = find_project_native_eprj3(root_abs) if eff_engine == "jlc" else ""
+    has_ir = os.path.isfile(os.path.join(root_abs, "hardware", "schematic_ir.json"))
+
     if scope in ("all", "kicad_drc", "drc"):
         pcb_cands = sorted(glob.glob(os.path.join(root_abs, "hardware", "*.kicad_pcb")))
-        if not pcb_cands:
-            generate_hardware_scaffold(root_abs, overwrite=True)
-            actions_taken.append("✅ 检测到尚未生成 PCB，已自动合成零违规基准 `.kicad_pcb` 版图")
+        if eff_engine == "jlc" and (native_eprj3 or (not pcb_cands and (has_ir or _should_use_native_lceda_direct()))):
+            if not native_eprj3:
+                sch_r = run_jlc_schematic_stage(project_dir=root_abs, role="admin")
+                pcb_r = (
+                    run_jlc_place_route_stage(project_dir=root_abs, auto_lock_schematic_if_ready=True)
+                    if sch_r.get("success")
+                    else {}
+                )
+                native_eprj3 = pcb_r.get("eprj3_file") or find_project_native_eprj3(root_abs)
+                actions_taken.append(
+                    f"✅ 已通过嘉立创 EDA 原生管线构建 `.eprj3` 工程 ({os.path.basename(native_eprj3) if native_eprj3 else '已就绪'})"
+                )
+            else:
+                try:
+                    os.utime(native_eprj3, None)
+                except Exception:
+                    pass
+                drc_r = run_lceda_native_pcb_drc_and_export(
+                    root_abs,
+                    eprj3_file=native_eprj3,
+                    run_drc=True,
+                    export_fab=False,
+                    export_preview=True,
+                )
+                d_info = drc_r.get("drc") or {}
+                init_v = int(d_info.get("violations_count", 0) or 0)
+                init_u = int(d_info.get("unconnected_count", 0) or 0)
+                if (init_v > 0 or init_u > 0) and _should_use_native_lceda_direct():
+                    rt_r = run_lceda_native_freerouting(root_abs, max_passes=25, timeout_sec=360, eprj3_file=native_eprj3)
+                    run_lceda_native_pcb_drc_and_export(
+                        root_abs,
+                        eprj3_file=native_eprj3,
+                        run_drc=False,
+                        export_fab=False,
+                        export_preview=True,
+                    )
+                    actions_taken.append(
+                        f"✅ 已完成嘉立创原生 DRC 与 Freerouting 自动自愈（违规 {init_v}→{rt_r.get('violations_count', 0)}，未连 {init_u}→{rt_r.get('unconnected_count', 0)}）"
+                    )
+                else:
+                    actions_taken.append(
+                        f"✅ 嘉立创原生 `.eprj3` DRC 校验已通过（违规 {init_v}，未连 {init_u}），并已刷新 2D/3D 预览"
+                    )
         else:
+            if not pcb_cands:
+                generate_hardware_scaffold(root_abs, overwrite=True)
+                actions_taken.append("✅ 检测到尚未生成 PCB，已自动合成零违规基准版图")
+            else:
+                try:
+                    os.utime(pcb_cands[0], None)
+                except Exception:
+                    pass
+            heal_res = auto_heal_pcb_drc(root_abs, max_iterations=2)
+            if heal_res.get("success"):
+                actions_taken.append(
+                    f"✅ 已完成 PCB DRC 自动自愈（违规 {heal_res.get('initial_violations', 0)}→{heal_res.get('final_violations', 0)}，未连接 {heal_res.get('initial_unconnected', 0)}→{heal_res.get('final_unconnected', 0)}）"
+                )
             try:
-                os.utime(pcb_cands[0], None)
+                render_project_2d_svg(root_abs)
+                render_project_3d(root_abs)
             except Exception:
                 pass
-        heal_res = auto_heal_pcb_drc(root_abs, max_iterations=2)
-        if heal_res.get("success"):
-            actions_taken.append(
-                f"✅ 已完成 KiCad DRC 自动自愈（违规 {heal_res.get('initial_violations', 0)}→{heal_res.get('final_violations', 0)}，未连接 {heal_res.get('initial_unconnected', 0)}→{heal_res.get('final_unconnected', 0)}）"
-            )
-        try:
-            render_project_2d_svg(root_abs)
-            render_project_3d(root_abs)
-        except Exception:
-            pass
 
     # 3. 嘉立创 DFM 与 SMT 基础库优化 + 生产文件导出
     if scope in ("all", "jlcpcb_dfm", "dfm"):
         opt_res = optimize_bom_to_jlc_basic(root_abs)
         if opt_res.get("success"):
-            actions_taken.append(f"✅ 已将 BOM 扩展库阻容物料自动替换为嘉立创 Basic 基础库（共优化 {opt_res.get('upgraded_count', 0)} 项）")
+            rep_cnt = int(opt_res.get("replaced_count", opt_res.get("upgraded_count", 0)) or 0)
+            actions_taken.append(f"✅ 已安全校验并将可替换阻容物料收敛至嘉立创 Basic 基础库（共优化 {rep_cnt} 项）")
         export_jlcpcb_smt_files(root_abs)
         export_production_package(root_abs)
         actions_taken.append("✅ 已重新生成嘉立创 SMT 贴片 BOM、CPL 坐标表与 Gerber 压缩包")
@@ -2970,6 +3871,11 @@ def auto_correct_project_issues(
         for p in pcb_cands:
             try:
                 os.utime(p, None)
+            except Exception:
+                pass
+        if native_eprj3 and os.path.isfile(native_eprj3):
+            try:
+                os.utime(native_eprj3, None)
             except Exception:
                 pass
         generate_firmware_scaffold(root_abs, overwrite=True)

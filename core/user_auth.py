@@ -20,7 +20,10 @@ import base64
 import shutil
 import secrets
 import hashlib
+import tempfile
+import threading
 from contextvars import ContextVar, Token
+from functools import wraps
 from typing import Dict, Any, List, Optional, Tuple
 
 PLATFORM_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,7 +42,7 @@ DEFAULT_ADMIN_USERNAME = "admin"
 DEFAULT_ADMIN_INITIAL_PASSWORD = os.environ.get("VULCAN_ADMIN_INIT_PASSWORD", "admin@kunming")
 
 USERNAME_REGEX = re.compile(r"^[a-zA-Z0-9_.-]{2,32}$")
-RESERVED_USERNAMES = {"users", "tenants", "_lcsc_library", "root", "system", "null", "undefined", "api", "static"}
+RESERVED_USERNAMES = {".", "..", "users", "tenants", "_lcsc_library", "root", "system", "null", "undefined", "api", "static"}
 
 # 请求级当前登录用户上下文 (None 表示内部 CLI 脚本调用或未经过 HTTP 鉴权中间件)
 CURRENT_AUTH_USER: ContextVar[Optional[Dict[str, Any]]] = ContextVar("CURRENT_AUTH_USER", default=None)
@@ -118,6 +121,18 @@ def _b64url_decode(s: str) -> bytes:
 # ==============================================================================
 # 2. 用户数据库读写与内置管理员自动初始化
 # ==============================================================================
+_accounts_lock = threading.RLock()
+
+
+def _serialized_account_change(func):
+    @wraps(func)
+    def locked(*args, **kwargs):
+        with _accounts_lock:
+            return func(*args, **kwargs)
+    return locked
+
+
+@_serialized_account_change
 def _load_users_db() -> Dict[str, Dict[str, Any]]:
     os.makedirs(CONFIG_DIR, exist_ok=True)
     users_map: Dict[str, Dict[str, Any]] = {}
@@ -129,8 +144,8 @@ def _load_users_db() -> Dict[str, Dict[str, Any]]:
                 users_map = raw["users"]
             elif isinstance(raw, dict):
                 users_map = raw
-        except Exception:
-            users_map = {}
+        except (OSError, ValueError) as exc:
+            raise RuntimeError("读取用户记录失败") from exc
 
     if DEFAULT_ADMIN_USERNAME not in users_map:
         pw_hash, salt_hex = _hash_password(DEFAULT_ADMIN_INITIAL_PASSWORD)
@@ -157,12 +172,14 @@ def _save_users_db(users_map: Dict[str, Dict[str, Any]]) -> None:
         "updated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "users": users_map,
     }
-    with open(USERS_DB_FILE, "w", encoding="utf8") as f:
-        json.dump(payload, f, indent=2, ensure_ascii=False)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(USERS_DB_FILE), prefix=".users-")
     try:
-        os.chmod(USERS_DB_FILE, 0o600)
-    except Exception:
-        pass
+        with os.fdopen(fd, "w", encoding="utf8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, USERS_DB_FILE)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def ensure_default_admin_user() -> None:
@@ -185,6 +202,17 @@ def _public_user_dict(rec: Dict[str, Any]) -> Dict[str, Any]:
         except Exception:
             pass
     virtual_ws = "virtual://workspaces" if role == "admin" else f"virtual://workspaces/users/{uname}"
+    sub_info: Dict[str, Any] = {}
+    fab_quota: Dict[str, Any] = {}
+    try:
+        from core.billing_engine import get_or_create_subscription
+        from core.tianbo_fab import get_monthly_fab_quota
+        sub_info = get_or_create_subscription(uname, role=role)
+        fab_quota = get_monthly_fab_quota(uname, role=role)
+    except Exception:
+        sub_info = {}
+        fab_quota = {}
+
     return {
         "username": uname,
         "display_name": rec.get("display_name") or uname,
@@ -195,6 +223,25 @@ def _public_user_dict(rec: Dict[str, Any]) -> Dict[str, Any]:
         "workspace_root": virtual_ws,
         "created_at": rec.get("created_at", ""),
         "last_login_at": rec.get("last_login_at", ""),
+        "plan_tier": sub_info.get("plan_tier", "pro" if role == "admin" else "standard"),
+        "plan_name": sub_info.get("plan_name", "Vulcan Studio 专业版" if role == "admin" else "Vulcan Studio 标准版"),
+        "subscription_status": sub_info.get("status", "active"),
+        "phone_number": sub_info.get("phone_number", ""),
+        "phone_masked": sub_info.get("phone_masked", ""),
+        "phone_bound": bool(sub_info.get("phone_bound", False)),
+        "base_included_tokens": sub_info.get("base_included_tokens", 1_000_000_000),
+        "bonus_tokens": sub_info.get("bonus_tokens", 0),
+        "bonus_tokens_display": sub_info.get("bonus_tokens_display", "0"),
+        "included_tokens": sub_info.get("included_tokens", 1_000_000_000),
+        "included_tokens_display": sub_info.get("included_tokens_display", "1.000B"),
+        "used_tokens_cycle": sub_info.get("used_tokens_cycle", 0),
+        "used_tokens_display": sub_info.get("used_tokens_display", "0"),
+        "remaining_included_tokens": sub_info.get("remaining_included_tokens", 1_000_000_000),
+        "remaining_included_display": sub_info.get("remaining_included_display", "1.000B"),
+        "overage_enabled": bool(sub_info.get("overage_enabled", True)),
+        "wallet_balance_cny": sub_info.get("wallet_balance_cny", 0.0),
+        "tianbo_free_fab_remaining": fab_quota.get("remaining_count", 5),
+        "tianbo_free_fab_limit": fab_quota.get("monthly_limit", 5),
     }
 
 
@@ -276,6 +323,7 @@ def extract_user_from_request(request) -> Optional[Dict[str, Any]]:
 # ==============================================================================
 # 4. 登录与管理员用户 CRUD 接口
 # ==============================================================================
+@_serialized_account_change
 def authenticate_user(username: str, password: str) -> Dict[str, Any]:
     uname = (username or "").strip().lower()
     pw = password or ""
@@ -311,12 +359,22 @@ def list_all_users() -> List[Dict[str, Any]]:
     return items
 
 
+def get_account_role(username: str) -> Optional[str]:
+    record = _load_users_db().get(username)
+    return record.get("role", "user") if record else None
+
+
+@_serialized_account_change
 def create_user_account(
     username: str,
     password: str,
     display_name: str = "",
     role: str = "user",
     max_projects: int = 20,
+    plan_tier: str = "standard",
+    phone_number: str = "",
+    bonus_tokens: int = 0,
+    wallet_balance_cny: float = 0.0,
 ) -> Dict[str, Any]:
     uname = (username or "").strip().lower()
     if not USERNAME_REGEX.match(uname):
@@ -328,11 +386,21 @@ def create_user_account(
         return {"success": False, "error": f"用户名 `{uname}` 为系统保留名称，请更换其他名称"}
     if not password or len(password) < 6:
         return {"success": False, "error": "密码长度不能少于 6 位字符"}
+    from core.billing_engine import INCLUDED_TOKENS_PER_CYCLE
+    if not 0 <= bonus_tokens <= (1 << 53) - 1 - INCLUDED_TOKENS_PER_CYCLE:
+        return {"success": False, "error": "初始额外配额超出有效范围"}
     norm_role = "admin" if str(role).strip().lower() == "admin" else "user"
 
     users_map = _load_users_db()
     if uname in users_map:
         return {"success": False, "error": f"用户 `{uname}` 已存在"}
+
+    # Workspaces and billing history use the username as their owner identifier.
+    from core.turbopcb_db import db_session
+    with db_session() as conn:
+        has_billing = conn.execute("SELECT 1 FROM user_subscriptions WHERE username = ?", (uname,)).fetchone()
+    if has_billing or os.path.lexists(os.path.join(USERS_WORKSPACES_ROOT, uname)):
+        return {"success": False, "error": "该用户名已有历史数据，请使用其他用户名"}
 
     pw_hash, salt_hex = _hash_password(password)
     now_str = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -342,7 +410,7 @@ def create_user_account(
         "role": norm_role,
         "password_hash": pw_hash,
         "salt": salt_hex,
-        "ver": 1,
+        "ver": secrets.randbits(52) + 1,
         "active": True,
         "max_projects": max(1, int(max_projects or 20)),
         "created_at": now_str,
@@ -354,13 +422,164 @@ def create_user_account(
     if norm_role != "admin":
         ensure_user_workspace_initialized(uname)
 
+    setup_errors = []
+    try:
+        from core.billing_engine import (
+            get_or_create_subscription,
+            admin_set_user_phone,
+            adjust_user_bonus_tokens,
+            recharge_wallet,
+        )
+        norm_tier = "pro" if (norm_role == "admin" or str(plan_tier).strip().lower() == "pro") else "standard"
+        get_or_create_subscription(uname, role=norm_role, default_tier=norm_tier)
+        if phone_number and phone_number.strip():
+            phone_res = admin_set_user_phone(uname, phone_number.strip(), role=norm_role)
+            if not phone_res.get("success"):
+                setup_errors.append(phone_res["error"])
+        if int(bonus_tokens or 0) > 0:
+            adjust_user_bonus_tokens(
+                uname,
+                set_bonus_tokens=int(bonus_tokens),
+                note="管理员开户赠送额外 Token 配额",
+                role=norm_role,
+            )
+        if float(wallet_balance_cny or 0.0) > 0:
+            recharge_wallet(
+                uname,
+                amount_cny=float(wallet_balance_cny),
+                payment_channel="manual_admin",
+                note="管理员开户赠送钱包余额",
+                role=norm_role,
+            )
+    except Exception:
+        setup_errors.append("订阅资料设置未完成，请检查该账号的配额和余额")
+
     return {
         "success": True,
-        "message": f"已成功创建{'管理员' if norm_role == 'admin' else '普通用户'}账号：{uname}",
+        "message": f"已创建账号：{uname}" + ("。 " + "。".join(setup_errors) if setup_errors else ""),
+        "warning": bool(setup_errors),
         "user": _public_user_dict(rec),
     }
 
 
+@_serialized_account_change
+def admin_update_user(
+    target_username: str,
+    display_name: Optional[str] = None,
+    role: Optional[str] = None,
+    active: Optional[bool] = None,
+    max_projects: Optional[int] = None,
+    plan_tier: Optional[str] = None,
+    phone_number: Optional[str] = None,
+    new_password: Optional[str] = None,
+    bonus_tokens: Optional[int] = None,
+    delta_bonus_tokens: Optional[int] = None,
+    reset_cycle_usage: bool = False,
+    wallet_delta_cny: Optional[float] = None,
+    note: str = "",
+) -> Dict[str, Any]:
+    """管理员综合更新用户信息、订阅版本、手机号、密码、钱包及额外 Token 配额"""
+    uname = (target_username or "").strip().lower()
+    users_map = _load_users_db()
+    rec = users_map.get(uname)
+    if not rec:
+        return {"success": False, "error": f"用户 `{uname}` 不存在"}
+
+    if display_name is not None:
+        cleaned_name = str(display_name).strip()
+        if cleaned_name:
+            rec["display_name"] = cleaned_name
+
+    if role is not None:
+        norm_role = "admin" if str(role).strip().lower() == "admin" else "user"
+        if uname == DEFAULT_ADMIN_USERNAME and norm_role != "admin":
+            return {"success": False, "error": "内置主管理员 `admin` 不可降级为普通用户"}
+        rec["role"] = norm_role
+        if norm_role != "admin":
+            ensure_user_workspace_initialized(uname)
+
+    if active is not None:
+        new_active = bool(active)
+        if uname == DEFAULT_ADMIN_USERNAME and not new_active:
+            return {"success": False, "error": "内置主管理员 `admin` 不可停用"}
+        rec["active"] = new_active
+        if not new_active:
+            rec["ver"] = int(rec.get("ver", 1)) + 1
+
+    if max_projects is not None:
+        rec["max_projects"] = max(1, min(9999, int(max_projects)))
+
+    if new_password is not None and str(new_password).strip():
+        pw = str(new_password)
+        if len(pw) < 6:
+            return {"success": False, "error": "新密码长度不能少于 6 位"}
+        pw_hash, salt_hex = _hash_password(pw)
+        rec["password_hash"] = pw_hash
+        rec["salt"] = salt_hex
+        rec["ver"] = int(rec.get("ver", 1)) + 1
+
+    _save_users_db(users_map)
+    eff_role = rec.get("role", "user")
+
+    from core.billing_engine import (
+        get_or_create_subscription,
+        change_subscription_plan,
+        admin_set_user_phone,
+        adjust_user_bonus_tokens,
+        recharge_wallet,
+    )
+
+    cur_sub = get_or_create_subscription(uname, role=eff_role)
+
+    if plan_tier is not None and str(plan_tier).strip().lower() in ("standard", "pro"):
+        target_tier = str(plan_tier).strip().lower()
+        if target_tier != cur_sub.get("plan_tier"):
+            plan_res = change_subscription_plan(
+                username=uname,
+                plan_tier=target_tier,
+                payment_channel="manual_admin",
+                note=note or "管理员后台修改订阅版本",
+                role=eff_role,
+            )
+            if not plan_res.get("success"):
+                return plan_res
+
+    if phone_number is not None:
+        phone_res = admin_set_user_phone(uname, str(phone_number), role=eff_role)
+        if not phone_res.get("success"):
+            return phone_res
+
+    if bonus_tokens is not None or delta_bonus_tokens is not None or reset_cycle_usage:
+        quota_res = adjust_user_bonus_tokens(
+            username=uname,
+            delta_tokens=delta_bonus_tokens,
+            set_bonus_tokens=bonus_tokens,
+            reset_cycle_usage=bool(reset_cycle_usage),
+            note=note or "管理员后台修改 Token 额外配额",
+            role=eff_role,
+        )
+        if not quota_res.get("success"):
+            return quota_res
+
+    if wallet_delta_cny is not None and float(wallet_delta_cny) > 0:
+        w_res = recharge_wallet(
+            username=uname,
+            amount_cny=float(wallet_delta_cny),
+            payment_channel="manual_admin",
+            note=note or "管理员后台调整钱包余额",
+            role=eff_role,
+        )
+        if not w_res.get("success"):
+            return w_res
+
+    return {
+        "success": True,
+        "message": f"已更新用户 `{uname}` 的信息与配额",
+        "user": _public_user_dict(rec),
+    }
+
+
+@_serialized_account_change
 def admin_reset_user_password(target_username: str, new_password: str) -> Dict[str, Any]:
     uname = (target_username or "").strip().lower()
     if not new_password or len(new_password) < 6:
@@ -383,6 +602,7 @@ def admin_reset_user_password(target_username: str, new_password: str) -> Dict[s
     }
 
 
+@_serialized_account_change
 def change_own_password(username: str, old_password: str, new_password: str) -> Dict[str, Any]:
     uname = (username or "").strip().lower()
     if not old_password or not new_password:
@@ -412,6 +632,7 @@ def change_own_password(username: str, old_password: str, new_password: str) -> 
     }
 
 
+@_serialized_account_change
 def admin_toggle_user_active(target_username: str, active: Optional[bool] = None) -> Dict[str, Any]:
     uname = (target_username or "").strip().lower()
     if uname == DEFAULT_ADMIN_USERNAME:
@@ -434,6 +655,7 @@ def admin_toggle_user_active(target_username: str, active: Optional[bool] = None
     }
 
 
+@_serialized_account_change
 def admin_delete_user(target_username: str, delete_workspace: bool = False) -> Dict[str, Any]:
     uname = (target_username or "").strip().lower()
     if uname == DEFAULT_ADMIN_USERNAME:
@@ -453,7 +675,7 @@ def admin_delete_user(target_username: str, delete_workspace: bool = False) -> D
         except Exception:
             pass
 
-    if delete_workspace:
+    if delete_workspace and USERNAME_REGEX.fullmatch(uname) and uname not in RESERVED_USERNAMES:
         ws_dir = os.path.join(USERS_WORKSPACES_ROOT, uname)
         if os.path.isdir(ws_dir):
             shutil.rmtree(ws_dir, ignore_errors=True)
@@ -465,7 +687,6 @@ def admin_delete_user(target_username: str, delete_workspace: bool = False) -> D
 # 5. 普通用户独立工作空间初始化、状态存储与路径沙箱校验
 # ==============================================================================
 def _user_state_path(username: str) -> str:
-    os.makedirs(USER_STATE_DIR, exist_ok=True)
     safe_u = re.sub(r"[^a-zA-Z0-9_.-]", "_", username.lower())
     return os.path.join(USER_STATE_DIR, f"{safe_u}.json")
 
@@ -484,6 +705,7 @@ def load_user_workspace_state(username: str) -> Dict[str, Any]:
 
 
 def save_user_workspace_state(username: str, state: Dict[str, Any]) -> None:
+    os.makedirs(USER_STATE_DIR, exist_ok=True)
     fp = _user_state_path(username)
     with open(fp, "w", encoding="utf8") as f:
         json.dump(state, f, indent=2, ensure_ascii=False)

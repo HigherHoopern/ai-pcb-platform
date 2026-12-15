@@ -1,29 +1,42 @@
 version: "3.9"
 
 services:
-  xter-ai-pcb-cloud-core:
+  turbopcb-cloud-core:
     build:
       context: .
       dockerfile: Dockerfile.cloud
-    container_name: xter-ai-pcb-cloud-core
+    container_name: turbopcb-cloud-core
     restart: unless-stopped
     environment:
       - XTER_CLOUD_MODE=1
+      - TURBOPCB_CLOUD_MODE=1
+      # 标准版国内模型 API Keys（生产环境建议通过 .env 或密钥管理服务注入）
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY:-}
+      - MOONSHOT_API_KEY=${MOONSHOT_API_KEY:-}
+      - DASHSCOPE_API_KEY=${DASHSCOPE_API_KEY:-}
+      # 专业版海外顶级模型 API Keys
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      # 支付与天博科技工厂 ERP Webhook 适配器配置
+      - TURBOPCB_PAYMENT_WEBHOOK_SECRET=${TURBOPCB_PAYMENT_WEBHOOK_SECRET:-}
+      - TIANBO_FAB_WEBHOOK_URL=${TIANBO_FAB_WEBHOOK_URL:-}
+      - TIANBO_FAB_WEBHOOK_SECRET=${TIANBO_FAB_WEBHOOK_SECRET:-}
     volumes:
       - ./workspaces:/app/workspaces
       - ./config:/app/config
       - ./skills:/app/skills
     ports:
-      - "8989:8989"
+      - "18960:18960"
 
-  xter-cloud-gateway:
+  turbopcb-cloud-gateway:
     image: nginx:1.27-alpine
-    container_name: xter-cloud-gateway
+    container_name: turbopcb-cloud-gateway
     restart: unless-stopped
     depends_on:
-      - xter-ai-pcb-cloud-core
+      - turbopcb-cloud-core
     volumes:
       - ./deploy/nginx.conf:/etc/nginx/conf.d/default.conf:ro
       - ./dist-client:/usr/share/nginx/html:ro
     ports:
-      - "8080:80"
+      - "15160:80"

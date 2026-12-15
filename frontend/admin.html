@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23d97706'/%3E%3Cpath d='M16 6l8 3v6c0 5.2-3.4 9.5-8 11-4.6-1.5-8-5.8-8-11V9l8-3z' stroke='white' stroke-width='2.2' fill='none'/%3E%3C/svg%3E" />
+    <title>Vulcan Studio 管理后台</title>
+    <script>
+      (function () {
+        var valid = { 'dark-tech': 'dark', 'dark-finance': 'dark', 'dark-medical': 'dark', 'light-business': 'light', 'light-fresh': 'light' };
+        var savedPalette = localStorage.getItem('vulcan_palette');
+        var palette = valid[savedPalette] ? savedPalette : (localStorage.getItem('vulcan_theme') === 'light' ? 'light-business' : 'dark-tech');
+        var polarity = valid[palette];
+        document.documentElement.setAttribute('data-palette', palette);
+        document.documentElement.setAttribute('data-theme', polarity);
+        document.documentElement.style.colorScheme = polarity;
+        if (polarity === 'dark') document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/admin-main.tsx"></script>
+  </body>
+</html>

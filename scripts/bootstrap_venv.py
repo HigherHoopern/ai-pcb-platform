@@ -149,11 +149,25 @@ def main() -> int:
     if not dists:
         return 1
 
-    total_files = 0
-    for dist in dists.values():
-        total_files += copy_dist_into_venv(dist, target_site, venv_dir, venv_python)
+    # 检测 .venv 中已经安装好的分发包，严禁拿宿主机旧包覆盖 .venv 已有新包！
+    existing_in_venv: set[str] = set()
+    for d_info in im.distributions(path=[target_site]):
+        try:
+            d_name = d_info.metadata.get("Name") or ""
+            if d_name:
+                existing_in_venv.add(re.sub(r"[-_.]+", "-", d_name).lower())
+        except Exception:
+            pass
 
-    print(f"[bootstrap_venv] 已从本机基础环境独立克隆 {len(dists)} 个依赖包（共 {total_files} 个文件）至 {target_site}")
+    total_files = 0
+    cloned_pkgs = 0
+    for norm_name, dist in dists.items():
+        if norm_name in existing_in_venv:
+            continue
+        total_files += copy_dist_into_venv(dist, target_site, venv_dir, venv_python)
+        cloned_pkgs += 1
+
+    print(f"[bootstrap_venv] 已从本机基础环境补充克隆 {cloned_pkgs} 个缺失依赖包（共 {total_files} 个文件）至 {target_site}")
     return 0
 
 

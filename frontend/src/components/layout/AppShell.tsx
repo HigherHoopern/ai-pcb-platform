@@ -8,7 +8,6 @@ import { ToastContainer } from '@/components/ui/ToastContainer';
 import { CommandPalette } from '@/components/ui/CommandPalette';
 import { NewProjectModal } from '@/components/modals/NewProjectModal';
 import { ChangePasswordModal } from '@/components/auth/ChangePasswordModal';
-import { AdminUsersModal } from '@/components/auth/AdminUsersModal';
 import { useStudioStore } from '@/store/useStudioStore';
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -47,21 +46,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onClick={() => setActiveTab('spec')}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface-panel)] border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--brand-primary)] cursor-pointer"
                 >
-                  芯片引脚 <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  引脚规格 <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('pcb')}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface-panel)] border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--brand-primary)] cursor-pointer"
                 >
-                  PCB 高亮 <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  原理图/PCB 高亮 <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('firmware')}
                   className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--surface-panel)] border border-[var(--border-hairline)] text-[11px] font-medium text-[var(--ink-primary)] hover:border-[var(--brand-primary)] cursor-pointer"
                 >
-                  固件宏定义 <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  固件设计 <ArrowRight className="w-3 h-3" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -88,7 +87,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <CommandPalette />
       <NewProjectModal />
       <ChangePasswordModal />
-      <AdminUsersModal />
     </div>
   );
 }

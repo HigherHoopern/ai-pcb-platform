@@ -4,17 +4,18 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Crect x='9' y='9' width='14' height='14' rx='3' fill='none' stroke='white' stroke-width='2.4'/%3E%3C/svg%3E" />
-    <title>Vulcan Studio — 通用 PCB 与嵌入式固件协同设计平台</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230284c7'/%3E%3Cpath d='M9 11h14M16 11v12M11 21h10' stroke='white' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E" />
+    <title>Vulcan Studio</title>
     <script>
       (function () {
-        var saved = localStorage.getItem('vulcan_theme') || 'light';
-        var resolved = saved === 'system'
-          ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
-          : saved;
-        document.documentElement.setAttribute('data-theme', resolved);
-        document.documentElement.style.colorScheme = resolved;
-        if (resolved === 'dark') document.documentElement.classList.add('dark');
+        var valid = { 'dark-tech': 'dark', 'dark-finance': 'dark', 'dark-medical': 'dark', 'light-business': 'light', 'light-fresh': 'light' };
+        var savedPalette = localStorage.getItem('vulcan_palette');
+        var palette = valid[savedPalette] ? savedPalette : (localStorage.getItem('vulcan_theme') === 'light' ? 'light-business' : 'dark-tech');
+        var polarity = valid[palette];
+        document.documentElement.setAttribute('data-palette', palette);
+        document.documentElement.setAttribute('data-theme', polarity);
+        document.documentElement.style.colorScheme = polarity;
+        if (polarity === 'dark') document.documentElement.classList.add('dark');
         else document.documentElement.classList.remove('dark');
       })();
     </script>

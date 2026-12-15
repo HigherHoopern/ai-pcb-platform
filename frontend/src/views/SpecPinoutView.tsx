@@ -252,19 +252,14 @@ export function SpecPinoutView() {
     <div className="max-w-7xl mx-auto p-4 sm:p-5 space-y-5 text-xs">
       {/* Top Action Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-base font-bold text-[var(--ink-primary)]">规格定义与可视化芯片引脚图</h1>
-          <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
-            软硬件单一事实源（修改引脚后自动同步原理图网表、PCB 飞线与 <code className="font-mono-code">bsp_pinout.h</code>）
-          </p>
-        </div>
+        <h1 className="text-base font-bold text-[var(--ink-primary)]">规格与引脚</h1>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => void handleValidatePinout(pinoutDraft)}
             className="px-3 h-8 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-panel)] hover:bg-[var(--surface-subtle)] font-medium text-[var(--ink-primary)] cursor-pointer"
           >
-            检查引脚冲突
+            校验引脚
           </button>
           <button
             type="button"
@@ -273,20 +268,17 @@ export function SpecPinoutView() {
             className="inline-flex items-center gap-1.5 px-4 h-8 rounded-lg bg-[var(--brand-primary)] hover:bg-[var(--brand-primary-hover)] text-white font-semibold disabled:opacity-60 cursor-pointer"
           >
             {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" aria-hidden="true" />}
-            保存规格并同步头文件
+            保存规格
           </button>
         </div>
       </div>
 
-      {/* Always-Ready Requirement Intake Card (Supports Text Description + Multi-file / Folder Upload!) */}
+      {/* Requirement Intake Card */}
       <div className="rounded-xl border border-[var(--brand-primary)]/35 bg-[var(--surface-panel)] overflow-hidden shadow-xs">
         <div className="px-4 py-2.5 flex items-center justify-between gap-2 bg-[var(--surface-subtle)]/40 border-b border-[var(--border-hairline)]">
           <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
             <Sparkles className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
-            <span>需求描述与文档 / 文件夹智能解析</span>
-            <span className="hidden sm:inline text-[11px] font-normal text-[var(--ink-muted)]">
-              支持纯文字描述、多文件或整个文件夹（PDF / Word / Excel / Markdown）联合提取规格与引脚
-            </span>
+            <span>需求解析</span>
           </div>
           <button
             type="button"
@@ -305,14 +297,14 @@ export function SpecPinoutView() {
               {/* Left: Natural Language Description */}
               <div className="lg:col-span-6 flex flex-col gap-2">
                 <label htmlFor="spec-req-textarea" className="font-medium text-[var(--ink-secondary)]">
-                  1. 文字需求描述（可单独输入文字提取，也可与右侧文件/文件夹联合解析）
+                  文字需求
                 </label>
                 <textarea
                   id="spec-req-textarea"
                   rows={4}
                   value={reqPrompt}
                   onChange={(e) => setReqPrompt(e.target.value)}
-                  placeholder="直接描述您的硬件与固件需求（例如：主控 STM32F407VET6 LQFP-100，板框 85×55mm 4层板，DC 24V 供电，带 RS485、CAN、OLED 显示屏、SHT30 温湿度采集、按键与状态灯）..."
+                  placeholder="如：STM32F407VET6，85×55mm 4层板，24V 输入，带 RS485、CAN、OLED..."
                   className="flex-1 w-full p-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-canvas)] text-xs leading-relaxed resize-y"
                 />
                 <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -334,7 +326,7 @@ export function SpecPinoutView() {
               {/* Right: Multi-File & Folder Dropzone + File Queue */}
               <div className="lg:col-span-6 flex flex-col gap-2">
                 <span className="font-medium text-[var(--ink-secondary)]">
-                  2. 上传需求文档 / 整个文件夹（可选，支持增删待解析文件）
+                  需求文档
                 </span>
                 <div
                   onDragOver={(e) => {
@@ -357,8 +349,8 @@ export function SpecPinoutView() {
                   <div className="flex items-center gap-2.5 min-w-0">
                     <Upload className="w-4 h-4 text-[var(--brand-primary)] shrink-0" aria-hidden="true" />
                     <div className="min-w-0">
-                      <div className="font-medium text-[var(--ink-primary)] truncate">拖拽多份文件或整个文件夹到这里</div>
-                      <div className="text-[11px] text-[var(--ink-muted)] truncate">PDF / Excel / Word / Markdown / TXT</div>
+                      <div className="font-medium text-[var(--ink-primary)] truncate">拖拽文档或文件夹</div>
+                      <div className="text-[11px] text-[var(--ink-muted)] truncate">PDF / Word / Excel / MD</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
@@ -755,8 +747,8 @@ export function SpecPinoutView() {
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
-                          title="在 PCB 与固件中高亮定位此引脚"
-                          onClick={() => triggerCrossProbe({ pin: p.pin, net: p.net_name, source: 'pinout' }, 'firmware')}
+                          title="在原理图与 PCB 中高亮定位此引脚"
+                          onClick={() => triggerCrossProbe({ pin: p.pin, net: p.net_name, source: 'pinout' }, 'pcb')}
                           className="p-1 rounded hover:bg-[var(--brand-soft)] text-[var(--brand-ink)] cursor-pointer"
                         >
                           <Crosshair className="w-3.5 h-3.5" aria-hidden="true" />
